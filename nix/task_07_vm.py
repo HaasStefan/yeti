@@ -128,6 +128,12 @@ with subtest("task_01_guest_activation"):
     first, second = worktree("first"), worktree("second")
     assert first != second
 
+with subtest("task_04_native_control"):
+    status, summary = machine.execute(agent("/etc/task_04_control 2>/dev/null"))
+    names = {line.strip() for line in summary.splitlines() if re.fullmatch(r"[a-z_]\w*", line.strip())}
+    names -= {"syscall", "total"}
+    print(" ".join(sorted(names)) if status == 0 and names else "Native control unavailable")
+
 with subtest("task_04_aya_observations"):
     raw = worktree("audit")
     result = inside(raw, 'YETI_TASK_04_VIEW="$PWD" task_04_spy --ignored --test-threads=1')

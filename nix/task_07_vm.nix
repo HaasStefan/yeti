@@ -25,6 +25,26 @@
     environment.systemPackages = [ taskTests pkgs.curl pkgs.python3 pkgs.rustc ];
     environment.etc."task_04.py".source = ./task_04_guest.py;
     environment.etc."task_07".source = pkgs.callPackage ../tests/task/fixtures.nix { };
+    environment.etc."task_04_control".source = pkgs.writeShellScript "task_04_control" ''
+      set -eu
+      test "$(id -u)" = 1001
+      umask 077
+      work=/home/alice/task-04-control
+      mkdir "$work"
+      trap 'rm -rf -- "$work"' EXIT
+      cd "$work"
+      export HOME="$work" TMPDIR="$work" LC_ALL=C UV_USE_IO_URING=0
+      fixture=/etc/task_07/workspace
+      cp -r "$fixture/packages" "$fixture/tsconfig.json" .
+      chmod -R u+w packages
+      ln -s "$fixture/node_modules" node_modules
+      timeout 90 ${pkgs.strace}/bin/strace -f -c -qq -U name -o summary -- sh -ec '
+        node packages/javascript/build.mjs
+        node node_modules/typescript/bin/tsc -p packages/typescript
+        rustc --edition=2021 -C strip=symbols packages/polyglot/checkout.rs -o checkout
+      ' >/dev/null
+      cat summary
+    '';
     services.yeti = {
       enable = true;
       repositories.demo = {

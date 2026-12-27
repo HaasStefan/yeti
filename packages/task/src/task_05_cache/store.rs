@@ -87,7 +87,7 @@ impl Cache {
         })
     }
 
-    fn lease(&self) -> Result<File> {
+    pub(super) fn lease(&self) -> Result<File> {
         let file = open_dir(&self.files)?;
         flock(&file, FlockOperation::LockShared)?;
         Ok(file)
@@ -102,6 +102,14 @@ impl Cache {
             ensure!(path != ".", "invalid workspace root change");
         }
         Ok(record)
+    }
+
+    pub fn contains_weak(&self, weak: &str) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM cache_entries WHERE project=? AND weak=?)",
+            params![self.project, weak],
+            |row| row.get(0),
+        )?)
     }
 
     pub fn lookup(&self, root: &Path, weak: &str) -> Result<Option<Hit>> {
@@ -138,6 +146,7 @@ impl Cache {
                     root: view,
                     record,
                     blobs,
+                    imported: None,
                     _lease: lease,
                 }));
             }
@@ -153,7 +162,7 @@ impl Cache {
         self.commit(pending, false)
     }
 
-    fn commit(&self, pending: Vec<Pending>, publish: bool) -> Result<()> {
+    pub(super) fn commit(&self, pending: Vec<Pending>, publish: bool) -> Result<()> {
         let lease = self.lease()?;
         let tx = self.db.unchecked_transaction()?;
         if publish && !pending.is_empty() {
@@ -165,10 +174,12 @@ impl Cache {
             record,
             strong,
             blobs,
+            verified,
         } in pending
         {
             ensure!(
-                record.project == self.project
+                verified
+                    && record.project == self.project
                     && record.strong()? == strong
                     && self.root.as_ref().is_none_or(|bound| *bound == root),
                 "invalid staged record"

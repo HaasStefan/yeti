@@ -1,5 +1,7 @@
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -67,7 +69,10 @@ pub(super) fn listing(dir: &File) -> Result<Vec<(Vec<u8>, u32)>> {
     Ok(entries)
 }
 
-pub(super) struct Workspace(File);
+pub(super) struct Workspace {
+    dir: File,
+    pub(super) scratch: Option<OsString>,
+}
 
 fn dir_flags() -> OFlags {
     OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::DIRECTORY
@@ -75,11 +80,14 @@ fn dir_flags() -> OFlags {
 
 impl Workspace {
     pub(super) fn open(path: &Path) -> Result<Self> {
-        Ok(Self(open(path, dir_flags(), Mode::empty())?.into()))
+        Ok(Self {
+            dir: open(path, dir_flags(), Mode::empty())?.into(),
+            scratch: None,
+        })
     }
 
     pub(super) fn directory(&self, path: &str) -> io::Result<File> {
-        let mut current = self.0.try_clone()?;
+        let mut current = self.dir.try_clone()?;
         for part in path.split('/') {
             current = openat(&current, part, dir_flags(), Mode::empty())?.into();
         }
@@ -140,6 +148,10 @@ impl Workspace {
                     let before = file.metadata()?;
                     ensure!(before.is_file(), "file changed: {path}");
                     let hash = if kind == Access::Write {
+                        ensure!(
+                            before.nlink() == 1,
+                            "unsupported hard-linked output: {path}"
+                        );
                         file.read_to_end(&mut bytes)?;
                         digest(&bytes)
                     } else {
@@ -178,7 +190,10 @@ impl Workspace {
                 None
             }
             Access::Enumerate => {
-                let entries = listing(&self.directory(path)?)?;
+                let mut entries = listing(&self.directory(path)?)?;
+                if let Some(scratch) = self.scratch.as_ref().filter(|_| path == ".") {
+                    entries.retain(|(name, _)| name != scratch.as_encoded_bytes());
+                }
                 Some(fingerprint((node, entries))?)
             }
             Access::Read if matches!(node, Node::Link { .. }) => {

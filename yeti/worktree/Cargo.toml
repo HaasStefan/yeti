@@ -1,0 +1,13 @@
+[package]
+name = "yeti-worktree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+libc = "0.2"
+sha1 = "0.10"
+sha2 = "0.10"
+tempfile = "3"

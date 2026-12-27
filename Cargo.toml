@@ -1,5 +1,5 @@
 [workspace]
-members = ["yeti/cli", "yeti/protocol"]
+members = ["yeti/cli", "yeti/protocol", "yeti/worktree"]
 resolver = "3"
 
 [workspace.package]

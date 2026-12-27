@@ -12,6 +12,7 @@ use yeti_worktree::wt_02_overlay::Overlay;
 
 use crate::d_01_registry::{Config, Phase, Record, Registry};
 use crate::d_01_retention::retain;
+use crate::verify_01_removal::{Decision, Inspection, Recovery, RemoveAction};
 
 mod host;
 mod recovery;
@@ -218,8 +219,7 @@ impl Service {
     }
 
     fn publish(&self, record: &mut Record) -> Result<()> {
-        record.phase = Phase::Ready;
-        record.failed_step = None;
+        record.mark_ready()?;
         self.registry.save(record)?;
         host::grant(&record.gate(self.root), record.uid, false)?;
         eprintln!("yetid: ready {} uid={}", record.id, record.uid);
@@ -239,10 +239,10 @@ impl Service {
     }
 
     fn reconcile(&self, record: &mut Record) -> Result<()> {
-        match record.phase {
-            Phase::Released => self.cleanup(record),
-            Phase::Creating => self.rollback(record),
-            Phase::Ready | Phase::Removing => {
+        match record.recovery() {
+            Recovery::Cleanup => self.cleanup(record),
+            Recovery::Rollback => self.rollback(record),
+            Recovery::Restore => {
                 self.restore(record)?;
                 self.publish(record)
             }
@@ -285,14 +285,16 @@ impl Service {
                 recovery::release(&self.overlay(record))?;
             }
         }
-        host::no_mounts(&record.gate(self.root))?;
-        self.release(record, None)
+        self.release(record, None, host::no_mounts(&record.gate(self.root)))
     }
 
-    fn release(&self, record: &mut Record, saved: Option<String>) -> Result<()> {
-        record.phase = Phase::Released;
-        record.saved = saved;
-        record.failed_step = None;
+    fn release(
+        &self,
+        record: &mut Record,
+        saved: Option<String>,
+        unmount: Result<()>,
+    ) -> Result<()> {
+        record.mark_released(saved, unmount)?;
         self.registry.save(record)?;
         self.cleanup(record)
     }
@@ -334,15 +336,13 @@ impl Service {
     }
 
     fn remove(&self, record: &mut Record, retain: bool) -> Result<Reply> {
-        if (record.retain && !retain)
-            || (record.phase == Phase::Released && record.retain != retain)
-        {
+        let Ok(action) = record.remove_action(retain) else {
             return Ok(Reply::error(
                 ErrorCode::Conflict,
                 "Cannot change the removal choice.",
             ));
-        }
-        if matches!(record.phase, Phase::Creating | Phase::Released) {
+        };
+        if action == RemoveAction::Reconcile {
             if let Err(error) = self.reconcile(record) {
                 self.block(record, "reconcile", &error)?;
                 return Err(error);
@@ -353,7 +353,6 @@ impl Service {
                 self.removed(record)
             });
         }
-        record.begin_remove(retain)?;
         self.registry.save(record)?;
         if let Err(error) = self.restore(record) {
             self.block(record, "restore", &error)?;
@@ -379,10 +378,26 @@ impl Service {
 
     fn inspect_and_release(&self, record: &mut Record) -> Result<Reply> {
         let overlay = self.overlay(record);
-        overlay.quiesce()?;
+        let inspection = overlay.quiesce().and_then(|()| self.inspect(record));
+        match record.after_inspection(inspection)? {
+            Decision::NeedsRetention => Ok(Reply::error(
+                ErrorCode::NeedsRetention,
+                format!(
+                    "Save the changes with yeti remove {} --retain.",
+                    record.name
+                ),
+            )),
+            Decision::Unmount(saved) => {
+                self.release(record, saved, overlay.unmount())?;
+                Ok(self.removed(record))
+            }
+        }
+    }
+
+    fn inspect(&self, record: &Record) -> Result<Inspection> {
         let gate = record.gate(self.root);
         let view = gate.join("view");
-        let saved = if record.retain {
+        if record.retain {
             let token = host::id()?;
             let destination = record.saved_path(self.root, &token);
             let parent = destination.parent().context("missing saved parent")?;
@@ -396,21 +411,9 @@ impl Service {
                 record.uid,
                 record.gid,
             )?;
-            Some(token)
+            Ok(Inspection::Saved(token))
         } else {
-            if Some(fingerprint(&view)?) != record.baseline {
-                return Ok(Reply::error(
-                    ErrorCode::NeedsRetention,
-                    format!(
-                        "Save the changes with yeti remove {} --retain.",
-                        record.name
-                    ),
-                ));
-            }
-            None
-        };
-        overlay.unmount()?;
-        self.release(record, saved)?;
-        Ok(self.removed(record))
+            Ok(Inspection::Fingerprint(fingerprint(&view)?))
+        }
     }
 }

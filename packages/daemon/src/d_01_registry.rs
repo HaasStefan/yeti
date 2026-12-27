@@ -7,6 +7,8 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use yeti_protocol::{State, Workspace, valid_commit, valid_name};
 
+use crate::verify_01_removal::pinned;
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -44,7 +46,7 @@ impl Config {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Creating,
@@ -53,7 +55,7 @@ pub enum Phase {
     Released,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
     pub id: String,
@@ -211,9 +213,6 @@ impl Registry {
         ensure!(record.phase == Phase::Released, "workspace not released");
         fs::remove_file(self.path(record))?;
         File::open(&self.0)?.sync_all()?;
-        Ok(!self
-            .load()?
-            .iter()
-            .any(|other| other.repo == record.repo && other.commit == record.commit))
+        Ok(!pinned(&record.repo, &record.commit, self.load()?.iter()))
     }
 }

@@ -1,9 +1,21 @@
-# Yeti
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/brand/yeti-logo-snow.svg">
+    <img src="docs/public/brand/yeti-logo-ink.svg" height="72" alt="Yeti">
+  </picture>
+</h1>
 
-<img align="right" src="docs/public/yeti.png" width="128" alt="Yeti, a smiling white mascot with shaggy fur">
+**Your agents deserve a better engineering system.**
 
-Yeti gives each coding agent a separate Git worktree on NixOS.
-Agents can start from the same commit without sharing edits or branches.
+Yeti is an opinionated engineering system for coding agents and the
+software factory. It has four parts:
+
+| Part | What it does | State |
+| --- | --- | --- |
+| [Worktrees](docs/specs/cli.md) | Gives each agent a private Git worktree. All worktrees share one read-only copy of the source. | Runs on NixOS |
+| [Containers](docs/containers.md) | Runs each repository in its own NixOS virtual machine. | Runs on Linux, macOS and Windows |
+| [Task](docs/specs/task.md) | Will watch what each task reads and reuse valid results. | Designed |
+| [CI](docs/specs/task.md#distributed-execution) | Will share results with local builds and run tasks on many workers. | Planned |
 
 [Get started on NixOS](docs/getting-started.md) to build the Rust client
 and service from source, make a commit and keep your work.

@@ -1,0 +1,111 @@
+.brand .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+
+.brand figure {
+  margin: 0;
+}
+
+.brand figcaption {
+  padding-top: 8px;
+  font-size: 0.9375rem;
+}
+
+.brand .tile {
+  display: grid;
+  place-items: center;
+  height: 208px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+.brand .snow {
+  background: var(--yeti-snow);
+}
+
+.brand .ink {
+  background: var(--yeti-ink);
+}
+
+.brand .sizes,
+.brand .icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  margin: 24px 0;
+}
+
+.brand .dark-only,
+.dark .brand .light-only {
+  display: none;
+}
+
+.dark .brand .dark-only {
+  display: block;
+}
+
+.brand .icons a {
+  border-radius: 26px;
+  box-shadow: 0 0 0 1px var(--vp-c-divider);
+}
+
+.brand .swatches {
+  display: grid;
+  grid-template-columns: 3fr 3fr 2fr 1fr;
+  margin: 24px 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.brand .swatches div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 8rem;
+  height: 144px;
+  padding: 14px;
+  line-height: 1.4;
+}
+
+.brand .swatches code {
+  padding: 0;
+  color: inherit;
+  background: none;
+}
+
+.brand .vp-doc .specimen {
+  margin: 28px 0 0;
+  font-size: clamp(2.25rem, 7vw, 4rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.brand .vp-doc .mono {
+  font-family: var(--vp-font-family-mono);
+}
+
+.brand td i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--c);
+}
+
+.brand .card {
+  height: auto;
+  border-radius: 8px;
+}
+
+@media (max-width: 640px) {
+  .brand .swatches {
+    grid-template-columns: 1fr 1fr;
+  }
+}

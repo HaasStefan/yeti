@@ -16,12 +16,18 @@ information instead of adding general tutorials.
 
 Write in ASD-STE100 style. Define a technical term at first use. Give
 each example an expected result. Label proposed commands and untested
-claims. Do not use em dashes. Keep `AGENTS.md` out of site navigation.
+claims, except on the home page, which describes the complete system.
+Do not use em dashes. Keep `AGENTS.md` out of site navigation.
 
 Follow [DOCS-01](specs/brand.md) for site changes and
-[DOCS-02](specs/brand.md#docs-02-roadmap) for the roadmap. Keep site
-surfaces black, white or neutral gray. Use light blue only for small
-site accents. Limit category colors to task data in dashboard mockups
-and charts. Compare the waterfall and graph in both themes on wide and
-narrow screens. Check that colors match and labels or patterns work
-without color.
+[DOCS-02](specs/brand.md#docs-02-roadmap) for the roadmap. Take logo
+files, colors and fonts from the [brand guide](brand.md). Keep page
+surfaces Ink, Snow or neutral gray. Use Glacier for one large surface,
+for example the home page footer, and for the space saved in the home
+page chart. Put code on Snow or Ink only. Add code colors to both themes
+in `.vitepress/docs_01_syntax.mts`. Keep home page motion to the hero
+model and snow, the paragraph below the hero, the four parts and the
+footer logo. Limit category
+colors to task data in dashboard mockups and charts. Compare the
+waterfall and graph in both themes on wide and narrow screens. Check
+that colors match and labels or patterns work without color.

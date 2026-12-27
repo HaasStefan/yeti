@@ -1,19 +1,38 @@
 import { defineConfig } from 'vitepress'
+import { subcommands, yetiDark, yetiLight } from './docs_01_syntax.mts'
+
+const site = 'https://haasstefan.github.io/yeti'
+const summary =
+  'Hermetic, fast and deterministic environments for coding agents. Your worktrees, builds and CI in one system.'
 
 const primaryLinks = [
   { text: 'Getting started', link: '/getting-started' },
-  { text: 'Roadmap', link: '/roadmap' },
   { text: 'Command line', link: '/specs/cli' }
 ]
 
 export default defineConfig({
   title: 'Yeti',
-  description: 'Yeti documentation for private Git worktrees on NixOS.',
+  description: summary,
   base: '/yeti/',
   srcExclude: ['**/AGENTS.md'],
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/yeti/yeti-icon.png' }]],
+  markdown: { theme: { light: yetiLight, dark: yetiDark }, languages: ['shellscript', subcommands] },
+  head: [
+    ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/yeti/favicon-32.png' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/yeti/favicon.svg' }],
+    ['link', { rel: 'apple-touch-icon', href: '/yeti/apple-touch-icon.png' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:title', content: 'Yeti' }],
+    ['meta', { property: 'og:description', content: summary }],
+    ['meta', { property: 'og:image', content: `${site}/brand/social-card.png` }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
+  ],
   themeConfig: {
-    logo: { src: '/yeti.png', alt: '' },
+    logo: {
+      light: '/brand/yeti-logo-ink.svg',
+      dark: '/brand/yeti-logo-snow.svg',
+      alt: 'Yeti'
+    },
+    siteTitle: false,
     nav: primaryLinks,
     socialLinks: [{ icon: 'github', link: 'https://github.com/HaasStefan/yeti' }],
     search: {
@@ -29,6 +48,7 @@ export default defineConfig({
     },
     sidebar: [
       ...primaryLinks,
+      { text: 'Roadmap', link: '/roadmap' },
       { text: 'Yeti Containers setup', link: '/containers' },
       {
         text: 'Specifications',
@@ -53,7 +73,8 @@ export default defineConfig({
           { text: 'Tracing with eBPF', link: '/specs/observation' },
           { text: 'Prebuilt outputs', link: '/specs/cache' }
         ]
-      }
+      },
+      { text: 'Brand', link: '/brand' }
     ]
   }
 })

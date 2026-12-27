@@ -9,6 +9,8 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
+    "@fontsource-variable/host-grotesk": "6.0.0",
+    "@fontsource/commit-mono": "6.0.0",
     "vitepress": "1.6.4",
     "vue": "3.5.48"
   }

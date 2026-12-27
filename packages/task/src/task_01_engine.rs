@@ -5,6 +5,7 @@ mod identity;
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs::OpenOptions;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -36,6 +37,46 @@ enum Outcome {
     Succeeded,
     Retry,
 }
+
+#[derive(Debug)]
+pub struct RunFailure(String);
+
+impl RunFailure {
+    fn reason(graph: &Graph, error: &anyhow::Error) -> String {
+        match error.downcast_ref::<Self>() {
+            Some(failure) => failure.to_string(),
+            None => redact(graph, &format!("{error:#}")),
+        }
+    }
+
+    fn attempt(graph: &Graph, attempt: &Attempt, error: anyhow::Error) -> Self {
+        let detail = format!("{error:#}");
+        let tag = ["capture task inputs: TASK-04", "TASK-04"]
+            .into_iter()
+            .find(|tag| detail.starts_with(tag))
+            .unwrap_or_default();
+        let task = format!("task {} ", attempt.task_id);
+        let message = redact(
+            graph,
+            &format!("{task}attempt {}: {detail}", attempt.attempt),
+        );
+        let task = redact(graph, &task);
+        let label = format!("attempt {}: {tag}", attempt.attempt);
+        let masked = format!("{task}{}", redact(graph, &label));
+        match message.strip_prefix(&masked) {
+            Some(rest) => Self(format!("{task}{label}{rest}")),
+            None => Self(format!("{label} {message}")),
+        }
+    }
+}
+
+impl fmt::Display for RunFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for RunFailure {}
 
 pub fn run(
     root: &Path,
@@ -133,7 +174,7 @@ fn run_batches(
     };
     let failure = result
         .err()
-        .map(|error| redact(&run.graph, &format!("{error:#}")));
+        .map(|error| RunFailure::reason(&run.graph, &error));
     let event = build.emit(
         None,
         None,
@@ -149,9 +190,10 @@ fn run_batches(
             run.id, run.id
         );
         for error in [event, finish].into_iter().filter_map(Result::err) {
-            message.push_str(&format!("; saving history failed: {error:#}"));
+            let detail = redact(&run.graph, &format!("{error:#}"));
+            message.push_str(&format!("; saving history failed: {detail}"));
         }
-        bail!("{message}");
+        bail!(RunFailure(message));
     }
     event?;
     finish?;
@@ -450,9 +492,9 @@ impl Build<'_> {
                 "state":attempt.state,"exitCode":attempt.exit_code,"reason":attempt.reason
             }),
         )?;
-        if let Outcome::Retry = result
-            .with_context(|| format!("task {} attempt {}", attempt.task_id, attempt.attempt))?
-        {
+        let outcome =
+            result.map_err(|error| RunFailure::attempt(&self.run.graph, &attempt, error))?;
+        if matches!(outcome, Outcome::Retry) {
             self.event(&attempt, "retry", json!({"reason":attempt.reason}))?;
             self.retries.insert(attempt.task_id, attempt.attempt);
         } else {

@@ -6,7 +6,9 @@ use std::thread;
 use anyhow::{Result, anyhow, ensure};
 use serde_json::json;
 
-use super::{Attempt, Build, Capture, Execution, Graph, Launch, Outcome, Reservation, Task};
+use super::{
+    Attempt, Build, Capture, Execution, Graph, Launch, Outcome, Reservation, RunFailure, Task,
+};
 use crate::task_06_schedule::{choose, release};
 
 struct Job<'a> {
@@ -147,10 +149,10 @@ impl Build<'_> {
                     queued.remove(task.id.as_str());
                 }
                 if let Err(error) = self.complete(attempt, result) {
-                    errors.push(format!("{error:#}"));
+                    errors.push(RunFailure::reason(&self.run.graph, &error));
                 }
             }
-            ensure!(errors.is_empty(), "{}", errors.join("; "));
+            ensure!(errors.is_empty(), RunFailure(errors.join("; ")));
         }
         Ok(())
     }

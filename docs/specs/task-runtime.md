@@ -60,6 +60,9 @@ replies, logs or history.
 
 Use deterministic JSON for commands and queries. Keep task output separate
 from the CLI reply. Report the cause and corrective action on failure.
+If a run fails, keep its generated ID and `yeti task logs RUN` command
+intact. Redact environment values in diagnostic details and saved streams,
+not in the generated ID, recovery command or observer code (`TASK-04`).
 
 | `yeti task` command | Expected result |
 | --- | --- |

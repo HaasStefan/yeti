@@ -119,6 +119,45 @@ fn task_01_cli_graph_and_targets() {
 }
 
 #[test]
+fn task_01_cli_failure_keeps_run_id_and_redacts_payloads() {
+    let fx = Fixture::new();
+    fs::write(
+        fx.repo.join(".yeti/tasks.ts"),
+        r#"export default {version:1,tasks:[{
+            id:"checkout:native", name:"Build", command:["./must-not-run","secret-value"],
+            env:{UV_USE_IO_URING:"0",TOKEN:"secret-value",FLAG:"1",PRIVATE_TEXT:"requires"}
+        },{
+            id:"release", name:"Release", command:["./must-not-run"],
+            env:{PRIVATE_DETAIL:"release attempt 1: capture task inputs: TASK-04"}
+        }]}"#,
+    )
+    .unwrap();
+    let failure = fx.run(&["run"], 1);
+    let history = fx.run(&["history"], 0);
+    let id = history["data"]["runs"][0]["id"].as_str().unwrap();
+    let message = failure["message"].as_str().unwrap();
+    assert!(
+        message.starts_with(&format!("run {id} failed:")),
+        "{message}"
+    );
+    assert_eq!(message.matches("TASK-04").count(), 2, "{message}");
+    assert!(!message.contains("release attempt 1"), "{message}");
+    assert!(message.contains("attempt 1:"), "{message}");
+    assert!(!message.contains("requires"), "{message}");
+    assert!(
+        message.contains(&format!("`yeti task logs {id}`")),
+        "{message}"
+    );
+    assert!(!message.contains("./must-not-run"));
+    let logs = fx.run(&["logs", id], 0);
+    assert_eq!(logs["data"]["logs"][0]["runId"], id);
+    let store = Store::open(&fx.home.join("web")).unwrap();
+    seed(&store, "saved", "web");
+    let logs = fx.run(&["logs", "saved"], 0);
+    assert_eq!(logs["data"]["logs"][0]["stderr"], "[redacted] [redacted]");
+}
+
+#[test]
 fn task_01_cli_run_lock_and_recovery() {
     let fx = Fixture::new();
     fs::write(
@@ -213,7 +252,7 @@ fn task_01_cli_nearest_config() {
 fn seed(store: &Store, id: &str, project: &str) {
     let run: Run = serde_json::from_value(json!({
         "id":id,"state":"running","project":project,"revision":"HEAD","startedMs":1,
-        "graph":{"version":1,"tasks":[{"id":"web:test","name":"Test","command":["echo"],"env":{"TOKEN":"secret-value"}}]}
+        "graph":{"version":1,"tasks":[{"id":"web:test","name":"Test","command":["echo"],"env":{"TOKEN":"secret-value","UV_USE_IO_URING":"0"}}]}
     })).unwrap();
     store.begin(&run).unwrap();
     for attempt in [1, 2] {
@@ -231,7 +270,7 @@ fn seed(store: &Store, id: &str, project: &str) {
                 reason: None,
                 exit_code: Some(0),
                 stdout: format!("attempt {attempt}"),
-                stderr: "secret-value".into(),
+                stderr: "secret-value 0".into(),
             })
             .unwrap();
         store

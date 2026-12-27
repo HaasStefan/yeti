@@ -203,16 +203,17 @@ pub fn run() -> Result<Option<Value>> {
         return task_01_engine::run(&root, &state, &config, &graph, &targets)
             .map(Some)
             .map_err(|error| {
+                if let Some(failure) = error.downcast_ref::<task_01_engine::RunFailure>() {
+                    return Failure::Failed(failure.to_string());
+                }
                 if error
                     .downcast_ref::<io::Error>()
                     .is_some_and(|e| e.kind() == io::ErrorKind::WouldBlock)
                 {
                     return Failure::Busy;
                 }
-                Failure::Failed(redact(
-                    &graph,
-                    &format!("{error:#}. Check yeti task history before retrying."),
-                ))
+                let cause = redact(&graph, &format!("{error:#}"));
+                Failure::Failed(format!("{cause}. Check yeti task history before retrying."))
             });
     }
     let project = task_03_graph::config(&root)

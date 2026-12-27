@@ -1,9 +1,10 @@
 use crate::cli_01_client::{DEADLINE, error_exit};
+use crate::con_03_schema;
 use serde_json::{Map, Value, json};
 use std::ffi::OsString;
 use yeti_protocol::{ErrorCode, VERSION};
 
-const DRAFT: &str = "https://json-schema.org/draft/2020-12/schema";
+pub const DRAFT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 fn commands() -> Value {
     json!({
@@ -83,7 +84,7 @@ fn errors() -> Map<String, Value> {
     errors
 }
 
-fn object(properties: Value) -> Value {
+pub fn object(properties: Value) -> Value {
     let required: Vec<_> = properties.as_object().unwrap().keys().collect();
     json!({
         "type": "object", "properties": properties, "required": required,
@@ -91,8 +92,16 @@ fn object(properties: Value) -> Value {
     })
 }
 
-fn name() -> Value {
+pub fn name() -> Value {
     json!({"type":"string", "pattern":r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?![\s\S])"})
+}
+
+pub fn revision() -> Value {
+    json!({
+        "type":"string", "minLength":1,
+        "description":"Branch, tag or full commit ID. Use refs/heads/ or refs/tags/ to disambiguate.",
+        "not":{"pattern":r"^-|^refs/(?!heads/|tags/)|^@$|\.$|\.\.|@\{|[\u0000-\u0020\u007f~^:?*\[\\]|(^|/)([./]|$)|\.lock(/|$)"}
+    })
 }
 
 fn request(op: &str) -> Value {
@@ -102,11 +111,7 @@ fn request(op: &str) -> Value {
     }
     if op == "create" {
         fields["repo"] = name();
-        fields["revision"] = json!({
-            "type":"string", "minLength":1,
-            "description":"Branch, tag or full commit ID. Use refs/heads/ or refs/tags/ to disambiguate.",
-            "not":{"pattern":r"^-|^refs/(?!heads/|tags/)|^@$|\.$|\.\.|@\{|[\u0000-\u0020\u007f~^:?*\[\\]|(^|/)([./]|$)|\.lock(/|$)"}
-        });
+        fields["revision"] = revision();
     }
     if op == "remove" {
         fields["retain"] = json!({"type":"boolean", "default":false});
@@ -120,14 +125,18 @@ fn path() -> Value {
     json!({"type":"string", "pattern":"^/", "not":{"pattern":r"\u0000|/\.\.?(/|(?![\s\S]))"}})
 }
 
-fn text() -> Value {
+pub fn text() -> Value {
     json!({"type":"string", "pattern":r"\S"})
+}
+
+pub fn commit() -> Value {
+    json!({"type":"string", "pattern":r"^[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?(?![\s\S])"})
 }
 
 fn workspace(ready_only: bool) -> Value {
     let mut record = object(json!({
         "name":name(), "repo":name(),
-        "commit":{"type":"string", "pattern":r"^[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?(?![\s\S])"},
+        "commit":commit(),
         "state":true, "path":true
     }));
     if ready_only {
@@ -144,18 +153,21 @@ fn workspace(ready_only: bool) -> Value {
     record
 }
 
-fn response(op: &str, codes: &[&String]) -> Value {
-    let data = match op {
+pub fn service_data(op: &str) -> Value {
+    match op {
         "list" => json!({"type":"array", "items":workspace(false), "uniqueItems":true}),
         "remove" => object(json!({
             "name":name(), "retained_path":{"oneOf":[path(), {"type":"null"}]}
         })),
         _ => workspace(op == "create"),
-    };
+    }
+}
+
+fn response(op: &str, codes: &[&String]) -> Value {
     json!({
         "$schema":DRAFT,
         "oneOf":[
-            object(json!({"ok":{"const":true}, "data":data})),
+            object(json!({"ok":{"const":true}, "data":service_data(op)})),
             object(json!({"ok":{"const":false}, "error":{"enum":codes}, "message":text()}))
         ]
     })
@@ -164,12 +176,22 @@ fn response(op: &str, codes: &[&String]) -> Value {
 pub fn discover(arguments: &[OsString]) -> Option<Value> {
     let mut commands = match arguments {
         [op] if op == "--help" || op == "help" => {
+            let mut commands = commands();
+            commands
+                .as_object_mut()
+                .unwrap()
+                .extend(con_03_schema::commands());
             return Some(json!({
-                "commands":commands(), "schema":"yeti schema [COMMAND]",
-                "start":"Run yeti list. Use a registered repository for yeti create."
+                "commands":commands, "schema":"yeti schema [COMMAND]",
+                "container_schema":"yeti schema containers",
+                "start":"For a local Unix service, run yeti list. From a Git checkout, run yeti up with --image DIR or YETI_IMAGE_DIR, then yeti vm -- create repo main fix.",
+                "defaults":con_03_schema::defaults()
             }));
         }
         [op] if op == "schema" => commands(),
+        [op, name] if op == "schema" && name == "containers" => {
+            return Some(con_03_schema::catalog());
+        }
         [op, name] if op == "schema" => {
             let name = name.to_str()?;
             json!({(name):commands().get(name)?})

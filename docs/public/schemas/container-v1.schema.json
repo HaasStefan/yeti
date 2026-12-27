@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haasstefan.github.io/yeti/schemas/container-v1.schema.json",
+  "title": "Yeti container configuration v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": { "const": 1 },
+    "cpus": { "type": "integer", "minimum": 1, "maximum": 16, "default": 2 },
+    "memoryMiB": { "type": "integer", "minimum": 512, "maximum": 32768, "default": 2048 },
+    "diskGiB": { "type": "integer", "minimum": 2, "maximum": 256, "default": 8 },
+    "packages": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "default": [],
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_+-]{0,63}(?![\\s\\S])" }
+    }
+  }
+}

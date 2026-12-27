@@ -7,23 +7,39 @@
     { self, nixpkgs, ... }:
     let
       system = "x86_64-linux";
+      platforms = [ system "aarch64-linux" ];
+      workspace = target: nixpkgs.legacyPackages.${target}.callPackage ./nix/fact_01_workspace.nix { };
       pkgs = nixpkgs.legacyPackages.${system};
-      yeti = pkgs.callPackage ./nix/fact_01_workspace.nix { };
+      yeti = workspace system;
       machine = import ./nix/env_01_machine.nix { inherit yeti; };
       service = import ./nix/d_01_service.nix { inherit yeti; };
+      containerImage =
+        { system, packages ? [ ] }:
+        assert builtins.elem system platforms;
+        import ./nix/con_02_image.nix {
+          inherit nixpkgs system packages;
+          yeti = workspace system;
+        };
     in
     {
-      packages.${system} =
+      lib = { inherit containerImage; };
+
+      packages = nixpkgs.lib.genAttrs platforms (target:
+        let
+          package = workspace target;
+        in
         {
-          inherit yeti;
-          default = yeti;
-          yeti-bench = yeti.benchmarks;
+          yeti = package;
+          default = package;
+          yeti-bench = package.benchmarks;
+          container-image = containerImage { system = target; };
         }
-        // import ./nix/perf_01.nix {
+        // nixpkgs.lib.optionalAttrs (target == system) (import ./nix/perf_01.nix {
           inherit pkgs machine service;
           inherit (yeti) benchmarks;
           revision = self.rev or null;
-        };
+        })
+      );
 
       nixosModules = {
         default = service;
@@ -32,6 +48,7 @@
 
       checks.${system} = {
         fact_01_workspace = yeti;
+        con_02_volume = (import ./nix/con_02_volume.nix { inherit pkgs; }).test;
         env_01_vm = pkgs.testers.runNixOSTest (import ./nix/env_01_vm.nix { inherit machine; });
         d_01_vm = pkgs.testers.runNixOSTest (
           import ./nix/d_01_vm.nix {

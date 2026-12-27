@@ -23,6 +23,7 @@ rustPlatform.buildRustPackage {
       ../Cargo.toml
       ../Cargo.lock
       ../benchmarks
+      ../docs/public/schemas
       ../packages
     ];
   };
@@ -64,6 +65,7 @@ rustPlatform.buildRustPackage {
   postInstall = ''
     test -x "$out/bin/yeti"
     test -x "$out/bin/yetid"
+    test -x "$out/bin/yeti-guest"
     mkdir -p "$benchmarks/bin"
     mv "$out/bin/yeti-bench" "$benchmarks/bin/"
     test -x "$benchmarks/bin/yeti-bench"

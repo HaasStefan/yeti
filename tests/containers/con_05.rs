@@ -81,6 +81,14 @@ impl Run {
     }
 
     fn check_accelerator(&self, id: &str) {
+        if self.accel == "kvm" {
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/kvm")
+                .expect("the test runner must retain read/write access to /dev/kvm");
+            self.record(json!({"id": id, "kvmAccess": "read-write"}));
+        }
         assert!(id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()));
         let path = self.root.join("home/instances").join(id).join("state.json");
         let state: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();

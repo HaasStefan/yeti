@@ -13,5 +13,8 @@ Run `cargo test --locked --manifest-path tests/containers/Cargo.toml --test con_
 To compile without booting a guest, replace `-- --nocapture` with `--no-run`.
 
 Check `target/con-05-*/events.jsonl` for the test result details.
-On failure, check for running guests before removing the test directory.
+On Linux, check `kvmAccess` after each launch. CI runs the test as the
+runner user with the `kvm` group. Check `target/versions.txt` in the
+workflow artifacts for the Git, QEMU and OpenSSH versions.
+After a local failure, check for running guests before removing the test directory.
 Do not publish the private `home` directory or raw VM logs.

@@ -39,11 +39,14 @@ is null unless ready. A recovery record also reports the failed step.
 | 2 | `invalid` | Correct the command, revision, request or unsupported source entry. |
 | 3 | `unavailable` | Check the service. If the reply was lost, inspect state before retrying. |
 | 4 | `not_found` or `denied` | Check the name or repository access. Do not reveal other owners' records. |
-| 5 | `conflict` or `busy` | Choose another name or close open files and retry. |
+| 5 | `conflict` or `busy` | Check the name and retention choice. Release files and private mounts before retrying. |
 | 6 | `needs_retention` | Keep the workspace or use `--retain` for an independent copy. |
 | 1 | `failed` | Read the error. Inspect the workspace for recovery details. |
 
-If a retained removal loses its reply, check the workspace with `inspect`.
+After a failed removal, use `inspect` to check the state. Correct the
+reported fault and retry `remove`. Keep `--retain` on all retries if
+you requested it once. If a retained removal loses its reply, check the
+workspace with `inspect`.
 Look for the copy under `/var/lib/yeti/saved/UID/`, where `UID` is the
 caller's numeric user ID.
 

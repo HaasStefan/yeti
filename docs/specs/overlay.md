@@ -18,10 +18,15 @@ filesystem. Never share a pair between mounts. Keep the backing directories
 out of agent paths. Place the merged mount inside a service-controlled
 directory that only its owner can traverse among agents.
 
-Give the agent write permission in the merged view. For example, grant
-the agent group write bits on source files and directories before sealing
-the base. The read-only mount and restricted backing paths still prevent
-direct writes. Mount the view with `nodev` and `nosuid`.
+The agent must own the merged root and `.git`. Files and directories in
+the view must permit owner operations, including mode changes and explicit
+timestamps, before and after copy-up. Group write access is not enough.
+Keep the sealed lower unchanged and the backing paths inaccessible.
+Mount the view with `nodev` and `nosuid`.
+
+Per-view user ID mapping is a candidate, not a requirement. Prove it works
+with the selected kernel and filesystems before use. Reject setup if the
+ownership checks fail.
 
 On a write through the merged path, the kernel can copy the lower file to
 the upper first. This is **copy-up**. A small edit can copy a large file.
@@ -34,6 +39,9 @@ on every kernel. Report the filesystem error if it fails.
 
 Mount two views of one base. Verify that reading a file does not copy it
 and that initial [Git setup](git.md) does not duplicate the source.
+As each agent, run `chmod +x` on a tracked non-executable file. Set an
+explicit past timestamp on another. Stage and commit the mode change.
+Verify the executable bit in the commit and the timestamp in the view.
 In one view, edit a byte of a large file, add a file, remove a lower file,
 rename another and edit through a relative symlink. Inspect the upper
 from the test harness. Check names, contents and modes in the other view

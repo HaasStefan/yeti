@@ -16,7 +16,9 @@ the original repository. Reject incomplete history. Allow only authorized
 agents to read this store. It includes past revisions, not just the
 selected files.
 
-Create a private `.git` in each [merged view](overlay.md). Point its Git
+Create a private `.git` in each [merged view](overlay.md). The agent must
+own the root and `.git` in both the view and a retained copy. Do not
+disable Git ownership checks with `safe.directory` exceptions. Point the
 object alternates file at the read-only store. Git can then read existing
 objects there and write new ones locally. Keep `HEAD`, refs, index, config,
 logs, locks, hooks and new objects private. Do not share a writable Git
@@ -27,8 +29,8 @@ the index from the tree without checking out the files again.
 
 Pin the store before setup. Keep it through service restarts, failed
 removals and recovery. Never prune or repack the store in place. Release
-the pin only after the [daemon](daemon.md) has removed all dependent
-state or made an independent copy.
+the pin only after the [daemon](daemon.md) has confirmed release of all
+views and removed all dependent state. A saved copy must be independent.
 
 A clean `git status` does not mean the work is safe to delete. Treat
 new commits as unpublished even if the branch moved back. Check for new
@@ -47,4 +49,5 @@ and commit again in the survivor.
 Test removal with only a local commit, a reset branch, a staged change
 and an ignored file in separate runs. Expect refusal without retention.
 After retained removal and base collection, verify the saved files,
-index, refs and objects without access to the shared store.
+index, refs and objects without access to the shared store. As the agent,
+run `git status` and make a commit in the saved copy.

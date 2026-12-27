@@ -19,5 +19,9 @@ each example an expected result. Label proposed commands and untested
 claims. Do not use em dashes. Keep `AGENTS.md` out of site navigation.
 
 Follow [DOCS-01](specs/brand.md) for site changes and
-[DOCS-02](specs/brand.md#docs-02-roadmap) for the roadmap. Check both
-themes on wide and narrow screens.
+[DOCS-02](specs/brand.md#docs-02-roadmap) for the roadmap. Keep site
+surfaces black, white or neutral gray. Use light blue only for small
+site accents. Limit category colors to task data in dashboard mockups
+and charts. Compare the waterfall and graph in both themes on wide and
+narrow screens. Check that colors match and labels or patterns work
+without color.

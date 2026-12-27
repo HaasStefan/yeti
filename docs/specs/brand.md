@@ -7,9 +7,15 @@ available. Link to upstream documentation for background information.
 Use the standard documentation layout.
 
 Use the white Yeti in the header and README. Use its face for the
-transparent tab icon. Use black, white and neutral gray for text, borders
-and surfaces. Reserve light blue for small foreground accents.
-Do not use color alone to show a selection or link.
+transparent tab icon. Use black, white and neutral gray for site text,
+borders and surfaces. Keep page backgrounds neutral. Reserve light blue
+for small foreground accents. Do not use color alone to show a selection
+or link.
+
+Only [Task dashboard](task-insights.md#run-dashboard) mockups and charts
+can use other colors to distinguish task names or metadata categories.
+Use the same color for each category in the waterfall and task graph.
+Pair each color with a label or pattern.
 
 ## Manual checks
 
@@ -22,7 +28,10 @@ themes on a phone and a desktop.
    Expect to return to the home page.
 3. Check the [feature map](../feature-map.md), code samples, navigation
    and search results. Expect neutral surfaces and readable text.
-4. Move the pointer over links and buttons. Use Tab to move between
+4. Compare the waterfall and [task graph](task-insights.md#graph-inspector).
+   Check that each task has the same color in both views for the same
+   grouping. Read both views in grayscale. Expect to identify each task.
+5. Move the pointer over links and buttons. Use Tab to move between
    controls. Check for visible hover and focus indicators. If a check
    fails, correct the style or image and repeat the checks.
 
@@ -37,6 +46,7 @@ supporting work. Link each entry to its issue.
 
 ### Roadmap checks
 
-Build the site. Open the roadmap from both menus. Follow all seven links
-and check the issue titles. In both themes, check keyboard focus and
-confirm that the cards fit on a desktop and stack on a phone.
+Build the site. Open the roadmap from both menus. Follow each issue
+and specification link. Check that the title matches the entry.
+In both themes, check keyboard focus and confirm that the cards fit
+on a desktop and stack on a phone.

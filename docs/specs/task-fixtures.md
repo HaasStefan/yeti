@@ -18,6 +18,30 @@ Do not copy build output from the source repository.
 | React | Compile JSX with `tsc`. | Render with React on the server and compare the markup. |
 | Rust and JavaScript | Compile the tax calculator with `rustc`. Run it from Node.js to build a price table. | Compare the table and check tax rounding. |
 
+## Angular heap measurements
+
+The [guest](task-observation.md#trust-boundary) does not mount `/proc`.
+On Linux, Node.js can then fail to read the resident set size (RSS)
+when it calls `process.memoryUsage()`. Angular 20.3.15 calls this
+function for `heapUsed` even without profiling. Its `tracePerformance`
+option controls the trace file, not the measurement.
+
+Only the `ngc` command loads the
+[heap adapter](https://github.com/HaasStefan/yeti/blob/main/tests/task/workspace/packages/angular/ngc-heap.mjs).
+It uses the normal Node.js result when available. Only for `ENOENT` from
+`uv_resident_set_memory` does it return `heapUsed` alone. It reads the
+actual `used_heap_size` from the V8 JavaScript engine. It supplies no
+RSS or other fields. All other errors still fail the command. This is
+not a general replacement for Node.js memory measurements. It does not
+change guest access or Yeti resource accounting.
+
+The native control and the guest run the same strict `ngc` command.
+The runner also [forces the missing RSS error](https://github.com/HaasStefan/yeti/blob/main/tests/task/workspace/packages/angular/force-missing-rss.mjs)
+in a separate control process. Expect identical output bytes and modes
+for the valid template.
+Both controls must reject the invalid template with `TS2339` and emit
+no component.
+
 ## Run the checks
 
 For the native check, use Git with `worktree add --orphan`, Node.js

@@ -262,15 +262,21 @@ function task_07_history(root, earlier) {
 }
 
 function task_07_template_error(root) {
-  const template = "packages/angular/product-card.html"
-  write(root, template, "<article>{{ missing }}</article>\n")
-  clean(root, ["packages/angular/dist"])
   const { command: [bin, ...args] } = graph.tasks.find(task => task.id === "product-card:build")
-  const result = spawnSync(bin, args, { cwd: root, encoding: "utf8" })
-  assert.equal(result.status, 1)
-  assert.match(toolDiagnostic(result), /TS2339: Property 'missing'/)
-  assert.ok(!existsSync(join(root, "packages/angular/dist/product-card.js")))
-  console.log("task_07_template_error: Angular rejected the invalid template")
+  const missingRss = ["--import", "./packages/angular/force-missing-rss.mjs", ...args]
+  const baseline = digest(root)
+  clean(root, ["packages/angular/dist"])
+  execFileSync(bin, missingRss, { cwd: root, stdio: "inherit" })
+  assert.deepEqual(digest(root), baseline)
+  write(root, "packages/angular/product-card.html", "<article>{{ missing }}</article>\n")
+  for (const command of [args, missingRss]) {
+    clean(root, ["packages/angular/dist"])
+    const result = spawnSync(bin, command, { cwd: root, encoding: "utf8" })
+    assert.equal(result.status, 1)
+    assert.match(toolDiagnostic(result), /TS2339: Property 'missing'/)
+    assert.ok(!existsSync(join(root, "packages/angular/dist/product-card.js")))
+  }
+  console.log("task_07_template_error: identical Angular output and template rejection with and without RSS")
 }
 
 assert.deepEqual(process.argv.slice(2), nativeOnly ? ["--native"] : [])

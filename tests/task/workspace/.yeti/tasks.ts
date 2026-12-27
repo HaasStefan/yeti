@@ -29,7 +29,8 @@ export default {
     ...pair("prices", "javascript", ["node", "packages/javascript/build.mjs"]),
     ...pair("cart", "typescript", [...tsc, "packages/typescript"]),
     ...pair("product-card", "angular", [
-      "node", "node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js", "-p", "packages/angular"
+      "node", "--import", "./packages/angular/ngc-heap.mjs",
+      "node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js", "-p", "packages/angular"
     ]),
     ...pair("receipt", "react", [...tsc, "packages/react"]),
     {

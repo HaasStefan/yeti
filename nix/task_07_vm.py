@@ -64,7 +64,20 @@ def start_dashboard(path: str, unit: str) -> str:
     return url.rstrip("/")
 
 
-def resource_windows(origin: str, observed: dict) -> dict[str, tuple[int, int]]:
+def check_points(points: list[dict], start: int, end: int, memory_limit: int) -> list[int]:
+    assert len(points) >= 2, points
+    previous_time, previous_cpu = start, 0
+    for point in points:
+        elapsed, data = point["elapsedMs"], point["data"]
+        assert set(data) == {"cpuMs", "memoryKiB"}, point
+        assert all(type(n) is int for n in (elapsed, data["cpuMs"], data["memoryKiB"])), point
+        assert previous_time <= elapsed <= end and previous_cpu <= data["cpuMs"], point
+        assert 0 <= data["memoryKiB"] <= memory_limit, point
+        previous_time, previous_cpu = elapsed, data["cpuMs"]
+    return [point["elapsedMs"] for point in points]
+
+
+def resource_windows(origin: str, observed: dict) -> tuple[dict[str, tuple[int, int]], list[int]]:
     run_id = observed["run"]["id"]
     events = api(origin, f"runs/{run_id}/events?limit=1")
     assert events["events"][0]["sequence"] == events["next"]
@@ -74,21 +87,36 @@ def resource_windows(origin: str, observed: dict) -> dict[str, tuple[int, int]]:
         events = api(origin, f"runs/{run_id}/events?after={after}&limit=500")
         assert after < events["next"] <= observed["sequence"], events
         timeline.extend(events["events"])
-    windows = {}
+    duration = observed["run"]["finishedMs"] - observed["run"]["startedMs"]
+    guest = []
+    executions = {
+        (a["taskId"], a["attempt"]): a for a in observed["attempts"] if a["cache"] != "hit"
+    }
+    commands: dict[tuple[str, int], list[dict]] = {key: [] for key in executions}
+    for event in timeline:
+        assert event["runId"] == run_id and event["kind"] != "guestResourceUnavailable", event
+        if event["kind"] == "guestResource":
+            assert event["taskId"] is None and event["attempt"] is None, event
+            assert event["data"]["memoryKiB"] > 0, event
+            guest.append(event)
+        elif event["kind"] in ("resource", "sample"):
+            key = (event["taskId"], event["attempt"])
+            assert key in commands, event
+            commands[key].append(event)
+    times = check_points(guest, 0, duration, guest_ram_kib)
+    assert times[0] == 0 and times[-1] == duration and guest[0]["data"]["cpuMs"] == 0, guest
     for attempt in observed["attempts"]:
-        points = [
-            event
-            for event in timeline
-            if event["kind"] == "resource"
-            and event["taskId"] == attempt["taskId"]
-            and event["attempt"] == attempt["attempt"]
-        ]
-        assert len(points) >= 2 and points[-1]["data"]["cpuMs"] == attempt["cpuMs"], points
-        for point in points:
-            assert attempt["startMs"] <= point["elapsedMs"] <= attempt["endMs"], point
-            assert point["data"]["cpuMs"] >= 0 and point["data"]["memoryKiB"] >= 0, point
-        windows[attempt["taskId"]] = (points[0]["elapsedMs"], points[-1]["elapsedMs"])
-    return windows
+        assert times[0] <= attempt["startMs"] <= attempt["endMs"] <= times[-1], attempt
+    windows = {}
+    for key, attempt in executions.items():
+        *points, total = commands[key]
+        assert total["kind"] == "sample" and total["elapsedMs"] == attempt["endMs"], total
+        assert total["data"] == {"cpuMs": attempt["cpuMs"], "peakKiB": attempt["peakKiB"]}, total
+        assert all(point["kind"] == "resource" for point in points), points
+        ticks = check_points(points, attempt["startMs"], attempt["endMs"], attempt["peakKiB"])
+        assert points[-1]["data"]["cpuMs"] == attempt["cpuMs"], points
+        windows[attempt["taskId"]] = (ticks[0], ticks[-1])
+    return windows, times
 
 
 graph = r"""
@@ -111,6 +139,7 @@ export default ({ graph, task }) => graph([
 machine.wait_for_unit("multi-user.target")
 machine.wait_for_unit("yeti-fspyd.service")
 machine.wait_until_succeeds(agent("yeti list"), timeout=datetime.timedelta(seconds=45))
+guest_ram_kib = int(inside("/", "grep '^MemTotal:' /proc/meminfo").split()[1])
 print(machine.succeed("uname -r", "git --version", "node --version", "rustc --version"))
 
 with subtest("task_01_guest_activation"):
@@ -211,7 +240,12 @@ with subtest("task_02_dashboard_api"):
     observed = api(origin, f"runs/{cold}")
     assert observed["taskCount"] == 4
     assert len(observed["attempts"]) == 2, observed
-    assert set(resource_windows(origin, observed)) == {"build", "test"}
+    windows, _ = resource_windows(origin, observed)
+    assert set(windows) == {"build", "test"}
+    replay = api(origin, f"runs/{warm}")
+    assert len(replay["attempts"]) == 2 and all(a["cache"] == "hit" for a in replay["attempts"])
+    replay_windows, _ = resource_windows(origin, replay)
+    assert not replay_windows, replay_windows
     logs = api(origin, f"runs/{cold}/logs?task=build&attempt=1&stream=stdout")
     assert logs["text"] == "compiled\n", logs
     query = {"runId": warm, "snapshotVersion": 1, "sequence": "latest", "selected": "test"}
@@ -256,9 +290,11 @@ with subtest("task_02_worker_lint_overlap"):
     lanes = {a["taskId"]: a["worker"] for a in attempts}
     assert set(lanes) == {"lint:a", "lint:b", "lint:c", "lint:d"}, lanes
     assert set(lanes.values()) == {1, 2, 3, 4}, lanes
-    windows = resource_windows(origin, observed)
+    windows, guest_times = resource_windows(origin, observed)
     last_start = max(start for start, _ in windows.values())
-    assert last_start < min(end for _, end in windows.values()), windows
+    first_end = min(end for _, end in windows.values())
+    assert last_start < first_end, windows
+    assert any(last_start < t < first_end for t in guest_times), (windows, guest_times)
     print("task_02_worker_lint_overlap", lanes, windows)
     lint_query = {
         "runId": lint_id,

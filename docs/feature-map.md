@@ -23,8 +23,8 @@ checks passed. Neither status confirms a release.
 | VERIFY-01 | [Removal safety and crash recovery](specs/verification.md) | Implemented | [#26](https://github.com/HaasStefan/yeti/issues/26) |
 | PERF-01 | [Large repository benchmarks](specs/storage.md) | Implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | PERF-02 | [Benchmark charts](specs/storage.md#perf-02-benchmark-charts) | Verified | [#34](https://github.com/HaasStefan/yeti/issues/34) |
-| OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
-| CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
+| OBS-01 | [Optional eBPF observation](specs/observation.md) | Tested experiment | [#1](https://github.com/HaasStefan/yeti/issues/1) |
+| CACHE-01 | [Prebuilt outputs](specs/cache.md) | Tested experiment | [#10](https://github.com/HaasStefan/yeti/issues/10) |
 | CON-01 | [Yeti Containers](specs/containers.md) · [Setup](containers.md) | Verified | [#20](https://github.com/HaasStefan/yeti/issues/20) |
 | CON-02 | [Boot image](specs/containers.md#con-02-boot-image) | Verified | [#30](https://github.com/HaasStefan/yeti/issues/30) |
 | CON-03 | [Host lifecycle](specs/containers.md#con-03-host-lifecycle) · [Commands](specs/cli.md#container-commands) | Verified | [#31](https://github.com/HaasStefan/yeti/issues/31) |
@@ -45,8 +45,10 @@ The table lists these after the Rust suites for WT-01 through VERIFY-01.
 PERF-01 runs separately. The [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
 produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use).
 
-OBS-01 and CACHE-01 are separate experiments. VM trial results are
-pending. Neither experiment is part of the Yeti service.
+The [OBS-01](https://github.com/HaasStefan/yeti/actions/runs/52138726338)
+and [CACHE-01](https://github.com/HaasStefan/yeti/actions/runs/52138726357)
+VM trials passed at `a3aa495` in [#42](https://github.com/HaasStefan/yeti/pull/42).
+Neither experiment is part of the Yeti service.
 
 For CON-01 through CON-05, the [factory](https://github.com/HaasStefan/yeti/actions/runs/52134102788)
 and [native workflow](https://github.com/HaasStefan/yeti/actions/runs/52134102799)

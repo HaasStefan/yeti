@@ -23,7 +23,11 @@ checks passed. Neither status confirms a release.
 | PERF-01 | [Large repository benchmarks](specs/storage.md) | Implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
-| CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
+| CON-01 | [Yeti Containers](specs/containers.md) | In progress | [#20](https://github.com/HaasStefan/yeti/issues/20) |
+| CON-02 | [Boot image](specs/containers.md#con-02-boot-image) | In progress | [#30](https://github.com/HaasStefan/yeti/issues/30) |
+| CON-03 | [Host lifecycle](specs/containers.md#con-03-host-lifecycle) | In progress | [#31](https://github.com/HaasStefan/yeti/issues/31) |
+| CON-04 | [Git exchange](specs/containers.md#con-04-git-exchange) | In progress | [#32](https://github.com/HaasStefan/yeti/issues/32) |
+| CON-05 | [Platform verification](specs/containers.md#con-05-platform-verification) | In progress | [#33](https://github.com/HaasStefan/yeti/issues/33) |
 | TASK-01 | [Yeti Task](specs/task.md) | **Blocked** | [#19](https://github.com/HaasStefan/yeti/issues/19) |
 | TASK-02 | [Run history and task graph inspector](specs/task-insights.md) | **Blocked** | [#28](https://github.com/HaasStefan/yeti/issues/28) |
 | CI-01 | [Yeti CI: remote cache and distributed execution](specs/task.md#distributed-execution) | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |

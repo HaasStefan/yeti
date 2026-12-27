@@ -1,51 +1,95 @@
 # CON-01: Yeti Containers
 
-[Feature map](../feature-map.md) · Planned · [#20](https://github.com/HaasStefan/yeti/issues/20)
+[Feature map](../feature-map.md) · In progress, not verified · [#20](https://github.com/HaasStefan/yeti/issues/20)
 
-[Yeti Worktrees](../getting-started.md) runs on NixOS (`x86_64-linux`).
-The proposed native command-line clients for Windows, macOS and Linux
-would start a NixOS virtual machine (VM) from a local Git checkout.
+The proposed native clients for Windows, macOS and Linux manage NixOS
+virtual machines (VMs), not Docker containers. Keep the existing local
+[Unix commands](cli.md) unchanged.
 
 ## Repository environments
 
-Reuse one default VM per repository. Each additional named environment
-gets its own VM. Run instances of the same or different repositories
-together. Keep their writable data separate.
+Use one VM per canonical Git root and environment name. Use `default`
+if the name is absent. Share the VM across OverlayFS worktrees. Allow
+concurrent environments with separate writable data. Keep instance
+state and secrets in private host storage outside the checkout.
+Keep the daemon's limit of 1,024 records per user ID until lists support
+pagination.
 
-Put all repository-local Yeti configuration under `.yeti/`. Use JSON
-only, not TOML. Validate it against versioned JSON Schemas that Yeti
-maintains and publishes from this repository. Pin the guest inputs in
-these files and let projects add packages. Keep machine state and
-secrets outside the repository.
+## CON-02: Boot image
 
-Copy the selected commit into separate guest storage. Do not mount the
-host checkout for writes. Include uncommitted edits or return a commit
-only on request. Preserve work across stops, restarts and rebuilds.
-Refuse operations that would discard unsaved work.
+[#30](https://github.com/HaasStefan/yeti/issues/30)
 
-The guest runs the daemon and stores many OverlayFS worktrees. Capacity
-depends on CPU, memory and disk space. The [daemon](daemon.md) currently
-limits each user ID to 1,024 records. Return lists in pages before
-raising that limit.
+Build `x86_64` and `aarch64` guests from pinned Nix inputs. Boot Linux
+directly with QEMU. Include Git, the [daemon](daemon.md) and a separate
+non-root agent. Keep repositories and worktrees on a persistent ext4
+disk. Never format an existing data disk or mount the host checkout.
 
-## Host support
+## CON-03: Host lifecycle
 
-Use stable instance IDs, not local paths, in the client protocol.
-Version the machine-readable commands, replies and capability reports.
+[#31](https://github.com/HaasStefan/yeti/issues/31)
 
-The proposed QEMU accelerators are WHPX on Windows, HVF on macOS and
-KVM on Linux. Check the host CPU architecture separately from the
-operating system. If acceleration or a matching guest image is missing,
-stop and explain what to enable or install.
+```text
+yeti up [--name NAME] [--revision REV] [--include-dirty] [--image DIR] [--accel auto|kvm|hvf|whpx|tcg]
+yeti containers
+yeti stop|start|rebuild|destroy [--name NAME]
+```
 
-## Acceptance checks
+`up` starts or reuses an environment. `containers` lists instances.
+Preserve commits and unsaved edits across stop, start and rebuild.
+Refuse destruction if Yeti cannot rule out data loss.
 
-Test each supported operating system and CPU architecture on a real host.
-Record both, the accelerator and the guest image. Cross-compilation alone
-does not count.
+Validate optional `.yeti/container.json` against the versioned JSON
+Schema published from this repository. Use `version: 1` and schema
+defaults for omitted `cpus`, `memoryMiB`, `diskGiB` and `packages`.
+Limit resources. Let packages extend the guest only. Reject unknown
+settings, host commands and host paths. Select a trusted image directory
+outside the checkout with `--image` or `YETI_IMAGE_DIR`.
 
-1. Boot the guest. Create two isolated worktrees and commit different
-   edits. Restart and rebuild. Recover both commits and any unsaved edits.
-2. Return one commit without changing unrelated host edits.
-3. Reuse the default VM. Run a second named instance and another
-   repository at the same time. Verify isolation and test resource limits.
+Use hardware acceleration by default: KVM on Linux, HVF on macOS and
+WHPX on Windows. If the required accelerator or matching image is
+missing, report what to enable or install. Never fall back silently.
+Allow software emulation only with `--accel tcg` for tests or hosts
+without acceleration. Identify it as software.
+
+Use SSH over loopback with a dedicated identity per instance. Reject
+unknown or changed guest keys. Use stable instance IDs, not host paths.
+Version commands, replies and capabilities. Provide deterministic help
+and schemas. Print one JSON reply per invocation. On failure, return a
+stable error code and a recovery action.
+
+## CON-04: Git exchange
+
+[#32](https://github.com/HaasStefan/yeti/issues/32)
+
+```text
+yeti sync [--name NAME] [--revision REV] [--include-dirty]
+yeti vm [--name NAME] -- <create|inspect|list|remove> [ARGS...]
+yeti exec [--name NAME] WORKTREE -- CMD ...
+yeti export [--name NAME] WORKTREE BRANCH
+```
+
+`up` and `sync` transfer the selected commit (default `HEAD`) as a Git
+pack to the guest's bare repository. Register it as `repo` on branch
+`main`. Include uncommitted input only with `--include-dirty`. Reject
+conflicting imports without changing existing worktrees.
+
+`vm` runs the [worktree command](cli.md) in the guest. `exec` runs the
+command as the agent in the selected worktree. Only `export` returns a
+commit. Create a new host branch at the worktree commit. Never overwrite
+a ref or change the host index or working files.
+
+## CON-05: Platform verification
+
+[#33](https://github.com/HaasStefan/yeti/issues/33)
+
+Run the native client on actual Windows, macOS and Linux hosts. Test
+both guest architectures. Record the host OS, CPU architecture, guest
+image and actual accelerator. Cross-compilation is not runtime evidence.
+
+1. Boot each guest. Commit independently in two worktrees. Restart and
+   rebuild. Recover both commits and unsaved edits. Test refusal of
+   destructive operations.
+2. Test dirty input with and without consent, conflicting imports and
+   export to new and existing branches. Check unrelated host edits.
+3. Reuse `default`. Run another name and another repository concurrently.
+   Check isolation, resource limits and failures for missing prerequisites.

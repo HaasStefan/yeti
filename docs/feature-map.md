@@ -31,7 +31,7 @@ commit to a command. The research questions do not change the contracts.
 | DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) | [Manual checks](specs/brand.md#manual-checks) passed in both themes |
 | DOCS-02 | [Roadmap](roadmap.md) · [docs_02_roadmap.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_02_roadmap.css) | [Roadmap checks](specs/brand.md#roadmap-checks) passed in both themes |
 | ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) | [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) runs [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py): `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
-| D-01 | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/src/d_01_protocol.rs) | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/tests/d_01_protocol.rs): requests, replies and frame limits |
-| CLI-01 | [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/src/cli_01_client.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/tests/cli_01_commands.rs): commands, exit status and lost replies |
+| D-01 | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/src/d_01_protocol.rs) | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/tests/d_01_protocol.rs): requests, replies and frame limits |
+| CLI-01 | [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/cli_01_client.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/cli_01_commands.rs): commands, exit status and lost replies |
 
 D-01 and CLI-01 still need tests with the real service.

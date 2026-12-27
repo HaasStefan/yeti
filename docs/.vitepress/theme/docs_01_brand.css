@@ -80,345 +80,51 @@ body :is(a, button, [tabindex]):focus-visible,
   background: var(--vp-c-default-soft);
 }
 
-html .vp-doc .vp-code span {
-  color: var(--vp-c-text-1);
-}
-
-.VPNavBarTitle a.title {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -.05em;
-}
-
-.vp-doc h1,
-.vp-doc h2 {
-  letter-spacing: -.035em;
-  text-wrap: balance;
-}
-
-.vp-doc :is(p, li) {
-  line-height: 1.8;
-}
-
+html .vp-doc .vp-code span,
 .vp-doc th {
-  background-color: var(--vp-c-bg-soft);
   color: var(--vp-c-text-1);
 }
 
-.vp-doc :not(pre) > code,
-.yeti code {
-  color: var(--vp-c-brand-1);
-}
-
-.yeti {
-  max-width: 1168px;
-  padding: 0 32px;
-  margin: auto;
-  font-size: 17px;
-  line-height: 1.65;
-  color: var(--vp-c-text-2);
-}
-
-.yeti :is(h1, h2) {
-  color: var(--vp-c-text-1);
-  font-weight: 720;
-  line-height: 1.1;
-  letter-spacing: -.03em;
-  margin-bottom: 20px;
-}
-
-.yeti h1 {
-  font-size: clamp(2.4rem, 6vw, 4.6rem);
-  letter-spacing: -.035em;
-}
-
-.yeti h2 {
-  font-size: clamp(1.75rem, 3vw, 2.2rem);
-}
-
-.yeti a {
-  color: var(--vp-c-brand-1);
-}
-
-.yeti h1 span {
-  text-decoration: underline #91d5ff .06em;
-  text-underline-offset: .09em;
-}
-
-.yeti .eyebrow {
-  margin-bottom: 14px;
-  font: 600 13px/1.5 var(--vp-font-family-mono);
-  color: var(--vp-c-brand-1);
-  text-transform: uppercase;
-  letter-spacing: .09em;
-}
-
-.intro,
-.example {
-  display: grid;
-  align-items: center;
-}
-
-.intro {
-  grid-template-columns: 54% 46%;
-  padding: clamp(48px, 6vw, 80px) 0;
-  font-size: clamp(1.05rem, 1.6vw, 1.19rem);
-}
-
-.intro p {
-  max-width: 51ch;
-}
-
-.mascot {
-  width: 100%;
-  height: auto;
-  margin-block: -14% -6%;
-}
-
-.actions p,
-.switches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.actions a,
-.switches button {
-  padding: 10px 18px;
-  border-radius: 9px;
-  border: 1px solid var(--vp-c-border);
-  color: var(--vp-c-text-1);
-  background: var(--vp-c-bg);
-}
-
-.actions a:hover,
-.switches button:hover {
-  border-color: var(--vp-c-brand-1);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.actions a:first-child,
-.switches button[aria-pressed="true"] {
-  background: var(--vp-c-brand-1);
-  color: var(--vp-c-bg);
-  border-color: var(--vp-c-brand-1);
-}
-
-.actions a:first-child:hover,
-.switches button[aria-pressed="true"]:hover {
-  background: var(--vp-c-brand-2);
-}
-
-.example {
-  grid-template-columns: 44% 1fr;
-  gap: 5%;
-  padding: 4%;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 20px;
-  background: var(--vp-c-bg-soft);
-}
-
-.switches {
-  margin: 18px 0;
-  gap: 8px;
-}
-
-.switches button {
-  padding: 8px 16px;
-}
-
-.example [role="status"] {
-  min-height: 3.3em;
-  font-size: 16px;
-}
-
-.views {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 40px 12px;
-  position: relative;
-}
-
-.views > div {
-  padding: 16px 0;
-  text-align: center;
-  border: 1px solid var(--vp-c-border);
-  background: var(--vp-c-bg);
-  border-radius: 10px;
-}
-
-.views dt {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.views dd {
-  margin: 4px 0 0;
-  color: var(--vp-c-text-1);
-  font: 600 clamp(.84rem, 1.6vw, 1.06rem)/1.5 var(--vp-font-family-mono);
-}
-
-.views .base {
-  grid-column: 1 / -1;
-  width: 62%;
-  margin: auto;
-  position: relative;
-}
-
-.views .private {
-  border-color: var(--vp-c-brand-1);
-}
-
-.views .private :is(dt, dd) {
-  color: var(--vp-c-brand-1);
-}
-
-.views::before,
-.views .base::after {
-  content: "";
-  position: absolute;
-  border: solid var(--vp-c-brand-1);
-}
-
-.views::before {
-  inset: 50% calc(25% - 3px) auto;
-  border-width: 2px 2px 0;
-  height: 20px;
-  border-radius: 8px 8px 0 0;
-}
-
-.views .base::after {
-  top: 100%;
-  left: calc(50% - 1px);
-  height: 22px;
-  border-width: 0 0 0 2px;
-}
-
-.guides,
-.design {
-  padding: 60px 0;
-}
-
-.guides ol {
-  list-style: none;
-  counter-reset: guide;
-}
-
-.guides li {
-  display: grid;
-  grid-template-columns: 52px 210px 1fr;
-  padding: 18px 0;
-  border-top: 1px solid var(--vp-c-divider);
-  counter-increment: guide;
-}
-
-.guides li::before {
-  content: counter(guide, decimal-leading-zero);
-  font: 600 14px/2 var(--vp-font-family-mono);
-  color: var(--vp-c-text-3);
-}
-
-.guides a {
-  font-weight: 650;
-}
-
-.design {
-  border-top: 1px solid var(--vp-c-divider);
-}
-
-.design p {
-  max-width: 70ch;
-}
-
-.design a,
-.guides a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.design a:hover,
-.guides a:hover,
 .vp-doc a:hover {
   text-decoration-thickness: 2px;
 }
 
-@media (max-width: 860px) {
-  .yeti {
-    padding: 0 20px;
-    max-width: 640px;
-  }
+.mascot {
+  float: right;
+  margin-left: 1rem;
+}
 
-  @media (max-width: 480px) {
-    .vp-doc :is(th, td) {
-      font-size: 13px;
-      padding: 8px calc(2vw - 3px);
-    }
-  }
+.switches {
+  display: flex;
+  gap: 8px;
+}
 
-  .intro,
-  .example {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
+.switches button {
+  padding: 6px 14px;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 6px;
+}
 
-  .intro {
-    padding: 36px 0;
-  }
+.switches button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
-  .intro h1 {
-    font-size: clamp(2rem, 10.8vw, 3.9rem);
-  }
+.switches button[aria-pressed="true"] {
+  background: var(--vp-c-neutral);
+  color: var(--vp-c-neutral-inverse);
+  border-color: var(--vp-c-neutral);
+  font-weight: 600;
+}
 
-  .actions p {
-    margin-top: 20px;
-    gap: 8px;
-  }
-
-  .actions a {
-    padding: 10px 12px;
-    text-align: center;
-    flex-grow: 1;
-  }
-
+@media (max-width: 480px) {
   .mascot {
-    justify-self: center;
-    width: min(100%, 340px);
-    margin-block: max(-14%, -48px) max(-6%, -20px);
+    width: 72px;
+    height: auto;
   }
 
-  .example {
-    padding: 24px 16px;
-  }
-
-  .switches button {
-    flex-grow: 1;
-    padding-inline: 8px;
-  }
-
-  .views dd {
-    font-size: clamp(.76rem, 3.6vw, 1rem);
-  }
-
-  .guides,
-  .design {
-    padding: 36px 0;
-  }
-
-  .guides li {
-    display: block;
-    padding-left: 36px;
-  }
-
-  .guides li::before {
-    float: left;
-    margin-left: -36px;
-  }
-
-  .guides a {
-    display: block;
+  .vp-doc :is(th, td) {
+    font-size: 13px;
+    padding: 8px calc(2vw - 3px);
   }
 }

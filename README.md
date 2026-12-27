@@ -2,30 +2,27 @@
 
 <img align="right" src="docs/public/yeti.png" width="128" alt="Yeti, a smiling white mascot with shaggy fur">
 
-Yeti is a design for coding agents that edit the same project on one NixOS
-machine. **There is no software to install yet.**
+Yeti is for coding agents working on the same Git repository on NixOS.
+Each agent would have its own worktree without a full copy of the files.
+
+Only the command-line client is available. The service is in development.
 
 [Documentation](https://haasstefan.github.io/yeti/) ·
-[Start with Linux mounts](docs/learn/mounts.md) ·
-[Feature map and specifications](docs/feature-map.md)
+[Command line](docs/specs/cli.md) ·
+[Feature map](docs/feature-map.md)
 
-## One source tree, private edits
+## How worktrees share files
 
-Git linked worktrees already share Git objects. Git still checks out a
-separate set of files for each worktree.
-
-The proposed Rust daemon would seal a read-only copy of the files from one
-Git commit. Linux OverlayFS would give each agent a writable view of that
-base. Each agent would have private edits, branches and commits. The Git
-repositories would share only immutable objects.
+Git normally checks out a separate set of files for each linked worktree.
+With [OverlayFS](docs/learn/overlayfs.md), an agent could read a file
+from the shared base and get a private copy when it opens the file for writing.
 
 <p align="center">
   <img src="docs/learn/worktrees.svg" width="480" alt="Agent A changes port to 81 and still sees notes. Agent B deletes notes and still sees port 80. Neither change affects the base.">
 </p>
 
-[OverlayFS](docs/learn/overlayfs.md) can copy a whole file for a one-byte
-edit. We plan to [measure disk use](docs/specs/storage.md) before we claim
-savings.
+Even a one-byte edit can copy a whole file. The [benchmark plan](docs/specs/storage.md)
+describes how to compare disk use with Git worktrees.
 
 ## Run the documentation locally
 

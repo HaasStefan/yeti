@@ -1,6 +1,6 @@
 function pair(packageName: string, folder: string, build: string[], deps: string[] = []) {
   const id = `${packageName}:build`
-  const info = { package: `@market/${packageName}`, tags: [folder], env: { UV_USE_IO_URING: "0" } }
+  const info = { package: `@market/${packageName}`, tags: [folder] }
   return [
     {
       ...info,

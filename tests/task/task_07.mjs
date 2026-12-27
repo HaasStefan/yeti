@@ -71,8 +71,18 @@ function native(root, ids = tasks, currency = "EUR") {
   }
 }
 
+function toolDiagnostic({ stderr, stdout }) {
+  const text = stripVTControlCharacters(`${stderr}\n${stdout}`).replace(/\uFFFD\[[\d;]*m/g, "")
+  const diagnostic = /\berror (?:TS|NG)-?\d+: .+|^(?:\w*error(?: ?\[\w+\])?|fatal (?:runtime )?error|rustc|node): .+/i
+  return text.split(/\r?\n/)
+    .map(line => line.slice(0, 2048).replace(/\p{C}/gu, "").trim().replace(/\S*[/\\]\S*/g, "[path]"))
+    .map(line => line.match(diagnostic)?.[0])
+    .filter(line => line && !line.includes("="))
+    .slice(0, 3).join("\n").slice(0, 600)
+}
+
 function commandDiagnostic(root, stdout) {
-  const unavailable = "\nFixture stderr diagnostic unavailable."
+  const unavailable = "\nFixture command diagnostic unavailable."
   try {
     const { message } = JSON.parse(stdout)
     const failed = /task ([a-z:-]+) attempt (\d+): command failed with exit code/.exec(message)
@@ -83,11 +93,8 @@ function commandDiagnostic(root, stdout) {
     const log = logs.find(item =>
       item.runId === runId && item.taskId === failed[1] && item.attempt === Number(failed[2]))
     if (!log) return unavailable
-    const excerpt = stripVTControlCharacters(log.stderr).split(/\r?\n/)
-      .filter(line => /^(?:error(?: ?\[\w+\])?|fatal (?:runtime )?error|rustc|node):/i.test(line))
-      .filter(line => !line.includes("="))
-      .slice(0, 3).join("\n").replace(/\S*[/\\]\S*/g, "[path]").slice(0, 600)
-    return excerpt ? `\n${log.taskId} stderr:\n${excerpt}` : ""
+    const excerpt = toolDiagnostic(log)
+    return excerpt ? `\n${log.taskId} diagnostic:\n${excerpt}` : unavailable
   } catch {
     return unavailable
   }
@@ -167,7 +174,7 @@ function task_07_invalidation(first, second, control) {
     } else {
       if (currency) {
         const changed = structuredClone(graph)
-        changed.tasks.find(task => task.id === "prices:build").env.CURRENCY = currency
+        changed.tasks.find(task => task.id === "prices:build").env = { CURRENCY: currency }
         saveGraph(second, changed)
       }
       clean(second, [cartDist])
@@ -237,7 +244,8 @@ function task_07_history(root, earlier) {
   assert.equal(failed.state, "failed")
   const detail = yeti(root, ["task", "inspect", failed.id])
   assert.deepEqual(detail.attempts.map(a => [a.taskId, a.attempt, a.state]), [["cart:build", 1, "failed"]])
-  assert.match(JSON.stringify(yeti(root, ["task", "logs", failed.id])), /TS2322/)
+  const [log] = yeti(root, ["task", "logs", failed.id]).logs
+  assert.match(toolDiagnostic(log), /TS2322/)
   write(root, cart, `${read(fixture, cart)}\nexport const tax: number = 8\n`)
   const retry = run(root, ["cart:test"], expect(carts, "miss"))
   const before = yeti(root, ["task", "history", "--limit", "100"])
@@ -260,7 +268,7 @@ function task_07_template_error(root) {
   const { command: [bin, ...args] } = graph.tasks.find(task => task.id === "product-card:build")
   const result = spawnSync(bin, args, { cwd: root, encoding: "utf8" })
   assert.equal(result.status, 1)
-  assert.match(stripVTControlCharacters(result.stderr), /TS2339: Property 'missing'/)
+  assert.match(toolDiagnostic(result), /TS2339: Property 'missing'/)
   assert.ok(!existsSync(join(root, "packages/angular/dist/product-card.js")))
   console.log("task_07_template_error: Angular rejected the invalid template")
 }

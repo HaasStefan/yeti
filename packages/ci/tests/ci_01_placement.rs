@@ -1,7 +1,7 @@
 mod ci_01_schedule;
 
 use std::collections::BTreeSet;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use serde_json::json;
@@ -176,6 +176,66 @@ fn ci_01_placement_transfer_time_and_pressure() -> Result<()> {
     assert_eq!(second.key.task_id, "b");
     assert_eq!(second.key.worker_id, "peer");
     assert_eq!(schedule.next(now)?.unwrap().key.worker_id, "alpha");
+    Ok(())
+}
+
+#[test]
+fn ci_01_placement_expires_pressure_only_when_idle() -> Result<()> {
+    let now = Instant::now();
+    let peer = worker("peer", 8, 1024, 3).register(run().scope, run().snapshot)?;
+    for (outstanding, disconnected) in [(false, false), (true, false), (false, true)] {
+        let mut fixture = Fixture::new(json!([
+            {"id":"prepare","name":"Prepare","command":["prepare"],"cpu":2,"memoryMiB":128},
+            {"id":"build","name":"Build","command":["build"],"cpu":4,"memoryMiB":1024,"deps":["prepare"]}
+        ]));
+        fixture.local.capacity.cpu = 2;
+        if outstanding {
+            fixture.graph.tasks.push(serde_json::from_value(json!({
+                "id":"other","name":"Other","command":["other"],"cpu":2,"memoryMiB":128
+            }))?);
+            fixture.ci.repeatable.push("other".into());
+        }
+        let mut schedule = fixture.start();
+        schedule.register(&peer)?;
+        let first = schedule.next(now)?.unwrap();
+        assert_eq!(first.key.worker_id, "peer");
+        assert!(schedule.started(&first.key, now));
+        let other = schedule.next(now)?;
+        let heartbeat = Heartbeat {
+            key: first.key.clone(),
+            free: Capacity::default(),
+            elapsed_ms: 50,
+        };
+        let middle = now + Duration::from_millis(50);
+        assert!(schedule.heartbeat(&heartbeat, middle).is_some());
+        if disconnected {
+            schedule.disconnect("peer");
+        }
+        let later = now + Duration::from_millis(100);
+        let expired = schedule.expire(later);
+        assert_eq!(
+            schedule
+                .complete_verified(&success(&first.key), later, false)
+                .verdict(),
+            Verdict::Accepted
+        );
+        let ready = BTreeSet::from(["build".into()]);
+        if disconnected {
+            assert!(schedule.next_filtered(later, &ready).is_err());
+            continue;
+        }
+        if outstanding {
+            let key = other.unwrap().key;
+            assert_eq!(expired, std::slice::from_ref(&key));
+            assert!(schedule.next_filtered(later, &ready)?.is_none());
+            assert!(schedule.stopped(&key));
+        }
+        let build = schedule
+            .next_filtered(later, &ready)?
+            .expect("idle peer must regain its budget");
+        assert_eq!(build.key.worker_id, "peer");
+        assert_eq!(build.key.task_id, "build");
+    }
     Ok(())
 }
 

@@ -88,9 +88,20 @@ impl Scheduler {
     fn release(&mut self, key: &AttemptKey) -> Lease {
         let lease = self.held.remove(&key.lease_id).unwrap().lease;
         let worker = self.workers.get_mut(&key.worker_id).unwrap();
-        worker.available.cpu += lease.reservation.cpu;
-        worker.available.memory_mib += lease.reservation.memory_mib;
-        worker.available.slots += 1;
+        if !worker.connected {
+            return lease;
+        }
+        if self
+            .held
+            .values()
+            .any(|active| active.lease.key.worker_id == key.worker_id)
+        {
+            worker.available.cpu += lease.reservation.cpu;
+            worker.available.memory_mib += lease.reservation.memory_mib;
+            worker.available.slots += 1;
+        } else {
+            worker.available = worker.limit;
+        }
         lease
     }
 

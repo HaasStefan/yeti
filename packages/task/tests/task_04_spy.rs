@@ -108,11 +108,14 @@ fn task_04_samples_running_guest_cgroup() -> anyhow::Result<()> {
 #[ignore = "requires a disposable Yeti guest view and the real Aya probe"]
 fn task_04_concurrent_independent_writers_recheck_inputs() -> anyhow::Result<()> {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use yeti_task::model::{Config, Graph};
     use yeti_task::task_01_engine::run;
 
     let root = disposable_view()?;
-    let state = tempfile::tempdir_in("/var/lib/yeti/tasks/1001")?;
+    let state = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in("/var/lib/yeti/tasks/1001")?;
     let dir = root.join("task_04_batch");
     fs::create_dir(&dir)?;
     let config: Config = serde_json::from_value(json!({

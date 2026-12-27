@@ -1,6 +1,6 @@
 # TASK-04: Build dependency observation
 
-[Feature map](../feature-map.md) · In progress · [#38](https://github.com/HaasStefan/yeti/issues/38)
+[Feature map](../feature-map.md) · Implemented · [#38](https://github.com/HaasStefan/yeti/issues/38)
 
 This is the guest contract for [file observation](task.md#file-observation).
 It is not a result of the [optional experiment](observation.md). Do not
@@ -117,6 +117,14 @@ and 8 MiB of combined names. Exceeding a limit stops the run.
 
 ## Guest checks
 
+The [KVM job at `ca8c283`](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759)
+passed `task_04_aya_observations` with the real Aya probe. All three
+[guest tests](https://github.com/HaasStefan/yeti/blob/ca8c28356193f30b6f3a76051212956d4aa01fa6/packages/task/tests/task_04_spy.rs)
+passed: descendant access, concurrent writers and
+`task_04_samples_running_guest_cgroup`. The VM rejected a second user.
+`task_04_incomplete_observation` stopped the build with an invalid probe.
+These results apply to the x86-64 guest and the tested operations.
+
 Run [task_04_observes_guest_descendants](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_04_spy.rs)
 in a fresh ready view with the [guest test](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py).
 Expect the child to read an input, probe a missing name, list a directory,
@@ -127,9 +135,12 @@ Run [task_04_concurrent_independent_writers_recheck_inputs](https://github.com/H
 Start two independent tasks that read separate inputs and write separate
 outputs at the same time. Change one input and remove both outputs.
 Expect a miss for the changed task and a hit for the other.
+
+### Additional acceptance cases
+
 Check a second user and an unrelated process. Neither can contribute
 events. Remove the probe, deny attachment and exceed observation bounds
 separately. Each run must fail without cache publication. Test memory
 pressure with and without writes. Only retry after a confirmed resource
-failure with no partial changes. Guest execution remains unverified until
-these checks pass.
+failure with no partial changes. The guest job above does not establish
+all these cases.

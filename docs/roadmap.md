@@ -6,8 +6,8 @@ pageClass: roadmap
 # Roadmap
 
 Yeti Worktrees runs directly on NixOS (`x86_64-linux`). Yeti Containers
-runs the same service in a guest. Yeti Task is in progress.
-Yeti CI depends on Yeti Task.
+runs the same service and the local Task engine in a guest.
+Yeti CI is the next planned milestone.
 
 1. [**Yeti Worktrees**](https://github.com/HaasStefan/yeti/issues/14)\
    Share one read-only copy of the source. Keep each agent's edits and
@@ -20,8 +20,8 @@ Yeti CI depends on Yeti Task.
 
 3. [**Yeti Task**](https://github.com/HaasStefan/yeti/issues/19)\
    [Define tasks in TypeScript](./task.md), reuse local results and
-   inspect runs. The [bounded scheduler checks](./specs/task.md#schedule-verification)
-   passed locally. [Guest checks](./feature-map.md#yeti-task) are pending.
+   inspect runs. The [scheduler and guest checks](./feature-map.md#yeti-task)
+   passed for the bounded model and five pinned samples.
 
 4. [**Yeti CI**](https://github.com/HaasStefan/yeti/issues/18)\
    [Distribute tasks](./specs/ci.md) across worker CLIs and the orchestrator.

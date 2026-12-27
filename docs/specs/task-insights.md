@@ -1,11 +1,12 @@
 # TASK-02: Run history and task graph
 
-[Feature map](../feature-map.md) · In progress · [#28](https://github.com/HaasStefan/yeti/issues/28)
+[Feature map](../feature-map.md) · Implemented · [#28](https://github.com/HaasStefan/yeti/issues/28)
 
 See the [Task guide](../task.md#inspect-a-run) and the
 [dashboard API](task-api.md). The [local HTTP measurements](task-api.md#local-http-measurements)
 cover the server. See the [guest results](#guest-results) for the API
-and worker lanes and the [host results](#host-results) for the bridge.
+and worker lanes, the [host results](#host-results) for the bridge and
+the [browser results](#browser-results) for the controls.
 
 ## Local service
 
@@ -70,6 +71,24 @@ scroll position, zoom range or cursor.
 
 ### Measurements
 
+**Guest measurements.** Sample the entire guest from run start to finish,
+including idle intervals and cache-only runs. Save up to 65,536
+[`guestResource` events](task-runtime.md#records), including both
+endpoints. Start at about 150 ms between readings. Double the interval
+after each 1,024 intermediate points. A short pause can fall between
+readings. Save each event as it arrives. Use run-relative times for
+live and saved runs.
+The [guest results](#guest-results) predate this change.
+
+Divide the increase in guest busy CPU milliseconds by elapsed milliseconds
+to get average utilization in cores. If two endpoints have the same
+time, report the rate as unavailable. For memory in use, subtract
+`MemAvailable` from `MemTotal` in the guest. These readings include
+the operating system and other guest work. They are not the sum of
+task measurements. Never substitute zero for guest usage because no
+task ran.
+
+**Per-attempt details.** Keep a separate series for each command.
 Sample the attempt's Linux control group (cgroup) in the guest at the
 start, about every 150 ms and at the end. Keep at most 256 points per
 attempt, including both endpoints. For longer commands, retain fewer
@@ -93,6 +112,16 @@ Compare duration, CPU time, peak memory, cache decisions and retries for
 the same task across runs. Provide exactly three tabs: **Waterfall**,
 **Workers** and **Logs**. Open [Dependencies](#graph-inspector) from
 the selected task, not as a tab.
+
+### Task labels
+
+Use text for task names, kinds, outcomes, failures and retries. Do not
+put icons, status dots, pictograms or emoji on tasks. This applies to
+rows, attempt bars, tooltips, dependency nodes, log groups, comparisons
+and related tasks. It also applies to the side panel, including its
+heading, outcome and notes. Keep labels accessible. Use patterns and
+retry curves to supplement text, not replace it. Navigation and run
+controls may keep their own icons.
 
 ### Logs
 
@@ -124,13 +153,23 @@ Use the same elapsed time, visible range and cursor in the task and
 [Workers](#workers) waterfalls. Keep both [resource charts](#resource-charts)
 aligned with the bars when the range or screen width changes.
 
+Scroll only the task or worker rows vertically. Keep the time axis
+fixed above the rows. Keep both resource plots and the range overview
+fixed below the list and visible together.
+Do not cover the last row. Keep the cursor aligned with the time axis,
+visible rows and both plots as the list scrolls or the side panel opens.
+Do not offer another waterfall page for graph edges alone.
+
 - Show the full run in a compact overview. Drag across it to zoom to a
   range. Drag either end to resize the range or drag inside it to pan.
-  Keep the range within the run. Reset to show the full run.
+  Keep the range within the run. Defer live redraws during a drag.
+  Apply the latest update on release, cancellation or loss of pointer
+  capture. Reset to show the full run.
 - Move one vertical cursor across the bars and both charts. Show elapsed
   time, CPU use in cores and memory in MiB at that position. Identify
   the attempt under the pointer or in focus and the attempts active at
-  that time. Show missing readings as unavailable, not zero.
+  that time. Identify the measurement source. Distinguish a measured
+  zero or known idle task interval from unavailable data.
 - Support mouse, touch and keyboard input. Provide visible focus and
   accessible names for the cursor, range controls and reset. Do not
   require hover or dragging to inspect a point or change the range.
@@ -139,10 +178,23 @@ Use compact rows and vivid, distinct [task colors](#filters-and-colors)
 for command bars. Draw cache replay in solid very light gray. Give it
 a readable boundary and an accessible label that identifies the replay.
 
-Draw a separate bar for each attempt. Connect the end of a failed
-attempt to the start of its retry with a curve when both bars are
-visible, even if the retry changes worker lanes. Do not fill the gap.
-Let users select either attempt and read its own logs.
+### Retries
+
+Keep each attempt at its measured start and end. Outline the failed
+bar and tint its interior. Fill its retry with the same kind color.
+Use short labels such as **Failed** and **Retry 1** when they fit.
+Keep the full state in the accessible name. Do not use dense hatching
+or icons.
+
+When both bars are visible, join their lower edges with a shallow
+curve in the space below the row. If the retry changes worker lanes,
+route the link between the rows with clear space around the bars.
+Keep the gap between attempts visible. Do not stretch or move either
+bar to fit the link.
+
+Hover over or focus either bar to highlight the pair and their link.
+Do not change the selection. Select either attempt independently to
+read its logs.
 
 ### Workers
 
@@ -167,20 +219,27 @@ change must not change the task's color.
 Place two small line charts below each waterfall. Align both with its
 elapsed time axis. Use the measurement times, not the arrival times.
 
-- **CPU utilization (cores):** For consecutive `resource` points in the
-  same attempt, divide the increase in `cpuMs` by the elapsed wall time
-  in milliseconds. This gives average utilization over the interval.
-  For example, 225 ms of CPU time over 150 ms means 1.5 cores. Skip
-  intervals of zero or negative duration.
-- **Current memory (MiB):** Divide each `memoryKiB` value by 1024.
-  For example, 2048 KiB appears as 2 MiB. Do not plot `peakKiB`.
+When guest readings exist, label both charts **Guest**. Plot guest CPU
+utilization in cores and memory in use in MiB throughout the run. Keep
+the same source when users filter tasks or change pages. Continue both
+lines through idle and cache-only intervals. Do not mix in cgroup data,
+fill missing readings with zeros or invent a line across a telemetry loss.
+Show `guestResourceUnavailable` as missing guest data, not as idle time.
 
-Compute each attempt independently. Sum contributions only where their
-measured intervals overlap. Never take a difference across tasks or
-retries. Leave gaps where measurements are missing. Do not join separate
-attempts or treat missing data as zero.
-For older runs with only a final `sample`, show total CPU time and peak
-memory as text. Do not construct lines from these totals.
+For older runs without guest readings, label the charts **Tasks**.
+Describe only the visible attempts, not the whole guest:
+
+- Compute CPU use between consecutive `resource` points in one attempt.
+  Divide the increase in `cpuMs` by the elapsed milliseconds. For example,
+  225 ms of CPU time over 150 ms means 1.5 cores. Skip intervals of zero
+  or negative duration. Divide `memoryKiB` by 1024 for current memory in MiB.
+- Sum overlapping measurements. Never take a difference across tasks or
+  retries. Where no command ran, draw a continuous zero baseline for
+  visible task use, including cache-only time. This is not zero guest use.
+- Where a command ran without usable measurements, mark its usage
+  unavailable. Do not infer idle time from missing measurements.
+  Never bridge missing active readings. For a final `sample` alone,
+  show total CPU time and peak memory as text, not a time series.
 
 Color each line with a vertical gradient: gray at the bottom of the
 chart, green near the middle and red at the top. Yellow or orange can
@@ -298,24 +357,23 @@ history. Never delete an active run.
 
 ## Guest results
 
-At `79da965`, `task_02_dashboard_api` and `task_02_worker_lint_overlap`
-passed in the [NixOS guest](https://github.com/HaasStefan/yeti/actions/runs/52150955059/job/161261508783).
-The [worker test](https://github.com/HaasStefan/yeti/blob/79da965e6da96d281ba7f885ad18b03ed4432896/nix/task_07_vm.py)
+At `ca8c283`, `task_02_dashboard_api` and `task_02_worker_lint_overlap`
+passed in the [NixOS guest](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759).
+The [worker test](https://github.com/HaasStefan/yeti/blob/ca8c28356193f30b6f3a76051212956d4aa01fa6/nix/task_07_vm.py)
 ran four shell syntax checks without cache hits. The first and last
 `resource` events give the cgroup sample times from run start.
 
 | Task | Virtual lane | First sample (ms) | Last sample (ms) |
 | --- | ---: | ---: | ---: |
-| `lint:a` | 1 | 124 | 3308 |
-| `lint:b` | 2 | 112 | 3253 |
-| `lint:c` | 3 | 112 | 3209 |
-| `lint:d` | 4 | 113 | 3253 |
+| `lint:a` | 1 | 101 | 3202 |
+| `lint:b` | 2 | 83 | 3249 |
+| `lint:c` | 3 | 82 | 3164 |
+| `lint:d` | 4 | 103 | 3202 |
 
-All four intervals overlapped for **3,085 ms**, from 124 to 3209 ms.
-The API kept the same lanes on pages of one task each. Filtering to
-`lint:d` kept it on lane 4. This measures overlap, not CPU utilization.
-
-The [full job](../feature-map.md#yeti-task) failed at `task_07_polyglot`.
+All four intervals overlapped for **3,061 ms**, from 103 to 3164 ms.
+The test held each input pipe open for three seconds to force overlap.
+This is not a speed or CPU utilization measurement. The API kept each
+lane on pages of one task each. Filtering to `lint:d` kept it on lane 4.
 
 ## Host results
 
@@ -326,8 +384,58 @@ origin returned HTTP 403. The [host checks](containers.md#con-05-platform-verifi
 also covered shutdown. They did not test the later chart design or the
 polyglot builds.
 
+## Browser results
+
+Local Chrome checks used sample runs in SQLite and the Rust dashboard
+server. In sample run 188, hovering at 13.25 s showed four active
+attempts, 4.58 cores and 1173.57 MiB. The values matched the task
+events. These were not guest-wide readings.
+
+Desktop and phone layouts passed range selection, resizing, panning
+and reset checks. The theme toggle worked with and without browser
+storage. The **Logs** console matched the API text for separate
+`stdout` and `stderr` streams, including a retry. These checks used
+sample data, not the four guest lints.
+
+In both themes, Chrome showed text instead of task icons in the
+waterfalls, inspector, comparisons, dependencies and logs. The checks
+used a 1440 × 960 desktop viewport and a 390 × 844 touch viewport.
+With 65 sample tasks, returning from **Logs** or **Dependencies**
+restored the previous waterfall's scroll position.
+
+Sample run 189 had 77 tasks and 31 virtual lanes. Both charts and the
+overview stayed aligned at the last row on desktop and touch screens.
+Neither waterfall offered another page for the remaining graph edges.
+In run 185, **Next** moved from 100 tasks to 18. **Previous** restored
+the first 100 tasks.
+
+At 39.92 s in run 189, no attempt was active. The cursor showed 0.033 cores and
+742.25 MiB even when a filter hid all tasks. These were sample guest
+readings, not a KVM measurement. Without guest data, run 188 showed
+zero task use during idle time. Run 183 showed unavailable readings
+during an active command with no samples.
+
+Retries on one lane (run 188) and across lanes (run 186) remained
+separately selectable. The inspector identified the second attempt
+and the retry reason.
+During live SQLite updates, the overview passed selection, resizing,
+panning, cancellation and lost pointer capture checks.
+
 ## Acceptance checks
 
+These are test requirements. Only the results above and the
+[linked checks](../feature-map.md#yeti-task) report completed work.
+
+- Fill both waterfalls with more rows than fit on screen. Scroll to
+  the last row. Expect both plots and the range overview to stay
+  visible and the cursor to stay aligned. Open and close the side
+  panel. Repeat on a phone and desktop in both themes.
+- Use 77 tasks, 105 edges and a page limit of 100. Expect no second
+  page in either waterfall. Check that the page controls fit and
+  short replay bars remain easy to select on a touch screen.
+- Check [task labels](#task-labels) for failures, retries and replays.
+  Expect no task icons or dots. Read the outcome without color and
+  check the accessible name for each attempt.
 - Change the system theme before and after using the toggle. Only the
   first change should affect the dashboard. Reload on the same origin
   and check the saved choice. Block storage and repeat. Expect the
@@ -336,10 +444,12 @@ polyglot builds.
   selection and cursor did not change.
 - Select a range in the overview. Resize it, pan and switch waterfalls.
   Expect the cursor, bars and charts to stay aligned. Check a measured
-  point, an idle gap and an attempt with no readings. Reset to the full
+  point, an idle interval and an attempt with no readings. Reset to the full
   run. Repeat with touch and keyboard on wide and narrow screens.
-- Move a retry to another worker lane. Expect two selectable bars and
-  one curved link. Hide one bar. Expect no link to an unrelated bar.
+- Check adjacent attempts and a retry on a different worker lane.
+  Expect separate bars at the recorded times and a clear link below
+  them. Hover over and focus each bar. Expect both to highlight without
+  changing the selected attempt. Hide one bar. Expect no stray link.
   Switch views. Expect replay to stay very light gray and retain its
   accessible label. Check each chart's gradient against its own scale.
 - Start four tasks of kind `lint` at the same time. In **Workers**,
@@ -347,12 +457,17 @@ polyglot builds.
   and page one task at a time. Expect the original lane in each case.
   Clear the filter and start a retry when two lanes become free. Expect
   the lower free lane. Check that both charts align with each waterfall.
+- Check a run with a pause between commands and a run with only cache
+  hits. Expect live guest readings through both. Compare the saved series
+  with the live series. Hide all tasks. Expect the same guest values.
+- Open an older run without guest readings. Expect zero task use during
+  known idle time. Remove measurements from an active interval. Expect
+  unavailable values there, not zero or a line between adjacent attempts.
 - Run a long command. Expect no `resource` events for that attempt
   until it ends. Then check both endpoints, the 256-point limit and
   the final `sample`. Do not use the last memory reading as the peak.
 - Overlap two commands and retry one. Check the [chart units](#resource-charts)
-  and alignment. Expect no resource line across a gap. Open an older run
-  with only summaries. Expect text values and no invented readings.
+  and alignment. Keep the attempt measurements separate from guest totals.
 - Select a task in **Workers** and open **Dependencies**. Check graph
   nodes on wide and narrow screens. Expect text only, with the name,
   state and duration readable without color. Choose **Back**. Expect

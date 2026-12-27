@@ -1,8 +1,9 @@
 # Yeti Task
 
 Run two tasks in a Yeti worktree and reuse the results in another.
-**In progress:** [guest checks are incomplete](feature-map.md#yeti-task).
-The examples show expected results.
+The local engine runs in a NixOS guest. See the
+[tested configurations](feature-map.md#yeti-task) and
+[file access limits](specs/task-observation.md#initial-implementation-limits).
 
 ## Define two tasks
 
@@ -99,11 +100,9 @@ fonts locally. Keep the client running. Press Ctrl+C to stop it.
 The [host connection](specs/task-insights.md#host-results) passed checks
 on Linux, macOS and Windows.
 
-The [theme toggle](specs/task-insights.md#light-and-dark-themes) is
-in progress. Expect the dashboard to follow your system until you
-choose light or dark. Switching themes keeps your place. The browser
-remembers your choice for that address and port if local storage is
-available. Otherwise, the choice lasts until you reload.
+The dashboard follows your system theme until you choose light or dark.
+Switching themes keeps your place. The browser remembers your choice
+for that address and port if local storage is available.
 
 **Inside the NixOS guest**, `yeti task serve --port 0` in the worktree
 prints a guest-only URL. For host access, use
@@ -124,9 +123,10 @@ Choose **All tasks** to return to all matching tasks.
 
 ### Read the timeline
 
-The [waterfall controls](specs/task-insights.md#waterfall-controls) are
-in progress. Expect a separate bar for each attempt. A curve links a
-failed attempt to its retry. Select either bar to read its logs.
+Each bar represents one attempt. Select it to read its logs. A
+[curve](specs/task-insights.md#retries) links the outlined failure
+to its solid retry. Hover over or focus either bar to highlight
+both without changing your selection.
 
 The task's [declared `kind`](specs/task-insights.md#filters-and-colors)
 sets its color in both waterfalls, the graph and the inspector. Custom
@@ -138,21 +138,25 @@ Switch to [**Workers**](specs/task-insights.md#workers) to see which
 tasks ran together. Four concurrent `lint` tasks occupy four lanes
 with the same color. A lane is not a CPU or thread.
 
-Drag across the overview to zoom. Drag an end to resize the range or
-the middle to pan. Reset to see the full run. Both waterfalls share
-the range and cursor. Use the cursor to inspect active attempts and
-chart values at the same time. Touch and keyboard controls are also
-part of the design.
+Drag across the [overview](specs/task-insights.md#waterfall-controls)
+to zoom. Drag an end to resize or the middle to pan. Choose **Reset**
+for the full run. Move the cursor or focus the time axis and use the
+arrow keys to inspect active attempts and readings at the same time.
 
-Below either waterfall, expect two [line charts](specs/task-insights.md#resource-charts)
-on the same time axis: CPU use in cores and current memory in MiB.
-Each line goes from gray at the bottom through green to red at the top.
-Red indicates a high value on that scale, not a budget violation.
+Scroll the rows to see more tasks. The [charts](specs/task-insights.md#resource-charts)
+and overview stay below the list. The charts show CPU use in cores
+and memory in MiB. Gray, green and red indicate low, middle and high
+values on each scale, not budget limits.
 
-The guest samples about every 150 ms and keeps up to 256 points per
-attempt, including the start and end. Points appear **after the command
-ends**. A gap means no measurement, not zero use. A replay has no
-samples. Older runs may show only total CPU time and peak memory as text.
+- **Guest** shows the whole VM, including idle time and cache replay.
+  Readings start about 150 ms apart. Longer runs use wider intervals.
+  If sampling stops, check `data.warnings` or the
+  `guestResourceUnavailable` event in `inspect`. The
+  [guest checks](feature-map.md#yeti-task) predate this series.
+- **Tasks** shows visible commands in older runs. Known idle time
+  shows zero task use. Missing readings during execution are unavailable.
+  Per-attempt measurements appear after the command ends. A replay
+  has no command measurements.
 
 ## Clear the local cache
 

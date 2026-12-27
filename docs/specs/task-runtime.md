@@ -1,6 +1,6 @@
 # TASK-01: Task execution interface v1
 
-[Feature map](../feature-map.md) · In progress · [#19](https://github.com/HaasStefan/yeti/issues/19) · [#28](https://github.com/HaasStefan/yeti/issues/28)
+[Feature map](../feature-map.md) · Implemented · [#19](https://github.com/HaasStefan/yeti/issues/19) · [#28](https://github.com/HaasStefan/yeti/issues/28)
 
 This contract connects the [local engine](task.md) to
 [run history](task-insights.md). It specifies expected behavior, not
@@ -56,7 +56,7 @@ checks reservations against guest capacity.
 deduplicate tags, and sort map keys. Never expose environment values in
 replies, logs or history.
 
-## Proposed commands
+## Guest commands
 
 Use deterministic JSON for commands and queries. Keep task output separate
 from the CLI reply. Report the cause and corrective action on failure.
@@ -68,11 +68,12 @@ not in the generated ID, recovery command or observer code (`TASK-04`).
 | --- | --- |
 | `graph` | Resolve and validate the checkout graph. |
 | `run [TASK...] [--warn-missing] [--warn-double-write]` | Run the selected IDs and their prerequisites, or all tasks if omitted. Each flag sets the corresponding warning policy for this run. |
-| `history` | List runs for this project. |
-| `inspect RUN` | Show the saved graph, attempts and events. |
-| `logs RUN` | Read the saved output streams. |
+| `history [--limit N] [--before RUN]` | List runs for this project. |
+| `inspect RUN [--limit N] [--after SEQUENCE]` | Show the saved graph, attempts and events. |
+| `logs RUN [--limit N] [--after TASK:ATTEMPT]` | Read the saved output streams. |
 | `cache clear` | Clear unused results. Keep history and writer evidence. |
-| `serve` | Serve the local dashboard on loopback. |
+| `serve [--port N]` | Serve the local dashboard on guest loopback. |
+| `help` | List syntax, examples and mutation flags. |
 | `schema` | Describe the versioned JSON interface. |
 
 ## Records
@@ -94,6 +95,22 @@ Identify an attempt by run ID, task ID and attempt number. Order events
 by sequence within a run. Observation kinds are `read`, `metadata`,
 `absent`, `enumerate`, `write` and `delete`. A denied operation is not
 an absent path. Stop if observation is incomplete.
+
+Enable [guest measurements](task-insights.md#measurements) only on
+Linux with the guest marker and agent user and group IDs of 1001.
+The engine reads `/proc/stat` and `/proc/meminfo` outside the command's
+private view. Do not mount `/proc` for the command. For `guestResource` events,
+set `taskId` and `attempt` to `null`.
+Record `elapsedMs` from 0 to `finishedMs - startedMs`. `data.cpuMs`
+is cumulative busy CPU time in milliseconds since the first reading.
+Count user, nice, system, IRQ and soft IRQ time once. Exclude idle,
+I/O wait and steal time. `data.memoryKiB` is `MemTotal` minus
+`MemAvailable` in KiB. Record both endpoints, even for cache-only runs.
+Equal timestamps give no CPU rate. On a sampling error, record
+`guestResourceUnavailable` with `data.reason`. Include the reason
+in `warnings` on a successful run. Never invent a final reading.
+Keep each attempt's `resource` points and final `sample` for its own
+details. Older runs can lack guest data.
 
 For a confirmed memory failure, record a `resourceFailure` event for the
 attempt. Its `data` contains the actual reservation, `cpu` and `memoryMiB`.

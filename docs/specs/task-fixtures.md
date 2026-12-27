@@ -1,6 +1,6 @@
 # TASK-07: Repository build checks
 
-[Feature map](../feature-map.md) · In progress · [#41](https://github.com/HaasStefan/yeti/issues/41)
+[Feature map](../feature-map.md) · Implemented · [#41](https://github.com/HaasStefan/yeti/issues/41)
 
 Check [Yeti Task](task.md#acceptance-checks) with a small Git repository.
 Use the [version 1 interface](task-runtime.md) and real tools. Pin the
@@ -81,10 +81,17 @@ and a [TypeScript graph](https://github.com/HaasStefan/yeti/blob/main/tests/task
 Use the test machine only. It provides the `demo` repository, an empty
 `market` project and a writable directory for the control.
 
+## Guest results
+
+The [KVM job at `ca8c283`](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759)
+passed all six cases in `task_07_polyglot`. The results apply to the
+five pinned samples above. The compiler retry was manual, not an
+automatic retry under memory pressure.
+
 ## Expected results
 
-1. Run the builds and tests without Yeti. Keep these results as the
-   control. A native check alone does not verify Yeti.
+1. `task_07_control`: Run the builds and tests without Yeti. Keep the
+   results as the control. A native check alone does not verify Yeti.
 2. `task_07_cross_worktree`: In the Linux guest, run all tasks with an
    empty cache. Remove outputs before each replay. Expect hits in the
    same worktree and a second worktree at another path. Compare file
@@ -104,6 +111,9 @@ Use the test machine only. It provides the `demo` repository, an empty
    compiler or start the cart test. Correct the input and retry manually.
    Clear the cache. Keep the failed and successful runs and the compiler
    diagnostic. Expect misses on the next build.
+6. `task_07_template_error`: Run the Angular controls with and without
+   RSS. Expect the same valid output and the same rejection of the
+   invalid template. See [Angular heap measurements](#angular-heap-measurements).
 
 Fail the check if tools, observation or the guest are unavailable. Report
 the failed case. Correct the cause and repeat with fresh worktrees.

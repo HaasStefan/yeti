@@ -1,7 +1,7 @@
 # TASK-02: Local dashboard API
 
 [Feature map](../feature-map.md) · [Run history](task-insights.md) ·
-[Issue 28](https://github.com/HaasStefan/yeti/issues/28) · In progress
+[Issue 28](https://github.com/HaasStefan/yeti/issues/28) · Implemented
 
 Use the URL in the startup line `{"version":1,"ok":true,"data":{"url":"http://127.0.0.1:PORT/"}}`.
 Use the same origin for every request. The service reads only the current
@@ -42,12 +42,18 @@ socket.
   Read events in ascending order after the supplied sequence. Resume
   with `next` (the last returned sequence, or `after` for an empty page).
   The maximum limit is 500.
+  Use `elapsedMs` to place [measurements](task-insights.md#measurements)
+  on the timeline. `guestResource` applies to the run. `resource` and
+  `sample` apply to an attempt. Do not add the two sources together.
 - `GET /api/runs/ID/logs?task=TASK&attempt=1&stream=stdout&offset=0&limit=16384`
   returns `{text,next}`. Use `stdout` or `stderr`. `next` is the next
   UTF-8 byte offset or `null`. Set `limit` to 4 through 65536 bytes.
   Defaults for numeric page parameters are as shown.
 
 ### Virtual workers
+
+See the [guest results](task-insights.md#guest-results) for measured
+overlap and the filter and pagination checks.
 
 Each attempt in run details and graph nodes has a numeric `worker`.
 It identifies a virtual timeline row, not a CPU or an execution thread.

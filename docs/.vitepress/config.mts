@@ -39,7 +39,9 @@ export default defineConfig({
           { text: 'Writable views', link: '/specs/overlay' },
           { text: 'Private Git state', link: '/specs/git' },
           { text: 'Daemon and recovery', link: '/specs/daemon' },
-          { text: 'Large repository benchmarks', link: '/specs/storage' }
+          { text: 'Large repository benchmarks', link: '/specs/storage' },
+          { text: 'Yeti Containers', link: '/specs/containers' },
+          { text: 'Yeti Task', link: '/specs/task' }
         ]
       },
       {

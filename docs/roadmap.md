@@ -18,12 +18,13 @@ are proposals.
    environment and share it across worktrees.
 
 3. [**Yeti Task**](https://github.com/HaasStefan/yeti/issues/19)\
-   Write a Rust build engine inspired by BuildXL. Reuse cached outputs
-   across worktrees when the inputs and tools match.
+   The [build engine](./specs/task.md#task-graph) is blocked until
+   Worktrees and Containers are complete. Use file access to check local
+   cache hits. Use CPU and memory history to schedule tasks.
 
 4. [**Yeti CI**](https://github.com/HaasStefan/yeti/issues/18)\
-   Share a remote cache across builds. Store each task's CPU use and
-   peak memory in SQLite. Use that history to decide which tasks can run together.
+   Synchronize the local cache with an optional remote cache. Use task
+   history to schedule builds in CI.
 
 ## Related work
 

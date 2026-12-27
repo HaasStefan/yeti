@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use serde_json::{Value, from_value, json};
 use tempfile::tempdir_in;
-use yeti_task::model::{Attempt, Event, Graph, Run, Task};
+use yeti_task::model::{Access, Attempt, Event, Graph, Run, Task};
+use yeti_task::task_05_cache::{Cache, observe};
 use yeti_task::task_05_history::Store;
 
 struct Dashboard {
@@ -130,6 +131,21 @@ fn task_02_offline_brand_assets() -> Result<()> {
     let dir = tempdir_in(".")?;
     let server = Dashboard::start(dir.path(), 1)?;
     for (path, mime, local) in [
+        (
+            "/cache.js",
+            "text/javascript; charset=utf-8",
+            "web/cache.js",
+        ),
+        (
+            "/worktrees.js",
+            "text/javascript; charset=utf-8",
+            "web/worktrees.js",
+        ),
+        (
+            "/worktrees.css",
+            "text/css; charset=utf-8",
+            "web/worktrees.css",
+        ),
         (
             "/theme.js",
             "text/javascript; charset=utf-8",
@@ -254,6 +270,226 @@ fn event() -> Event {
 fn attempt() -> Attempt {
     from_value(json!({"runId":"42","taskId":"compile","attempt":1,"state":"running",
         "startMs":4,"cpuMs":2,"peakKiB":24,"cache":"miss","stdout":"abc🦀secret_value","stderr":""})).unwrap()
+}
+
+#[test]
+fn task_08_cache_project_history_and_scope() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    let server = Dashboard::start(dir.path(), 2)?;
+    let state = dir.path().join("private/web");
+    let empty = server.api("/api/cache", None, 200)?;
+    assert!(empty["server"]["uptimeMs"].is_u64());
+    assert!(empty["history"]["reuseRate"].is_null());
+    assert_eq!(empty["inventory"]["entries"], json!([]));
+    assert!(!fs::read_dir(&state)?.any(|entry| entry.unwrap().path().is_dir()));
+    let store = Store::open(&state)?;
+    for i in 0..=21 {
+        let id = format!("run-{i:02}");
+        let project = if i == 21 { "other" } else { "web" };
+        store.begin(&Run {
+            id: id.clone(),
+            project: project.into(),
+            started_ms: 1000 + i,
+            ..run()
+        })?;
+        store.record(&Attempt {
+            run_id: id.clone(),
+            cache: match i {
+                0 | 21 => "hit",
+                1 => "miss",
+                _ => "bypass",
+            }
+            .into(),
+            state: "succeeded".into(),
+            end_ms: Some(7),
+            ..attempt()
+        })?;
+        store.finish(&id, "succeeded", 1100)?;
+    }
+    let stats = server.api("/api/cache", None, 200)?;
+    let history = &stats["history"];
+    assert_eq!(stats["project"], "web");
+    assert_eq!(history["runCount"], 21);
+    assert_eq!(history["hit"], 1);
+    assert_eq!(history["miss"], 1);
+    assert_eq!(history["bypass"], 19);
+    assert_eq!(history["reuseRate"], 0.5);
+    assert_eq!(history["trend"].as_array().unwrap().len(), 20);
+    assert_eq!(history["trend"][0]["runId"], "run-01");
+    assert_eq!(history["trend"][19]["runId"], "run-20");
+    assert!(!stats.to_string().contains("run-21"));
+    for invalid in [
+        "project=other",
+        "limit=0",
+        "limit=101",
+        "offset=-1",
+        "limit=1&limit=2",
+    ] {
+        server.api(&format!("/api/cache?{invalid}"), None, 400)?;
+    }
+    store.begin(&run())?;
+    assert_eq!(
+        server.api("/api/cache", None, 200)?["history"]["activeRunCount"],
+        1
+    );
+    let all = json!({"project":"web","all":true});
+    assert_eq!(
+        server.api("/api/cache/preview", Some(all.clone()), 409)?,
+        "busy"
+    );
+    store.finish("42", "succeeded", 1244)?;
+    fs::write(
+        dir.path().join("repo/.yeti/task.json"),
+        r#"{"version":1,"project":"other"}"#,
+    )?;
+    server.api("/api/cache", None, 403)?;
+    server.api("/api/cache/preview", Some(all), 403)?;
+    Ok(())
+}
+
+#[test]
+fn task_08_cache_preview_eviction_and_guardrails() -> Result<()> {
+    use fs2::FileExt;
+
+    let dir = tempdir_in(".")?;
+    let server = Dashboard::start(dir.path(), 2)?;
+    let state = dir.path().join("private/web");
+    let root = dir.path().join("repo");
+    let cache = Cache::open(&state, "web")?;
+    for name in ["left", "right"] {
+        fs::write(root.join(name), "shared")?;
+        let write = observe(&root, name, Access::Write)?;
+        cache.publish(vec![cache.stage(&root, name, name, &[write])?])?;
+    }
+    let page = server.api("/api/cache?limit=1", None, 200)?;
+    let second = server.api("/api/cache?limit=1&offset=1", None, 200)?;
+    let inventory = &page["inventory"];
+    assert_eq!(inventory["entryCount"], 2);
+    assert_eq!(inventory["artifactCount"], 1);
+    assert_eq!(inventory["artifactBytes"], 6);
+    assert_eq!(inventory["nextOffset"], 1);
+    let id = &inventory["entries"][0]["id"];
+    assert_ne!(id, &second["inventory"]["entries"][0]["id"]);
+    let all = json!({"project":"web","all":true});
+    let selected = json!({"project":"web","ids":[id]});
+    let preview =
+        |scope: &Value, status| server.api("/api/cache/preview", Some(scope.clone()), status);
+    let evict = |scope: &Value, plan: &Value, status| {
+        let mut reply = scope.clone();
+        reply["token"] = plan["token"].clone();
+        reply["confirm"] = json!(true);
+        server.api("/api/cache/evict", Some(reply), status)
+    };
+    for invalid in [
+        json!({"project":"web","ids":["../left"]}),
+        json!({"project":"web","ids":[id,id]}),
+        json!({"project":"web","ids":[id],"all":true}),
+        json!({"project":"web","ids":null,"all":true}),
+        json!({"project":"web","all":true,"path":"left"}),
+        json!(["web", null, true]),
+    ] {
+        preview(&invalid, 400)?;
+    }
+    preview(&json!({"project":"other","all":true}), 403)?;
+    let old = preview(&all, 200)?;
+    let plan = preview(&selected, 200)?;
+    assert_eq!(plan["sharedBytes"], 6);
+    assert_eq!(plan["reclaimableBytes"], 0);
+    assert_eq!(evict(&all, &plan, 409)?, "stale_preview");
+    let lock = fs::File::open(state.join("run.lock"))?;
+    lock.try_lock_exclusive()?;
+    assert_eq!(preview(&selected, 409)?, "busy");
+    drop(lock);
+    let plan = preview(&selected, 200)?;
+    let lease = cache.lookup(&root, "left")?.unwrap();
+    assert_eq!(evict(&selected, &plan, 409)?, "busy");
+    drop(lease);
+    assert_eq!(evict(&selected, &plan, 409)?, "stale_preview");
+    let plan = preview(&selected, 200)?;
+    server.api(
+        "/api/cache/evict",
+        Some(json!({"project":"web","ids":[id],"token":plan["token"]})),
+        400,
+    )?;
+    let removed = evict(&selected, &plan, 200)?;
+    assert_eq!(removed["entries"], 1);
+    assert_eq!(removed["reclaimedBytes"], 0);
+    assert_eq!(evict(&selected, &plan, 409)?, "stale_preview");
+    assert_eq!(evict(&all, &old, 409)?, "stale_preview");
+    assert_eq!(evict(&all, &preview(&all, 200)?, 200)?["reclaimedBytes"], 6);
+    assert_eq!(
+        server.api("/api/cache", None, 200)?["inventory"]["entryCount"],
+        0
+    );
+    assert_eq!(fs::read_to_string(root.join("left"))?, "shared");
+    Ok(())
+}
+
+#[test]
+fn wt_03_worktrees_guest_boundary_and_project_origin() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    let server = Dashboard::start(dir.path(), 1)?;
+    assert_eq!(server.api("/api/worktrees", None, 503)?, "unavailable");
+    let create = json!({"repo":"demo","name":"work","revision":"main"});
+    let remove = json!({"repo":"demo","name":"work","id":"id1","retain":true,"confirm":true});
+    for (mime, body, status) in [
+        ("text/plain", create.to_string(), 415),
+        ("application/json", "{".to_owned(), 400),
+        ("application/json", " ".repeat(65537), 413),
+    ] {
+        let mut stream = TcpStream::connect(&server.host)?;
+        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+        write!(
+            stream,
+            "POST /api/worktrees/create HTTP/1.1\r\nHost: {0}\r\nOrigin: http://{0}\r\nContent-Type: {mime}\r\nContent-Length: {1}\r\nConnection: close\r\n\r\n{body}",
+            server.host,
+            body.len()
+        )?;
+        read(stream, status)?;
+    }
+    for (path, body) in [
+        ("/api/worktrees/create", create.clone()),
+        ("/api/worktrees/remove", remove.clone()),
+        ("/api/cache/preview", json!({"project":"web","all":true})),
+        (
+            "/api/cache/evict",
+            json!({"project":"web","all":true,"token":"a".repeat(64),"confirm":true}),
+        ),
+    ] {
+        read(
+            server.send(path, Some(body.clone()), &server.host, "foreign.test")?,
+            403,
+        )?;
+        let mut stream = TcpStream::connect(&server.host)?;
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {0}\r\nReferer: http://{0}/\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {1}\r\nConnection: close\r\n\r\n{body}",
+            server.host,
+            body.to_string().len()
+        )?;
+        assert_eq!(read(stream, 403)?, "forbidden");
+        server.api(path, None, 404)?;
+    }
+    server.api("/api/worktrees/create", Some(create.clone()), 503)?;
+    server.api("/api/worktrees/remove", Some(remove.clone()), 503)?;
+    for (body, field, value) in [
+        (create.clone(), "name", json!("../outside")),
+        (create.clone(), "revision", json!("/outside")),
+        (create, "project", json!("other")),
+        (remove.clone(), "id", json!("")),
+        (remove.clone(), "force", json!(true)),
+        (remove, "confirm", json!(false)),
+    ] {
+        let path = if body.get("id").is_some() {
+            "/api/worktrees/remove"
+        } else {
+            "/api/worktrees/create"
+        };
+        let mut invalid = body;
+        invalid[field] = value;
+        server.api(path, Some(invalid), 400)?;
+    }
+    Ok(())
 }
 
 #[test]

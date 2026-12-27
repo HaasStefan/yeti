@@ -10,6 +10,7 @@
   <link rel="preload" href="/fonts/commit-mono.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
+  <link id="worktreesStyle" rel="stylesheet" href="/worktrees.css" disabled>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -35,7 +36,7 @@
       <path id="layers" d="m2 8 10-5 10 5-10 5zM2 13l10 5 10-5"/>
     </defs>
   </svg>
-  <aside id="rail" aria-label="Run history">
+  <aside id="rail" aria-label="Project and run history">
     <div class="brand">
       <img src="/brand/yeti-logo-ink.svg" height="26" alt="Yeti">
       <span>Task</span>
@@ -44,7 +45,12 @@
       </button>
     </div>
     <div class="project"><svg aria-hidden="true"><use href="#projectIcon"/></svg><span id="project"></span></div>
-    <button id="runs"><svg aria-hidden="true"><use href="#history"/></svg>Runs<svg aria-hidden="true"><use href="#down"/></svg></button>
+    <div id="projectNav" role="navigation" aria-label="Project pages">
+      <button data-page="runs" aria-current="page">Runs</button>
+      <button data-page="cache">Cache</button>
+      <button data-page="worktrees">Worktrees</button>
+    </div>
+    <button id="runs" aria-haspopup="dialog" aria-label="Run history"><svg aria-hidden="true"><use href="#history"/></svg>History<svg aria-hidden="true"><use href="#down"/></svg></button>
     <div class="historyHead"><h2>Run history</h2><button id="latest" hidden>Latest</button></div>
     <div id="historyList"></div>
     <button id="refresh" title="Refresh runs and reconnect"><svg aria-hidden="true"><use href="#server"/></svg><span id="connectionState">Connecting</span><svg class="push" aria-hidden="true"><use href="#restart"/></svg></button>
@@ -116,6 +122,7 @@
         </aside>
       </div>
     </section>
+    <div id="management" hidden></div>
   </main>
   <dialog id="picker" aria-labelledby="pickerTitle">
     <div class="dialogTitle">

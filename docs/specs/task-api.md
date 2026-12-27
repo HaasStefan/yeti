@@ -27,12 +27,15 @@ Give a bounded error and a recovery action on failure.
 ### Cache
 
 `GET /api/cache?offset=0&limit=50` returns `project`, `server`, `history`
-and `inventory`. Use `nextOffset` for the next page. Stop at `null`.
+and `inventory`. Use `inventory.nextOffset` as the next `offset`.
+Stop at `null`.
 The maximum page size is 100.
 
 - `server.uptimeMs` measures this local server process.
-- `history` contains `runCount`, `hit`, `miss`, `bypass`, `reuseRate`
-  and `trend`. Totals cover the project's retained history. `reuseRate`
+- `history` contains `runCount`, `activeRunCount`, `hit`, `miss`,
+  `bypass`, `reuseRate` and `trend`. Totals cover the project's retained
+  history. `activeRunCount` counts runs recorded as running. It is not
+  a lock check. Preview and eviction check the project lock. `reuseRate`
   is the fraction of hits among hits and misses, or `null` if neither
   occurred. `trend` lists up to 20 recent runs, oldest first, with
   `runId`, `startedMs`, `hit`, `miss` and `bypass`.
@@ -44,37 +47,49 @@ The maximum page size is 100.
   `artifactCount`, `logicalBytes`, `missingCount` and `corruptCount`.
   `taskId` can be `null` for damaged records.
 
+`inventory.corruptCount` counts damaged records and distinct invalid
+or unsafe artifacts. If a record cannot be decoded, the server cannot
+prove which artifacts have no references. It reports zero confirmed
+orphans and zero orphan bytes. Do not interpret this as a clean cache.
+
 Send `POST /api/cache/preview` with `{project,ids}` for 1 to 100
 unique entry IDs across pages, or `{project,all:true}` for the whole
 cache. Do not combine the two. The reply has `token`, `entries`,
 `artifactCount`, `reclaimableBytes`, `sharedBytes`, `skipped` and
-`failures`. `sharedBytes` must stay for other entries. Only a whole
+`failures`. `entries` and `artifactCount` count only removable items,
+not skips. `sharedBytes` must stay for other entries. Only a whole
 cache eviction can remove unreferenced artifacts. Treat IDs and the
 token as opaque strings of 64 lowercase hexadecimal characters.
 
 After confirmation, repeat the same selection with `token` and
 `confirm:true` in `POST /api/cache/evict`. A token is valid once for
-five minutes. The reply has `entries`, `reclaimedBytes`, `skipped` and
+up to five minutes. The server keeps at most 32 previews. The reply
+has `entries`, `reclaimedBytes`, `skipped` and
 `failures`. In both replies, `entries` and `skipped` are counts.
 `failures` lists individual errors. Refresh even after partial success.
 
-For HTTP 400 `invalid_request`, correct the input. For HTTP 409 `busy`
-or `stale_preview`, wait for active work, refresh and request a new
-preview. Never retry eviction without another confirmation.
+For HTTP 400 `invalid_request`, check the selection and confirmation.
+For HTTP 403 `forbidden`, check the printed origin and active project.
+For HTTP 409 `busy` or `stale_preview`, wait for active work, refresh
+and request a new preview. Never retry eviction without another
+confirmation.
 
 ### Worktrees
 
 Require a [ready worktree](task-project.md#wt-03-worktrees) in the
 guest. The project root containing `.yeti/task.json` must resolve to
 `/var/lib/yeti/views/ID/view`. Use the root daemon at
-`/run/yeti/daemon.sock`. The daemon checks the active identity,
-registered repository and peer user ID on every request.
+`/run/yeti/daemon.sock`. The [daemon](daemon.md#wt-03-dashboard-worktrees)
+checks the active identity, registered repository and peer user ID
+on every request.
 
 `GET /api/worktrees` returns `{project,repo,active,sharedBytes,worktrees}`.
 `active` is the current worktree **name**. Each row has `id`, `name`,
 `repo`, `commit`, `state`, `createdMs`, `ageMs` and `privateBytes`.
-`id` is the stable daemon identity. Unknown IDs or measurements are
-`null`. Creation time uses Unix milliseconds. Age uses elapsed
+`id` is the stable daemon identity, not the name. It uses 1 to 64
+ASCII letters, digits, underscores or hyphens and starts with a letter
+or digit. Pass it unchanged. Unknown IDs or measurements are `null`.
+Creation time uses Unix milliseconds. Age uses elapsed
 milliseconds. Count each shared base once in `sharedBytes`.
 
 - `POST /api/worktrees/create` takes `{repo,name,revision}`. Use the
@@ -82,14 +97,16 @@ milliseconds. Count each shared base once in `sharedBytes`.
   `{name,repo,commit,state}`.
 - `POST /api/worktrees/remove` takes `{repo,name,id,retain,confirm:true}`.
   Set `retain` to a boolean. Only another verified `ready` worktree
-  can be removed. Expect `{name,retained}`. Do not send a path,
-  project name or force flag on either POST.
+  can be removed. Match the name and ID against the current inventory.
+  The daemon rechecks both under its lock. Expect `{name,retained}`.
+  `retained` is a boolean, not a path. Do not send a path, project
+  name or force flag on either POST.
 
 | HTTP error | Action |
 | --- | --- |
 | 400 `invalid_request` | Correct the request fields. |
-| 403 `forbidden` | Use the printed origin and an owned target other than the active worktree. |
-| 409 `conflict` | Refresh the list. Check the state and identity before confirming again. |
+| 403 `forbidden` | Use the printed origin, the active repository and a target other than the active worktree. |
+| 409 `conflict` | The target may be missing, replaced or no longer ready. Refresh before confirming again. |
 | 409 `busy` | Release open files and mounts. Check the worktree again. |
 | 409 `needs_retention` | Keep the worktree or confirm removal with retention. |
 | 500 `failed` | Inspect the daemon state before another change. |

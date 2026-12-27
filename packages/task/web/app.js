@@ -157,9 +157,10 @@ async function api(url, body, signal) {
   const response = await fetch(url, {...options, signal, cache: "no-store"})
   const reply = await response.json()
   if (!response.ok || !reply.ok) {
-    const error = Error(response.status === 413 ? "Too much data. Narrow the task filters and retry." :
+    const error = Error(response.status === 413 && url === "/api/graph" ? "Too much data. Narrow the task filters and retry." :
       reply.message || `Request failed (${response.status}).`)
     error.status = response.status
+    error.code = reply.error
     throw error
   }
   return reply.data
@@ -195,6 +196,45 @@ const activeSpan = () => selected?.attempts.find(span => span.attempt === attemp
 const taskEvents = node => (events.tasks.get(node.id) ?? []).filter(event => event.sequence <= timelineView.page.sequence)
 const activeTerms = () => filters.map(term).join(" ")
 const mobile = () => matchMedia("(max-width: 760px)").matches
+let projectPage = "runs"
+let managementRequest
+
+function updateTitle() {
+  const name = projectPage === "runs" && detail ? `Run ${detail.run.id} · ${detail.run.project}` : title(projectPage)
+  document.title = `${name} · Yeti Task`
+}
+
+async function showProject(page) {
+  managementRequest?.abort()
+  projectPage = page
+  document.body.dataset.page = page
+  updateTitle()
+  for (const control of $("projectNav").children) {
+    if (control.dataset.page === page) control.setAttribute("aria-current", "page")
+    else control.removeAttribute("aria-current")
+  }
+  const host = $("management")
+  host.hidden = page === "runs"
+  host.replaceChildren()
+  $("dashboard").inert = !host.hidden
+  setInspector(!$("inspector").hidden)
+  if (host.hidden) return
+  managementRequest = new AbortController()
+  const {signal} = managementRequest
+  const root = el("div", `management ${page}Page`)
+  root.append(empty(`Loading ${page}…`))
+  host.append(root)
+  host.scrollTop = 0
+  if (page === "worktrees") $("worktreesStyle").disabled = false
+  try {
+    const module = page === "cache" ? await import("./cache.js") : await import("./worktrees.js")
+    signal.throwIfAborted()
+    await module.mount(root, {api, signal, el, button})
+  } catch (error) {
+    if (signal.aborted) return
+    root.replaceChildren(empty(`Could not open ${page}`, error.message, button("Retry", () => showProject(page))))
+  }
+}
 
 function buildQuery() {
   const query = {runId: detail.run.id, snapshotVersion: detail.snapshotVersion, sequence: "latest", filters}
@@ -204,7 +244,7 @@ function buildQuery() {
 
 function updateRun() {
   const {run, taskCount} = detail
-  document.title = `Run ${run.id} · ${run.project} · Yeti Task`
+  updateTitle()
   $("project").textContent = run.project
   $("run").textContent = `Run #${run.id}`
   $("outcome").replaceChildren(runStatus(run.state), title(run.state))
@@ -227,7 +267,9 @@ function updateRun() {
 function setInspector(open) {
   $("inspector").hidden = !open
   $("workerTip").hidden = true
-  for (const item of document.querySelectorAll("#rail, header, .tools, #filters, #visual")) item.inert = open && mobile()
+  for (const item of document.querySelectorAll("#rail, #dashboard header, .tools, #filters, #visual")) {
+    item.inert = projectPage === "runs" && open && mobile()
+  }
 }
 
 function clearView() {
@@ -238,6 +280,10 @@ function clearView() {
 }
 
 function switchRun(id) {
+  if (projectPage !== "runs") {
+    showProject("runs")
+    if (id === detail?.run.id) return
+  }
   session?.abort()
   request?.abort()
   request = null
@@ -2081,6 +2127,11 @@ function bindCanvas() {
 
 function start() {
   for (const image of document.querySelectorAll("svg:not([hidden])")) image.setAttribute("viewBox", "0 0 24 24")
+  for (const control of $("projectNav").children) {
+    control.onclick = () => {
+      if (projectPage !== control.dataset.page) showProject(control.dataset.page)
+    }
+  }
   $("runs").onclick = () => historyPicker()
   $("picker").onclose = () => pickerRequest?.abort()
   $("compare").onclick = () => historyPicker(true)
@@ -2103,6 +2154,7 @@ function start() {
     }
   }
   document.addEventListener("keydown", event => {
+    if (projectPage !== "runs") return
     if (event.key === "Escape" && !$("picker").open) {
       if ($("canvas").querySelector(".timeline")?.cancelBrush()) return
       if (event.target === $("terms")) $("terms").blur()

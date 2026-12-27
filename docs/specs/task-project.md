@@ -28,9 +28,10 @@ cache. Preview the selection, removable bytes and shared bytes that must
 stay. Require a separate confirmation. Bind it to the active project,
 exact selection and previewed state. Recheck under the project lock.
 Refuse stale previews, foreign or inactive projects and active builds.
-Protect leased results and files still in use. Leave unsafe files,
-symbolic links and hard links untouched. If a retained record cannot
-be read, keep all files that it might reference. Report these failures.
+Protect leased results and files still in use. Leave symbolic links,
+hard links and files with mismatched digests untouched. Report each
+failure. If a retained record cannot be read, skip the entire selective
+eviction. Only a whole-cache eviction can remove unreferenced files.
 Never remove source, worktree files, writer evidence, history, logs
 or scheduling data.
 
@@ -40,7 +41,7 @@ the new inventory and preview again. Never retry a deletion automatically.
 
 ## WT-03: Worktrees
 
-[#47](https://github.com/HaasStefan/yeti/issues/47) · [Daemon](daemon.md) · [Safe removal](daemon.md#safe-removal)
+[#47](https://github.com/HaasStefan/yeti/issues/47) · [Daemon](daemon.md#wt-03-dashboard-worktrees) · [Safe removal](daemon.md#safe-removal)
 
 Use the live guest daemon. Verify the dashboard's active worktree,
 registered repository and owner. Show only that user's worktrees in
@@ -69,17 +70,40 @@ After a change, refresh the list. If the daemon is unavailable, show
 how to check the guest service. Do not present an empty list as success.
 If the reply is lost, check the current state before another request.
 
+## Local checks
+
+Local Rust tests used a disposable SQLite store and the loopback API.
+Two entries shared one six-byte artifact. Evicting one freed no bytes.
+Evicting the remaining cache freed six bytes. The API refused stale
+previews and active leases. Outside a registered guest, worktree requests
+returned `unavailable`. The [named checks](../feature-map.md#yeti-task)
+do not substitute for a guest run.
+
+Chrome checks used a disposable local cache on desktop and touch screens.
+Ten entries referenced 11 distinct artifacts (17.93 MiB). Evicting
+`build:web` freed 4.5 MiB and kept 1.5 MiB of shared content. Evicting
+the remaining nine entries left the **Workers** filter and zoom intact.
+
+Worktrees browser checks used simulated inventory and changes on
+desktop and mobile in both themes. The local Rust service returned
+HTTP 503 for the unavailable daemon case. No live worktree changed.
+
 ## Acceptance checks
 
-These checks are pending. Use disposable data and the real SQLite store.
+The [guest checks](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py)
+are pending. Use disposable data and the real SQLite store.
 
-- Share one artifact between two results. Evict one, then the other.
+- `task_08_project_cache`: Share an artifact between two results.
+  Evict one. Expect only its unshared bytes to be reclaimed.
+  Verify the other entry still hits. Check a stale preview and
+  refusal of foreign or unconfirmed requests.
   Check retained bytes, actual reclamation, logs and writer evidence.
-  Repeat with a stale preview, active run, lease and failed deletion.
-- In the guest, create two worktrees at one commit. Edit one. Check
-  private and shared allocations, restart age and unknown legacy values.
+  Separately test an active run, lease and failed deletion.
+- `wt_03_dashboard_worktrees`: Create two worktrees at one commit.
+  Edit one. Check private and shared allocations and age after restart.
   Test a second owner and repository, replacement, busy and dirty
-  refusals, retention, recovery, the active tree and an offline daemon.
+  refusals, retention, the active tree and an offline daemon. Separately
+  test recovery and unknown values on older records.
 - Check both themes, keyboard and touch. Cancel each confirmation.
   Reject a foreign origin, invalid JSON and oversized requests before
   any change. Verify the run tabs still work after each operation.

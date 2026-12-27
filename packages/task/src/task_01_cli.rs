@@ -222,7 +222,7 @@ pub fn run() -> Result<Option<Value>> {
     let state = state::project(&root, &project)?;
     let data = match command {
         Command::Serve(port) => {
-            task_02_server::serve(&state, &project, port)?;
+            task_02_server::serve_project(&root, &state, &project, port)?;
             return Ok(None);
         }
         Command::Clear => {

@@ -1,16 +1,19 @@
 mod graph;
 mod history;
+mod task_08_cache;
 mod views;
+mod wt_03_worktrees;
 
 use std::collections::HashMap;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -46,6 +49,11 @@ impl Error {
         403,
         "forbidden",
         "Use the printed loopback URL and same origin",
+    );
+    const FORBIDDEN: Self = Self(
+        403,
+        "forbidden",
+        "Check the active project, repository and target before retrying",
     );
 
     const fn bad(message: &'static str) -> Self {
@@ -135,7 +143,10 @@ fn authorize(req: &Request, host: &str) -> Result<()> {
     let source = header(req, "Origin")?;
     let referer = header(req, "Referer")?;
     let api = req.url().starts_with("/api/");
+    let management = req.method() == &Method::Post
+        && (req.url().starts_with("/api/cache/") || req.url().starts_with("/api/worktrees/"));
     if header(req, "Host")? != Some(host)
+        || management && source.is_none()
         || source.is_some_and(|s| s != origin)
         || referer.is_some_and(|s| !s.starts_with(&format!("{origin}/")))
         || site.is_some_and(|s| s != "same-origin" && (api || s != "none"))
@@ -154,6 +165,11 @@ fn body<T: DeserializeOwned>(req: &mut Request) -> Result<T> {
     }) {
         return Err(Error(415, "content_type", "Send application/json"));
     }
+    if header(req, "Transfer-Encoding")?.is_some() || header(req, "Content-Length")?.is_none() {
+        return Err(Error::bad(
+            "Send one Content-Length and no Transfer-Encoding",
+        ));
+    }
     let size = req.body_length().ok_or(Error::bad("Send Content-Length"))?;
     if size > 64 * 1024 {
         return Err(Error::LARGE);
@@ -162,8 +178,10 @@ fn body<T: DeserializeOwned>(req: &mut Request) -> Result<T> {
     req.as_reader()
         .read_exact(&mut bytes)
         .map_err(|_| Error::bad("Send the complete JSON body"))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|_| Error::bad("Check JSON fields, types and directions"))
+    if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+        return Err(Error::bad("Send a JSON object"));
+    }
+    serde_json::from_slice(&bytes).map_err(|_| Error::bad("Check JSON fields and types"))
 }
 
 #[derive(Deserialize)]
@@ -204,6 +222,18 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/javascript; charset=utf-8",
             include_str!("../web/app.js").as_bytes(),
         ),
+        "/cache.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../web/cache.js"),
+        ),
+        "/worktrees.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../web/worktrees.js"),
+        ),
+        "/worktrees.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../web/worktrees.css"),
+        ),
         "/brand/yeti-logo-snow.svg" => (
             "image/svg+xml",
             include_bytes!("../../../docs/public/brand/yeti-logo-snow.svg"),
@@ -236,11 +266,45 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     })
 }
 
+struct Project<'a> {
+    name: &'a str,
+    root: PathBuf,
+    state: PathBuf,
+    identity: [(u64, u64); 3],
+    started: Instant,
+    previews: task_08_cache::Previews,
+}
+
+impl Project<'_> {
+    fn identity(root: &Path, state: &Path) -> io::Result<[(u64, u64); 3]> {
+        let file_id = |path: &Path| {
+            let metadata = path.symlink_metadata()?;
+            Ok::<_, io::Error>((metadata.dev(), metadata.ino()))
+        };
+        Ok([
+            file_id(root)?,
+            file_id(state)?,
+            file_id(&state.join("yeti.sqlite3"))?,
+        ])
+    }
+
+    fn check_active(&self) -> Result<()> {
+        if Self::identity(&self.root, &self.state).ok() != Some(self.identity)
+            || self.root.canonicalize().ok().as_ref() != Some(&self.root)
+            || self.state.canonicalize().ok().as_ref() != Some(&self.state)
+            || !crate::task_03_graph::config(&self.root).is_ok_and(|cfg| cfg.project == self.name)
+        {
+            return Err(Error::FORBIDDEN);
+        }
+        Ok(())
+    }
+}
+
 fn handle(
     mut req: Request,
     host: &str,
     store: &Store,
-    project: &str,
+    project: &Project<'_>,
     pending: &Pending,
     jobs: &mpsc::SyncSender<Job>,
 ) {
@@ -252,9 +316,23 @@ fn handle(
         return reply(req, Err(Error::LARGE));
     }
     match (req.method(), target.as_str()) {
+        (Method::Get, path) if path == "/api/cache" || path.starts_with("/api/cache?") => {
+            let query = path.split_once('?').map_or("", |(_, query)| query);
+            reply(req, task_08_cache::get(project, store, query));
+        }
+        (Method::Post, path @ ("/api/cache/preview" | "/api/cache/evict")) => {
+            let result =
+                task_08_cache::change(project, store, &mut req, path == "/api/cache/evict");
+            reply(req, result);
+        }
+        (Method::Get, "/api/worktrees") => reply(req, wt_03_worktrees::list(project)),
+        (Method::Post, path @ ("/api/worktrees/create" | "/api/worktrees/remove")) => {
+            let result = wt_03_worktrees::change(project, &mut req, path);
+            reply(req, result);
+        }
         (Method::Get, path) => match asset(path) {
             Some((mime, bytes)) => send(req, 200, mime, bytes.to_vec()),
-            None => reply(req, history::get(store, project, path)),
+            None => reply(req, history::get(store, project.name, path)),
         },
         (Method::Post, "/api/cancel") => {
             let result = body::<Cancel>(&mut req).map(|cancel| {
@@ -296,11 +374,7 @@ fn handle(
         }
         _ => reply(
             req,
-            Err(Error(
-                405,
-                "method",
-                "Use GET for history and POST for graph or cancel",
-            )),
+            Err(Error(405, "method", "Check the endpoint and HTTP method")),
         ),
     }
 }
@@ -358,6 +432,10 @@ fn listen(port: u16) -> anyhow::Result<(Server, String)> {
 }
 
 pub fn serve(state: &Path, project: &str, port: u16) -> anyhow::Result<()> {
+    serve_project(&std::env::current_dir()?, state, project, port)
+}
+
+pub fn serve_project(root: &Path, state: &Path, project: &str, port: u16) -> anyhow::Result<()> {
     let max_workers = thread::available_parallelism()
         .map_or(1, usize::from)
         .saturating_sub(1)
@@ -374,6 +452,14 @@ pub fn serve(state: &Path, project: &str, port: u16) -> anyhow::Result<()> {
         .map(|_| reader(state))
         .collect::<anyhow::Result<Vec<_>>>()?;
     let (server, host) = listen(port)?;
+    let management = Project {
+        name: project,
+        root: root.canonicalize()?,
+        state: state.canonicalize()?,
+        identity: Project::identity(root, state)?,
+        started: Instant::now(),
+        previews: task_08_cache::Previews::default(),
+    };
     let pending = Pending::default();
     let (jobs, queue) = mpsc::sync_channel::<Job>(8);
     let (incoming, requests) = mpsc::sync_channel(16);
@@ -389,7 +475,7 @@ pub fn serve(state: &Path, project: &str, port: u16) -> anyhow::Result<()> {
             }
         });
         for store in readers {
-            let (requests, host, jobs) = (&requests, &host, jobs.clone());
+            let (requests, host, jobs, project) = (&requests, &host, jobs.clone(), &management);
             scope.spawn(move || {
                 loop {
                     let received = requests.lock().unwrap().recv();

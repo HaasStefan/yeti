@@ -119,17 +119,19 @@ need to select a run to manage the project.
 
 - [**Cache**](specs/task-project.md#task-08-local-cache) shows local
   server uptime, stored results and unique artifact bytes. The hit rate
-  uses all retained hits and misses, not bypasses. Select results or
-  the whole cache. Preview the bytes to free and the shared bytes to
-  keep before you confirm. If the preview expires, refresh and start
-  again. Eviction keeps worktree files and run history.
+  uses all retained hits and misses, not bypasses. Select up to 100
+  entries or choose **Preview whole cache**. Check **Reclaimable**
+  and **Shared bytes kept** before confirming. If the preview expires,
+  refresh and start again. Eviction keeps worktree files and history.
 - [**Worktrees**](specs/task-project.md#wt-03-worktrees) shows your
   guest worktrees in the current repository. Compare age, state and
   private disk use. Shared bases count once. Unknown values are not
   zero. Use a name and revision to create a worktree. Only another
   `ready` worktree can be removed. Close open files first. Check its
   name and confirm removal. If it has changes, keep it or choose to
-  retain a copy in the guest.
+  retain a copy in the guest. The dashboard confirms retention without
+  showing a path. [Check the saved files](specs/cli.md#exit-status)
+  in the guest.
 
 If a request loses its reply, refresh the page and check the result
 before repeating it. Do not delete files or registry records by hand.

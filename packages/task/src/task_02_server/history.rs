@@ -243,6 +243,17 @@ pub(super) fn get(store: &Store, project: &str, target: &str) -> Result<Value> {
 
 struct Params(BTreeMap<String, String>);
 
+pub(super) fn inventory_page(query: &str) -> Result<(usize, usize)> {
+    let mut params = Params::parse(query)?;
+    let offset = params.number("offset", 0)?;
+    let limit = params.limit(50, 100)?;
+    params.finish()?;
+    if offset.checked_add(limit).is_none() {
+        return Err(Error::PARAMS);
+    }
+    Ok((offset, limit))
+}
+
 impl Params {
     fn parse(query: &str) -> Result<Self> {
         let mut params = BTreeMap::new();

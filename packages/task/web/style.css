@@ -479,3 +479,154 @@ dialog::backdrop { background: var(--scrim) }
   .logLine { padding-inline: 8px; gap: 8px }
   .logLine pre { font-size: 11.5px }
 }
+main { position: relative }
+main:has(> #management:not([hidden])) > :not(#management) { visibility: hidden }
+#management { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; background: var(--base) }
+#projectNav {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--subtle);
+}
+#projectNav button { flex: auto; white-space: nowrap; font-size: 12px; padding: 4px 6px; color: var(--muted) }
+#projectNav [aria-current] { background: var(--surface); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px #0002 }
+:root[data-theme="dark"] #projectNav [aria-current] { background: var(--selected) }
+.project:has(#project:empty) { display: none }
+body:is([data-page="cache"], [data-page="worktrees"]) #refresh { display: none }
+body:is([data-page="cache"], [data-page="worktrees"]) #historyList [aria-current] { background: transparent }
+.management { display: grid; align-content: start; gap: 18px; padding: 20px var(--pad) 32px; max-width: 1560px; margin: 0 auto }
+.management > * { min-width: 0 }
+.management :is(.pageHead,.dataHeader,.actions) { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center }
+.management :is(.pageHead,.dataHeader) { justify-content: space-between }
+.management .pageHead { padding: 0 }
+.management h1 + p { margin: 5px 0 0; color: var(--muted) }
+.management .actions { justify-content: flex-end }
+.management .metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; gap: 1px; background: var(--line) }
+.management .metrics > div { min-width: 0; display: grid; gap: 4px; padding: 14px 16px; background: var(--panel); overflow-wrap: anywhere }
+.management .metrics span, .management .metrics small { color: var(--muted); font-size: 12px }
+.management .metrics strong { font: 22px/1.3 var(--mono); letter-spacing: -.05em }
+.management .dataPanel { min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--panel) }
+.management .dataHeader { padding: 12px 16px; border-bottom: 1px solid var(--line) }
+.management .tableScroll { overflow: auto; border-radius: 0 0 9px 9px }
+.management .tableScroll:focus-visible { outline-offset: -2px }
+.management .dataTable { width: 100%; border-collapse: collapse }
+.management .dataTable :is(th,td) { padding: 9px 14px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); font: 13px/1.4 "Host Grotesk Variable", system-ui, sans-serif; letter-spacing: normal }
+.management .dataTable th { background: var(--paper); color: var(--muted); font-size: 12px; font-weight: 550; white-space: nowrap }
+.management .dataTable tr:last-child td { border-bottom: 0 }
+.management .dataTable tbody tr:hover { background: var(--hover) }
+.management .dataTable .numeric { text-align: right; white-space: nowrap }
+.management .dataTable td.numeric { font: 12px/1.4 var(--mono) }
+.management .primary, .management .danger { font-weight: 600; padding: 6px 12px; background: var(--text); color: var(--base); border: 1px solid transparent }
+.management .primary:hover:not(:disabled) { background: var(--brand); color: var(--base) }
+.management .danger { color: var(--snow); background: var(--error-fill) }
+.management .danger:hover:not(:disabled) { color: var(--snow); background: #941c3a }
+.management :is(.message,.notice) { background: var(--tint); border-radius: 7px; padding: 10px 14px; overflow-wrap: anywhere }
+.management :is(.message,.notice).bad { color: var(--error); background: var(--alert) }
+.management :is(.message,.notice):empty { display: none }
+.management dialog { max-height: 85dvh; padding: 18px }
+.management dialog .actions { margin-top: 18px }
+.management .empty { padding: 30px var(--pad) }
+@media (max-width: 930px) {
+  #projectNav { margin: 0; flex: none }
+  #projectNav button { min-height: 30px; padding-inline: 8px }
+  .project:has(#project:empty) + #projectNav { margin-left: auto }
+}
+@media (max-width: 670px) {
+  .management { padding-top: 14px; gap: 12px }
+  .management .metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .management .metrics > div, .management .dataHeader { padding: 10px 12px }
+  .management .metrics strong { font-size: 18px }
+  .management button { min-height: 34px }
+  .management dialog { padding: 14px }
+}
+@media (max-width: 530px) {
+  #rail { padding-inline: 10px; gap: 5px }
+  #rail .project { display: none }
+  #projectNav { flex: 1; margin-left: 4px; padding: 2px }
+  #projectNav button { padding-inline: 4px }
+  #runs { padding: 4px }
+  #runs svg:last-child { display: none }
+}
+@media (max-width: 365px) {
+  #rail { padding-inline: 8px; gap: 3px }
+  #runs { font-size: 0; gap: 0; width: 26px }
+  #runs svg:first-child { display: block }
+  #projectNav button { padding-inline: 2px }
+  #theme, #refresh { width: 26px; min-height: 30px; flex: none }
+}
+.cacheContent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px }
+.cachePage .metrics strong .mono { font: inherit; color: inherit; letter-spacing: inherit }
+.cachePage .pageHead code { color: var(--text); overflow-wrap: anywhere }
+.decisionBody { display: grid; grid-template-columns: minmax(170px, 21%) minmax(0, 1fr); padding: 16px; gap: 24px }
+.decisionCounts { grid-template-columns: 1fr auto; border-right: 1px solid var(--line); padding-right: 24px; align-content: center; gap: 13px }
+.decisionCounts dd { font-size: 16px }
+.cacheTrend { display: grid; min-width: 0; gap: 7px }
+.cacheTrend .muted { font-size: 12px }
+.trendPlot { display: flex; gap: 9px; min-width: 0 }
+.trendScale { display: flex; flex-direction: column; justify-content: space-between; align-items: end; color: var(--muted); font: 10px var(--mono); padding-bottom: 20px }
+.trendBars {
+  display: flex;
+  flex: 1;
+  height: 94px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 37px;
+}
+.trendColumn { position: relative; padding: 0 2px 20px; flex: 1 0 40px; min-width: 40px; align-items: end; border-radius: 0 }
+.trendId { position: absolute; inset: auto 0 1px; font: 10.5px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.trendColumn:focus-visible { outline-offset: -2px }
+.trendBar { display: block; background: var(--brand); width: min(72%, 46px); min-height: 1px; border-radius: 3px 3px 0 0 }
+.trendColumn:is(:focus-visible,:hover) .trendBar { background: var(--text) }
+.trendColumn.noRate .trendBar { height: 100%; background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px) }
+.trendReading { font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.cacheInventory .dataHeader { position: sticky; top: 0; background: var(--panel); z-index: 2; border-radius: 9px 9px 0 0 }
+.cacheNotes { padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px }
+.cacheNotes p { margin: 0 }
+.cacheNotes p + p { margin-top: 5px }
+.cacheTable input { width: 17px; height: 17px; margin: 0; display: block; cursor: pointer; accent-color: var(--brand) }
+.cacheTable input:disabled { cursor: default }
+.cacheTable :is(th,td):first-child { width: 44px }
+.cacheTable th label span, .cacheTable .mobileUnit { display: none }
+.cacheTable tr:has(input:checked) { background: var(--tint) }
+.cacheIdentity strong { font-weight: 550; overflow-wrap: anywhere }
+.cacheIdentity code { display: block; white-space: nowrap; max-width: clamp(20ch,32vw,64ch); overflow: hidden; text-overflow: ellipsis; font-size: 11px }
+.cachePaging { border-top: 1px solid var(--line); padding: 10px 14px }
+#evictDialog { overflow-wrap: anywhere }
+#evictDialog h2 { font-size: 18px }
+.evictSummary { margin-top: 14px }
+.evictSummary dl { margin: 16px 0; gap: 6px 14px; grid-template-columns: auto minmax(0,1fr) }
+.evictSummary dd { font-size: 12px }
+.evictList { max-height: 18dvh; overflow: auto; list-style: none; padding: 0; margin: 0; background: var(--paper); border-radius: 6px }
+.evictList li { padding: 7px 10px }
+.evictList li + li { border-top: 1px solid var(--line) }
+.evictList code { display: block; font-size: 11px }
+@media (max-width: 810px) {
+  .cachePage .metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 740px) {
+  .cacheContent { gap: 12px }
+  .cachePage .pageHead .actions { flex-direction: column-reverse; align-items: end; gap: 2px }
+  .cachePage .pageHead .actions .muted { font-size: 11px }
+  .decisionBody { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px }
+  .decisionCounts { grid-template-columns: repeat(3,1fr); gap: 2px 8px; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 10px }
+  .decisionCounts dt { grid-row: 1; font-size: 12px }
+  .decisionCounts dd { grid-row: 2; text-align: left }
+  .cacheInventory .dataHeader .actions { gap: 6px }
+  .cacheInventory .dataHeader button { font-size: 12px; padding-inline: 6px }
+  .cacheTable :is(thead,tbody,tr,th,td) { display: block }
+  .management .cacheTable thead th:first-child { width: auto }
+  .cacheTable th label span { display: inline }
+  .cacheTable th:not(:first-child) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .cacheTable tbody tr { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; padding: 10px 14px; align-items: center; gap: 4px 8px; border-bottom: 1px solid var(--line) }
+  .management .cacheTable tbody td { padding: 0; border: none; min-width: 0; overflow-wrap: anywhere }
+  .cacheTable tbody td:first-child { grid-row: 1 / 3 }
+  .cacheTable .cacheIdentity code { max-width: 100% }
+  .management .cacheTable tbody td:nth-child(3) { grid-area: 2 / 2; text-align: left; font-size: 11px; color: var(--muted) }
+  .cacheTable .mobileUnit { display: inline }
+  .cacheTable td:nth-child(4) { grid-area: 1 / 3 }
+  .management .cacheTable tbody td:last-child { font-size: 12px; text-align: right }
+}

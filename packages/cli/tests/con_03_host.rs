@@ -30,6 +30,7 @@ fn con_03_offline_catalog() {
         "vm",
         "exec",
         "export",
+        "dashboard",
     ] {
         let cmd = &catalog["commands"][op];
         assert_eq!(cmd["usage"], help["data"]["commands"][op]["usage"]);
@@ -55,6 +56,70 @@ fn con_03_offline_catalog() {
         4
     );
     assert!(!fixture.home.exists());
+}
+
+#[test]
+fn task_02_dashboard_contract() {
+    let fixture = Fixture::new();
+    let help = fixture.run(&["help"], 0);
+    let command = &help["data"]["commands"]["dashboard"];
+    assert_eq!(
+        command,
+        &json!({
+            "usage":"yeti dashboard [--name NAME] WORKTREE [--port PORT]",
+            "example":"yeti dashboard fix --port 8080",
+            "description":"Serve a ready worktree's task dashboard on 127.0.0.1. Use port 0 to select a free port. Open the printed URL and keep the client running. Press Ctrl+C to stop.",
+            "mutates":false
+        })
+    );
+    let catalog = fixture.run(&["schema", "containers"], 0);
+    let item = &catalog["data"]["commands"]["dashboard"];
+    assert_eq!(
+        item["request"]["required"],
+        json!(["version", "op", "workspace"])
+    );
+    assert_eq!(item["request"]["additionalProperties"], false);
+    assert_eq!(
+        item["request"]["properties"]["port"],
+        json!({
+            "type":"integer","minimum":0,"maximum":65535,"default":0
+        })
+    );
+    assert_eq!(item["request"]["properties"]["name"]["default"], "default");
+    let response = &item["response"]["oneOf"][0]["properties"]["data"];
+    assert_eq!(response["required"], json!(["url"]));
+    assert_eq!(response["additionalProperties"], false);
+    for args in [
+        &["dashboard"][..],
+        &["dashboard", "../fix"],
+        &["dashboard", "--port", "8080", "fix"],
+        &["dashboard", "fix", "--name", "review"],
+        &["dashboard", "fix", "--port", "65536"],
+        &["dashboard", "fix", "--port", "+1"],
+        &["dashboard", "fix", "--port", "localhost:80"],
+        &["dashboard", "fix", "--port", "0", "--port", "80"],
+        &["dashboard", "fix", "--", "sh"],
+    ] {
+        assert_eq!(
+            fixture.run(args, 2),
+            json!({
+                "version":1,"ok":false,"error":"invalid",
+                "message":"Check command arguments with yeti help or yeti schema containers.",
+                "action":"correct_input","retry":"never"
+            })
+        );
+    }
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port().to_string();
+    let conflict = fixture.run(&["dashboard", "fix", "--port", &port], 5);
+    assert_eq!(conflict["error"], "conflict");
+    assert!(!fixture.home.exists());
+    for args in [
+        &["dashboard", "fix"][..],
+        &["dashboard", "--name", "review", "fix", "--port", "0"],
+    ] {
+        assert_eq!(fixture.run(args, 4)["error"], "not_found");
+    }
 }
 
 #[test]

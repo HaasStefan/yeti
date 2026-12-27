@@ -50,6 +50,7 @@ export default defineConfig({
       ...primaryLinks,
       { text: 'Roadmap', link: '/roadmap' },
       { text: 'Yeti Containers setup', link: '/containers' },
+      { text: 'Yeti Task guide', link: '/task' },
       {
         text: 'Specifications',
         collapsed: true,
@@ -63,7 +64,13 @@ export default defineConfig({
           { text: 'Large repository benchmarks', link: '/specs/storage' },
           { text: 'Yeti Containers', link: '/specs/containers' },
           { text: 'Yeti Task', link: '/specs/task' },
-          { text: 'Task insights', link: '/specs/task-insights' }
+          { text: 'Task interface', link: '/specs/task-runtime' },
+          { text: 'Task observation', link: '/specs/task-observation' },
+          { text: 'Task insights', link: '/specs/task-insights' },
+          { text: 'Cache and worktree pages', link: '/specs/task-project' },
+          { text: 'Dashboard API', link: '/specs/task-api' },
+          { text: 'Task build checks', link: '/specs/task-fixtures' },
+          { text: 'Yeti CI (planned)', link: '/specs/ci' }
         ]
       },
       {

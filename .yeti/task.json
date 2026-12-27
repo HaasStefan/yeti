@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "project": "yeti",
+  "cpu": 2,
+  "memoryMiB": 2048,
+  "maxParallelism": 2
+}

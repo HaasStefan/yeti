@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "cpus": 4,
+  "memoryMiB": 4096,
+  "packages": ["rustfmt"]
+}

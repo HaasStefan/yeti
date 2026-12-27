@@ -36,6 +36,15 @@
         }
         // nixpkgs.lib.optionalAttrs (target == system) {
           cache_01 = import ./nix/cache_01.nix { inherit pkgs machine; };
+          task_06_schedule = pkgs.callPackage ./nix/task_06_schedule.nix { inherit yeti; };
+          task_07_vm = pkgs.testers.runNixOSTest (
+            import ./nix/task_07_vm.nix {
+              inherit machine service;
+              inherit (yeti) taskTests;
+              source = self.outPath;
+              revision = self.rev or null;
+            }
+          );
         }
         // nixpkgs.lib.optionalAttrs (target == system) (import ./nix/perf_01.nix {
           inherit pkgs machine service;

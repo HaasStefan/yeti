@@ -3,6 +3,7 @@ use std::fs::DirBuilder;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, ensure};
 use yeti_protocol::{Data, ErrorCode, Removal, Reply, Request};
@@ -13,6 +14,7 @@ use yeti_worktree::wt_02_overlay::Overlay;
 use crate::d_01_registry::{Config, Phase, Record, Registry};
 use crate::d_01_retention::retain;
 use crate::verify_01_removal::{Decision, Inspection, Recovery, RemoveAction};
+use crate::wt_03_worktrees::Scope;
 
 mod host;
 mod recovery;
@@ -99,47 +101,87 @@ pub fn run() -> Result<()> {
 impl Service {
     fn process(&self, uid: u32, gid: u32, request: Request) -> Result<Reply> {
         let records = self.registry.load()?;
-        if matches!(request, Request::Create { .. })
-            && records.iter().filter(|r| r.uid == uid).count() >= 1024
-        {
-            return Ok(Reply::error(
-                ErrorCode::Conflict,
-                "Workspace limit reached.",
-            ));
-        }
-        let mut owned = records.into_iter().filter(|record| record.uid == uid);
-        let name = match &request {
+        let mut owned = records.iter().filter(|record| record.uid == uid);
+        let dashboard = |id: &str| {
+            Scope::resolve(&self.config, &records, uid, id)
+                .filter(|scope| self.overlay(scope.active()).is_mounted().unwrap_or(false))
+        };
+        let denied = || {
+            Ok(Reply::error(
+                ErrorCode::Denied,
+                "Active workspace unavailable.",
+            ))
+        };
+        let (repo, revision, name) = match request {
             Request::List {} => {
                 return Ok(success(Data::List(
                     owned.map(|r| r.describe(self.root)).collect(),
                 )));
             }
-            Request::Create { name, .. }
-            | Request::Inspect { name }
-            | Request::Remove { name, .. } => name,
-        };
-        let found = owned.find(|record| record.name == *name);
-        if let Request::Create {
-            repo,
-            revision,
-            name,
-        } = request
-        {
-            if found.is_some() {
-                return Ok(Reply::error(
-                    ErrorCode::Conflict,
-                    "Workspace name already in use.",
-                ));
+            Request::Inspect { ref name } | Request::Remove { ref name, .. } => {
+                let Some(record) = owned.find(|record| record.name == *name) else {
+                    return Ok(Reply::error(ErrorCode::NotFound, "Workspace not found."));
+                };
+                if let Request::Remove { retain, .. } = request {
+                    return self.remove(&mut record.clone(), retain);
+                }
+                return Ok(success(Data::Workspace(record.describe(self.root))));
             }
-            return self.create(uid, gid, repo, revision, name);
-        }
-        let Some(mut record) = found else {
-            return Ok(Reply::error(ErrorCode::NotFound, "Workspace not found."));
+            Request::Worktrees { active } => {
+                let Some(scope) = dashboard(&active) else {
+                    return denied();
+                };
+                return Ok(success(Data::Worktrees(scope.inventory(self.root))));
+            }
+            Request::RemoveWorktree {
+                active,
+                name,
+                identity,
+                retain,
+            } => {
+                let Some(scope) = dashboard(&active) else {
+                    return denied();
+                };
+                let target = match scope.removal(&name, &identity) {
+                    Ok(record) => record,
+                    Err(code) => {
+                        return Ok(Reply::error(
+                            code,
+                            "Refresh worktrees and select another ready workspace.",
+                        ));
+                    }
+                };
+                return self.remove(&mut target.clone(), retain);
+            }
+            Request::CreateWorktree {
+                active,
+                name,
+                revision,
+            } => {
+                let Some(scope) = dashboard(&active) else {
+                    return denied();
+                };
+                (scope.active().repo.clone(), revision, name)
+            }
+            Request::Create {
+                repo,
+                revision,
+                name,
+            } => (repo, revision, name),
         };
-        if let Request::Remove { retain, .. } = request {
-            return self.remove(&mut record, retain);
+        if owned.clone().count() >= 1024 {
+            return Ok(Reply::error(
+                ErrorCode::Conflict,
+                "Workspace limit reached.",
+            ));
         }
-        Ok(success(Data::Workspace(record.describe(self.root))))
+        if owned.any(|record| record.name == name) {
+            return Ok(Reply::error(
+                ErrorCode::Conflict,
+                "Workspace name already in use.",
+            ));
+        }
+        self.create(uid, gid, repo, revision, name)
     }
 
     fn overlay(&self, record: &Record) -> Overlay {
@@ -174,6 +216,12 @@ impl Service {
             name,
             repo,
             commit,
+            created_ms: Some(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)?
+                    .as_millis()
+                    .try_into()?,
+            ),
             phase: Phase::Creating,
             baseline: None,
             retain: false,

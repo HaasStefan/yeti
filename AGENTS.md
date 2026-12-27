@@ -30,3 +30,6 @@ not in agent instructions.
 - [Daemon](packages/daemon/AGENTS.md): ownership, requests and recovery.
 - [CLI](packages/cli/AGENTS.md): commands and observable results.
 - [Protocol](packages/protocol/AGENTS.md): request and reply formats.
+- [Task](packages/task/AGENTS.md): graph, execution, cache and dashboard.
+- [File observation](packages/fspy/AGENTS.md): guest service and Aya probe.
+- [Task fixtures](tests/task/AGENTS.md): native controls and guest checks.

@@ -13,6 +13,10 @@ For removal or recovery changes, run the [VERIFY-01 model](../../docs/specs/veri
 and the [service interruption test](../../docs/specs/verification.md#service-interruption).
 The model does not test the service wiring.
 
+For [WT-03](../../docs/specs/daemon.md#wt-03-dashboard-worktrees), run
+`cargo test --locked -p yeti-daemon --test wt_03_worktrees`. Run the
+allocation check on Linux. Compare it with the guest overlay fixture.
+
 For the optional [OBS-01](../../docs/specs/observation.md) observer, use
 [Aya](https://github.com/aya-rs/aya) for Rust eBPF: `aya` in userspace
 and `aya-ebpf` in the kernel. Keep the daemon independent of eBPF.

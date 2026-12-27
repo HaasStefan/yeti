@@ -17,3 +17,6 @@ serde_json.workspace = true
 tempfile = "3"
 yeti-protocol.workspace = true
 yeti-worktree.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }

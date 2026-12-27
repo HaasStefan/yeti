@@ -4,6 +4,7 @@
   rustfmt,
   clippy,
   git,
+  nodejs_22,
   jq
 }:
 let
@@ -16,6 +17,7 @@ rustPlatform.buildRustPackage {
     "out"
     "benchmarks"
     "overlayTests"
+    "taskTests"
   ];
   src = lib.fileset.toSource {
     root = ../.;
@@ -23,12 +25,13 @@ rustPlatform.buildRustPackage {
       ../Cargo.toml
       ../Cargo.lock
       ../benchmarks
-      ../docs/public/schemas
-      ../packages
+      ../docs/public
+      (lib.fileset.difference ../packages ../packages/fspy)
     ];
   };
 
   cargoLock.lockFile = ../Cargo.lock;
+  dontCargoUseSystemLibs = true;
   cargoBuildFlags = [
     "--locked"
     "--workspace"
@@ -38,6 +41,7 @@ rustPlatform.buildRustPackage {
     rustfmt
     clippy
     git
+    nodejs_22
     jq
   ];
   checkPhase = ''
@@ -51,6 +55,8 @@ rustPlatform.buildRustPackage {
     cargo fmt --version
     cargo clippy --version
     git --version
+    node --experimental-strip-types --version
+    node --test packages/task/web/tests/*.test.mjs
     cargo fmt --all -- --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
     cargo test --locked --workspace
@@ -59,6 +65,11 @@ rustPlatform.buildRustPackage {
         select(.reason == "compiler-artifact" and .target.name == "wt_02_overlay")
         | .executable')
     install -Dm755 "$overlayTest" "$overlayTests/bin/wt_02_overlay"
+    taskTest=$(cargo test --locked -p yeti-task --test task_04_spy \
+      --no-run --message-format=json | jq -er '
+        select(.reason == "compiler-artifact" and .target.name == "task_04_spy")
+        | .executable')
+    install -Dm755 "$taskTest" "$taskTests/bin/task_04_spy"
     runHook postCheck
   '';
 
@@ -66,6 +77,7 @@ rustPlatform.buildRustPackage {
     test -x "$out/bin/yeti"
     test -x "$out/bin/yetid"
     test -x "$out/bin/yeti-guest"
+    test -x "$out/bin/yeti-task"
     mkdir -p "$benchmarks/bin"
     mv "$out/bin/yeti-bench" "$benchmarks/bin/"
     test -x "$benchmarks/bin/yeti-bench"

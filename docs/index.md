@@ -79,7 +79,7 @@ You already built your project locally. Why build it again in CI?
 
 Yeti Task watches what each task reads and reuses the result until one of those files changes. You never list input files.
 
-[See how Task works](./specs/task.md)
+[Run a task](./task.md)
 
 </div></li>
 <li><h3>CI</h3><div>
@@ -234,7 +234,7 @@ Build Yeti from source on NixOS. On Linux, macOS or Windows, [run it in a virtua
 
 [Command line](./specs/cli.md)
 [Containers](./containers.md)
-[Task](./specs/task.md)
+[Task](./task.md)
 [Benchmarks](./specs/storage.md)
 [Brand](./brand.md)
 [MIT license](https://github.com/HaasStefan/yeti/blob/main/LICENSE)

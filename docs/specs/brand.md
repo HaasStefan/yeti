@@ -64,10 +64,14 @@ For an unknown address, show the number 404 frozen in a block of ice.
 Use a separate image for each theme. Below it, say that the page was not
 found and link to the home page and the user guide.
 
-Only [Task dashboard](task-insights.md#run-dashboard) mockups and charts
-can use other colors to distinguish task names or metadata categories.
-Use the same color for each category in the waterfall and task graph.
-Pair each color with a label or pattern.
+## Task data
+
+In the [Task dashboard](task-insights.md#filters-and-colors), reserve
+task colors for the declared `kind`. Keep each kind consistent across
+views and runs. Use neutral accents for missing kinds and solid very
+light gray for replay. Identify failures and retries without changing
+the task color. [Resource charts](task-insights.md#resource-charts)
+use a separate scale for each measurement.
 
 ## Manual checks
 
@@ -89,9 +93,11 @@ themes on a phone and a desktop.
    Expect the frozen 404 image that matches the theme. Select each link.
 6. Check the [feature map](../feature-map.md), code samples, navigation
    and search results. Expect neutral surfaces and readable text.
-7. Compare the waterfall and [task graph](task-insights.md#graph-inspector).
-   Check that each task has the same color in both views for the same
-   grouping. Read both views in grayscale. Expect to identify each task.
+7. Open the [local dashboard](../task.md#open-the-dashboard) on wide and
+   narrow screens. Check task kinds in both waterfalls and the inspector.
+   Expect consistent colors and readable outcomes
+   in grayscale. Check the [task labels](task-insights.md#task-labels)
+   and fixed charts with a long list in both themes.
 8. Move the pointer over links and buttons. Use Tab to move between
    controls. Check for visible hover and focus indicators. If a check
    fails, correct the style or image and repeat the checks.
@@ -100,9 +106,9 @@ themes on a phone and a desktop.
 
 [Feature map](../feature-map.md) · Verified · [#21](https://github.com/HaasStefan/yeti/issues/21)
 
-Link the [roadmap](../roadmap.md) from the top navigation and the sidebar. List Yeti
-Worktrees first as the current project. List Yeti Containers, Yeti Task
-and Yeti CI as proposals, in that order. Use unnumbered cards for
+Link the [roadmap](../roadmap.md) from the top navigation and the sidebar.
+List Worktrees, Containers, Task and CI in that order. Match each
+status to the [feature map](../feature-map.md). Use unnumbered cards for
 supporting work. Link each entry to its issue.
 
 ### Roadmap checks

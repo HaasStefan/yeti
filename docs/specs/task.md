@@ -1,16 +1,22 @@
 # TASK-01: Yeti Task
 
-[Feature map](../feature-map.md) · In progress · [#19](https://github.com/HaasStefan/yeti/issues/19)
+[Feature map](../feature-map.md) · Implemented · [#19](https://github.com/HaasStefan/yeti/issues/19)
 
-Both prerequisites are complete: Yeti Worktrees
-([#14](https://github.com/HaasStefan/yeti/issues/14)) and Yeti Containers
-([#20](https://github.com/HaasStefan/yeti/issues/20)).
+This specification defines the local engine. See the [Task guide](../task.md)
+for commands and the [v1 interface](task-runtime.md) for settings and
+records. The [scheduler and guest checks](../feature-map.md#yeti-task)
+passed on test merge `ebb47dc`. They cover the bounded scheduler model,
+pinned fixtures and [Yeti's repository checks](factory.md#fact-02-repository-checks),
+not every acceptance case below. [Yeti CI](ci.md) is separate.
 
-Run the Rust build engine and its local cache server only in the Linux
+Run the Rust build engine and its local cache only in the Linux
 guest of a [repository environment](containers.md#repository-environments).
 Windows, macOS and Linux hosts use the native client.
 
 ## Task graph
+
+**TASK-03** · [#39](https://github.com/HaasStefan/yeti/issues/39) ·
+[Settings and graph](task-runtime.md#settings-and-graph)
 
 The task graph is the only source of truth for execution. A custom
 resolver reads repository data. A domain-specific language (DSL) lets
@@ -18,7 +24,9 @@ authors construct tasks and edges directly. Both are TypeScript code
 that produces the same graph. Neither is a configuration format.
 
 Use JSON under `.yeti/` for Yeti settings, not TOML. Validate the JSON
-against versioned JSON Schemas from this repository. Reject unknown
+against the [settings schema](/schemas/task-v1.schema.json). Validate
+the result of `.yeti/tasks.ts` against the
+[graph schema](/schemas/task-graph-v1.schema.json). Reject unknown
 versions and invalid settings before execution. Report the failing field
 and the expected value.
 
@@ -28,6 +36,13 @@ An edge from A to B means B needs A. Run the requested tasks and all
 their predecessors. Reject duplicate IDs, unknown tasks and cycles.
 Show the offending IDs or cycle. Do not infer edges from execution order.
 Authors need not list input or output files.
+
+The guest commands `yeti task help` and `yeti task schema` must work
+without a checkout. Include command syntax, examples, mutation flags,
+request and reply schemas, exit codes and recovery actions in the
+catalog. Keep it consistent with the [CLI schema](/schemas/task-cli-v1.schema.json).
+`graph` and `run` execute trusted TypeScript before task observation.
+Omit command arguments and environment values from graph replies.
 
 Give each task a private mount namespace (its own view of mounts). Mount
 its worktree at a common guest path, for example `/workspace`. Record
@@ -42,8 +57,9 @@ force a match.
 Give each node a human-readable name in addition to its stable task ID.
 TypeScript resolvers and the DSL can also set the package, kind, tags
 and user-defined labels (a map of string keys to string values). Use
-these fields to query and color tasks in the
-[graph inspector](task-insights.md#graph-inspector) and waterfall.
+these fields to filter tasks. Only the declared `kind` sets the
+[task color](task-insights.md#filters-and-colors). If `kind` is absent,
+use a neutral accent. Show cache replay in solid very light gray.
 
 Store normalized metadata in each run's versioned SQLite graph snapshot.
 Sort and deduplicate tags. Sort labels by key. Exclude secrets. Record
@@ -52,6 +68,9 @@ descriptions separate from commands and scheduling controls. Never use
 descriptive fields in cache keys or scheduling decisions.
 
 ## File observation
+
+**TASK-04** · [#38](https://github.com/HaasStefan/yeti/issues/38) ·
+[Guest boundary and limits](task-observation.md)
 
 Start `fspy` before the command. Use [Aya](https://github.com/aya-rs/aya)
 to observe Linux kernel events with eBPF. Attribute each access to a task,
@@ -66,12 +85,14 @@ access. This includes lost events and unknown owners. Discard staged
 results. Report the cause and require a new run with complete observation.
 This is separate from the [optional OBS-01 diagnostic](observation.md#experiment).
 
-Keep an index of observed writers by path for the entire resolved graph,
-not just the requested tasks and their predecessors. Include prior runs
-and verified cache records. Retain writer evidence when clearing cached
-outputs. Check live and cached reads, probes and directory listings
-against this index before accepting results. Recheck earlier accesses as
-new writes appear.
+Keep an index of observed writers by worktree and path for the entire
+resolved graph, not just the requested tasks and their predecessors.
+Include prior runs and verified replays in this worktree. Share reusable
+results across worktrees, not ownership of their files. Retain writer
+evidence when clearing cached outputs. Retire an obsolete claim only
+when the output is absent. Check live and cached reads, probes and
+directory listings against this index before accepting results. Recheck
+earlier accesses as new writes appear.
 
 When another task reads or probes an output, require a graph path from
 the known writer to that task. Include writes that change a listing.
@@ -111,18 +132,26 @@ and strict entries. Warning mode still disables all hits and publication.
 Do not reuse results with other uncontrolled inputs, such as network
 responses.
 
-Open question: Does an inverted pattern select the exceptions or the
-inputs to keep? The pattern syntax and this rule are not yet decided.
+`ignoreEnv` lists variable names. `ignorePaths` lists exceptions relative
+to the workspace root. `*` does not cross a directory separator. Reject
+inverted patterns that start with `!`. For example, `logs/*.txt` selects
+`logs/build.txt` but not `logs/web/build.txt`. Do not ignore the prior
+contents of a file the task replaces.
 
 ## Local cache
 
-Use a Rust server with SQLite for local cache records and task history.
-Share results across private worktrees in the same repository environment.
+**TASK-05** · [#37](https://github.com/HaasStefan/yeti/issues/37) ·
+[Run records](task-runtime.md#records) · [Cache clearing](task-insights.md#clear-local-cache)
+
+Use SQLite for local cache records and task history. The Rust engine
+accesses the store directly. It does not require a running dashboard.
+Share results only within one project in one repository environment.
 A fingerprint is a digest of task inputs. Use two phases, as in BuildXL:
 
 1. Compute a **weak fingerprint** from the task ID, command, arguments,
    working directory, dependencies, tools, platform, guest root, included
-   environment values and versioned [exception policy](#exceptions).
+   environment values, resource overrides and versioned
+   [exception policy](#exceptions).
    Use it to find candidate sets of observed paths. A match is not a hit.
 2. For each candidate, check the same observations in the current private
    view after all predecessors succeed. Combine the weak fingerprint,
@@ -138,8 +167,15 @@ execution. Treat missing or corrupt cache data as a miss.
 
 On a hit, skip the command. Replay the recorded changes, including modes,
 links and deletions, only in the private view. Never overwrite unrelated
-edits. On a conflict or interruption, discard the staged changes and
+edits. If a file differs from the expected input, do not replace it
+unless it matches the latest verified output of this task in this view.
+On a conflict or interruption, discard the staged changes and
 report the affected paths. Do not release dependent tasks.
+
+The initial guest supports regular files and directories, not links.
+Do not assume a failed command or a stopped process leaves a clean
+worktree. Inspect the changes before another run. See the
+[observation limits](task-observation.md#initial-implementation-limits).
 
 For example, a bundler lists `src/` and looks for `local.json`. Adding
 `src/new.ts` or creating the absent `local.json` invalidates that entry,
@@ -154,6 +190,8 @@ cache entries without losing history or disrupting active runs. See
 
 ## Scheduling
 
+**TASK-06** · [#40](https://github.com/HaasStefan/yeti/issues/40)
+
 Record elapsed time, CPU use, peak memory, outcome and retries per task
 attempt in SQLite. Use comparable runs of the same task, tools and guest
 to estimate demand. Reserve conservative defaults for unknown tasks.
@@ -166,17 +204,33 @@ to adjust reservations and priority to order equal choices. No override
 can bypass a hard limit. Reject impossible reservations with the required
 and available capacity.
 
+For an unknown task, reserve half of each budget, rounded up. Allow
+25% above the measured memory peak. Apply `weight` to CPU and memory.
+For inferred memory, reserve at least twice the largest confirmed
+failed memory reservation. Cap estimates at the budget. Reject explicit
+requests that exceed it after weighting.
+
 Minimize predicted time to finish the graph. Among equal plans, prefer
-fewer predicted retries, then higher priority, then ascending task ID.
-Replan on completion or resource pressure. After a confirmed resource
-failure, discard partial work. Retry only if a larger reservation fits
-and the task is safe to repeat. Otherwise report the limiting resource.
-Bound retries. The exact limit is open. Do not retry command errors or
-start dependents of a failed task.
+lower retry risk, then higher priority, then ascending task ID.
+After a confirmed memory failure, retry only if a larger memory
+reservation fits and the task is safe to repeat. Otherwise report the
+limiting resource.
+Set `maxRetries` to 1 by default. Set it to 0 to disable retries. Do not
+retry partial writes or command errors. Do not start dependents of a
+failed task.
+
+The current scheduler searches for the shortest predicted schedule
+with up to four tasks left. It uses past failures and retries to estimate
+the risk of running tasks together. For larger sets, it considers the
+longest remaining chain first and fills spare capacity with ready tasks.
+This is a heuristic, not a guarantee of the shortest build. The engine
+waits for the current batch before it starts more commands. This keeps
+[input capture](task-observation.md#initial-implementation-limits)
+separate from writes but can leave capacity idle.
 
 ## Schedule verification
 
-These are proposed test bounds, not product limits. Model-check the
+These are test bounds, not product limits. Model-check the
 scheduler for all acyclic graphs of up to four tasks. Allow one retry
 per task, two CPU units, two memory units and two slots. Give each task
 one or two units of each resource. Explore completion orders, cache hits,
@@ -191,15 +245,33 @@ of a serial run. Require the same minimum finish time as the search.
 Check tie order on repeated runs. This does not prove optimality for
 unknown durations or changing resource use.
 
+The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533006)
+passed on test merge `ebb47dc`. They visited 2,524,365 safety
+states and compared 2,237,129 schedules with the independent optimum.
+These results cover the scheduler, not guest execution or the engine's
+batch timing.
+
+```sh
+cargo test --release --locked -p yeti-task --test task_06_schedule task_06_exhaustive -- --nocapture
+```
+
+Expect `task_06_exhaustive_small` and `task_06_exhaustive_four` to pass.
+On the Linux builder, `nix build --no-update-lock-file --no-link -L .#task_06_schedule`
+runs the same checks.
+
 ## Acceptance checks
+
+**TASK-07** · [#41](https://github.com/HaasStefan/yeti/issues/41) ·
+[Repository fixtures and test commands](task-fixtures.md)
 
 Use real JavaScript, TypeScript, Angular and React repositories and
 polyglot repositories that build both native code and JavaScript. Pin
 tools and dependencies. Run each build and its tests in the guest.
 
-- Add only the `ts` tag to `web:compile`. Filter and color by that tag
-  in both views. Expect a match only in the new run. With the same inputs
-  and resource history, expect unchanged cache keys and scheduling decisions.
+- Add only the `ts` tag to `web:compile`. Filter by that tag in both
+  waterfalls and **Logs**. Expect a match only in the new run. With
+  the same inputs and resource history, expect unchanged cache keys,
+  scheduling decisions and task type color.
 - Compare a clean run without cache reuse with a cold run, a repeat run
   and a second worktree at a different host mount path. With the same
   guest path, expect hits and identical bytes, modes and test results.
@@ -225,7 +297,8 @@ tools and dependencies. Run each build and its tests in the guest.
 
 ## Distributed execution
 
-**Future Yeti CI only ([#18](https://github.com/HaasStefan/yeti/issues/18)).**
+**[CI-01: Yeti CI](ci.md)** · Planned · [#18](https://github.com/HaasStefan/yeti/issues/18)
+
 Neither distributed execution nor remote cache synchronization is part
 of the initial local engine.
 

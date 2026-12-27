@@ -1,5 +1,6 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io::{self, BufRead, BufReader, Read, Write};
 
 pub const SOCKET_PATH: &str = "/run/yeti/daemon.sock";
@@ -54,6 +55,20 @@ pub enum Request {
         name: String,
         retain: bool,
     },
+    Worktrees {
+        active: String,
+    },
+    CreateWorktree {
+        active: String,
+        name: String,
+        revision: String,
+    },
+    RemoveWorktree {
+        active: String,
+        name: String,
+        identity: String,
+        retain: bool,
+    },
 }
 
 impl Request {
@@ -64,7 +79,24 @@ impl Request {
             {
                 Err(invalid("Invalid repository name or revision."))
             }
-            Self::Create { name, .. } | Self::Inspect { name } | Self::Remove { name, .. }
+            Self::Worktrees { active }
+            | Self::CreateWorktree { active, .. }
+            | Self::RemoveWorktree { active, .. }
+                if !valid_name(active) =>
+            {
+                Err(invalid("Invalid active workspace ID."))
+            }
+            Self::RemoveWorktree { identity, .. } if !valid_name(identity) => {
+                Err(invalid("Invalid target workspace ID."))
+            }
+            Self::CreateWorktree { revision, .. } if !valid_revision(revision) => {
+                Err(invalid("Invalid revision."))
+            }
+            Self::Create { name, .. }
+            | Self::Inspect { name }
+            | Self::Remove { name, .. }
+            | Self::CreateWorktree { name, .. }
+            | Self::RemoveWorktree { name, .. }
                 if !valid_name(name) =>
             {
                 Err(invalid("Invalid workspace name."))
@@ -132,17 +164,71 @@ pub struct Removal {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Worktree {
+    pub identity: String,
+    pub name: String,
+    pub repo: String,
+    pub commit: String,
+    pub state: State,
+    pub created_ms: Option<u64>,
+    pub private_bytes: Option<u64>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Worktrees {
+    pub active: String,
+    pub repo: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available_bytes: Option<u64>,
+    pub shared_bytes: Option<u64>,
+    pub worktrees: Vec<Worktree>,
+}
+
+impl Worktrees {
+    fn valid(&self) -> bool {
+        match (self.total_bytes, self.available_bytes) {
+            (None, None) => {}
+            (Some(total), Some(available)) if total > 0 && available <= total => {}
+            _ => return false,
+        }
+        let mut ids = HashSet::new();
+        valid_name(&self.repo)
+            && self.worktrees.iter().all(|row| {
+                row.repo == self.repo
+                    && valid_name(&row.identity)
+                    && ids.insert(&row.identity)
+                    && valid_name(&row.name)
+                    && valid_commit(&row.commit)
+            })
+            && self
+                .worktrees
+                .windows(2)
+                .all(|pair| pair[0].name < pair[1].name)
+            && self
+                .worktrees
+                .iter()
+                .any(|row| row.identity == self.active && row.state == State::Ready)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Data {
     Workspace(Workspace),
     List(Vec<Workspace>),
     Removed(Removal),
+    Worktrees(Worktrees),
 }
 
 impl Data {
     fn valid(&self) -> bool {
         match self {
             Self::Workspace(workspace) => workspace.valid(),
+            Self::Worktrees(inventory) => inventory.valid(),
             Self::List(records) => {
                 records.iter().all(Workspace::valid)
                     && records.windows(2).all(|pair| pair[0].name < pair[1].name)
@@ -160,9 +246,16 @@ impl Data {
             }
             (Self::Workspace(record), Request::Inspect { name }) => record.name == *name,
             (Self::List(_), Request::List {}) => true,
-            (Self::Removed(removal), Request::Remove { name, retain }) => {
-                removal.name == *name && removal.retained_path.is_some() == *retain
+            (Self::Worktrees(inventory), Request::Worktrees { active }) => {
+                inventory.active == *active
             }
+            (Self::Workspace(record), Request::CreateWorktree { name, .. }) => {
+                record.name == *name && record.state == State::Ready
+            }
+            (
+                Self::Removed(removal),
+                Request::Remove { name, retain } | Request::RemoveWorktree { name, retain, .. },
+            ) => removal.name == *name && removal.retained_path.is_some() == *retain,
             _ => false,
         }
     }

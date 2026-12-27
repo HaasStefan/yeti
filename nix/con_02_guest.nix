@@ -12,7 +12,10 @@ let
   command = "/run/current-system/sw/bin/yeti-guest";
 in
 {
-  imports = [ "${modulesPath}/profiles/minimal.nix" ];
+  imports = [
+    "${modulesPath}/profiles/minimal.nix"
+    ./task_01_guest.nix
+  ];
   system.stateVersion = "26.11";
   nix.enable = false;
   nixpkgs.flake = {
@@ -135,6 +138,8 @@ in
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       DisableForwarding = true;
+      ClientAliveInterval = 5;
+      ClientAliveCountMax = 3;
       PermitTTY = false;
       PermitUserRC = false;
       PermitUserEnvironment = false;
@@ -144,8 +149,8 @@ in
   };
   systemd.services.sshd = {
     requires = [ "yeti-bootstrap.service" ];
-    wants = [ "yetid.service" ];
-    after = [ "yeti-bootstrap.service" "yetid.service" ];
+    wants = [ "yetid.service" "yeti-fspyd.service" ];
+    after = [ "yeti-bootstrap.service" "yetid.service" "yeti-fspyd.service" ];
     path = [ pkgs.util-linux ];
     postStart = ''
       until setpriv --reuid=agent --regid=agent --init-groups \

@@ -1,0 +1,125 @@
+.worktreesPage { container-type: inline-size }
+.worktreesPage .worktreeContent { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) }
+.worktreesPage .pageHead h1 { margin-bottom: 4px }
+.worktreesPage .pageHead code { overflow-wrap: anywhere; color: var(--text) }
+.worktreesPage .metrics code { font: inherit; letter-spacing: inherit }
+.worktreesPage .diskUsage { display: grid; grid-template-columns: 155px minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 14px 22px }
+.worktreesPage .diskUsage:has(.metrics) { display: block; padding: 0; border: 0 }
+.worktreesPage .diskUsage p { margin: 8px 0 0 }
+.worktreesPage .diskDonut { position: relative; display: grid; place-items: center; width: 150px; aspect-ratio: 1 }
+.worktreesPage .diskDonut svg { width: 100%; height: 100% }
+.worktreesPage .diskDonut > div { position: absolute; text-align: center; pointer-events: none }
+.worktreesPage .diskDonut strong { display: block; font: 16px/1.35 var(--mono); letter-spacing: -.05em }
+.worktreesPage .diskDonut small { color: var(--muted); font-size: 11.5px }
+.worktreesPage [data-space="available"] { --slice: var(--glacier) }
+.worktreesPage [data-space="shared"] { --slice: #107c86 }
+.worktreesPage [data-space="other"] { --slice: #bac2ce }
+.worktreesPage [data-space="private-0"] { --slice: #2266db }
+.worktreesPage [data-space="private-1"] { --slice: #8251ce }
+.worktreesPage [data-space="private-2"] { --slice: #02aa86 }
+.worktreesPage [data-space="private-3"] { --slice: #c366a6 }
+.worktreesPage [data-space="remaining"] { --slice: #536b8d }
+:root[data-theme="dark"] .worktreesPage [data-space="other"] { --slice: #56606e }
+:root[data-theme="dark"] .worktreesPage [data-space="remaining"] { --slice: #8298bd }
+.worktreesPage .diskSlice { stroke: var(--slice); stroke-width: 16; stroke-linecap: butt; cursor: pointer }
+.worktreesPage .diskSlice.highlight { stroke-width: 20 }
+.worktreesPage .diskLegend { align-self: start; min-width: 0 }
+.worktreesPage .diskLegend + .diskLegend { border-left: 1px solid var(--line); padding-left: 22px }
+.worktreesPage .diskLegend h2 { font-size: 13px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 6px 6px; padding-bottom: 7px; border-bottom: 1px solid var(--line) }
+.worktreesPage .diskLegend h2 code { font-size: 14px; white-space: nowrap }
+.worktreesPage .diskNote { color: var(--muted); font-size: 11.5px; display: block; margin: 8px 6px 0; overflow-wrap: anywhere }
+.worktreesPage .diskKey { text-align: left; justify-content: start; width: 100%; padding: 3px 6px; font-weight: 450; min-height: 25px }
+.worktreesPage .diskKey::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--slice) }
+.worktreesPage .diskKey code { margin-left: auto; white-space: nowrap }
+.worktreesPage .diskKey.highlight { background: var(--hover) }
+.worktreesPage .dataHeader input { width: min(100%, 235px); font-weight: 400; padding-block: 6px }
+.worktreesPage .worktreeTable { table-layout: auto }
+.worktreesPage .worktreeTable tbody th {
+  background: transparent;
+  color: var(--text);
+  white-space: normal;
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+}
+.worktreesPage .worktreeTable tbody tr:last-child th { border-bottom: 0 }
+.worktreesPage .worktreeTable .activeTree { background: color-mix(in srgb, var(--tint) 52%, var(--panel)) }
+.worktreesPage .worktreeTable .activeTree th { box-shadow: inset 2px 0 var(--brand) }
+.worktreesPage .currentTree { margin-left: 9px; display: inline-block; color: var(--brand); font-weight: 600 }
+.worktreesPage .worktreeTable small { display: block; font: 11.5px/1.5 "Host Grotesk Variable", system-ui, sans-serif; color: var(--muted) }
+.worktreesPage .treeCommit { color: var(--axis) }
+.worktreesPage .treeState small { overflow-wrap: anywhere; max-width: 14rem }
+.worktreesPage .treeState code { font-size: 11px }
+.worktreesPage .treeTime small { white-space: nowrap; font-variant-numeric: tabular-nums }
+.worktreesPage .treeSize .row { gap: 10px; justify-content: flex-end }
+.worktreesPage .treeSize code { min-width: 9.5ch; text-align: right }
+.worktreesPage .treeBar { flex: 1; min-width: 45px; max-width: 115px }
+.worktreesPage .treeBar:not(:empty) { height: 5px; border-radius: 2px; background: var(--line) }
+.worktreesPage .treeBar > span { display: block; background: var(--brand); border-radius: inherit; height: 100% }
+.worktreesPage .worktreeTable .treeAction { text-align: right }
+.worktreesPage .removeWorktree { margin-left: auto; padding-inline: 6px; color: var(--muted) }
+.worktreesPage .removeWorktree:hover:not(:disabled) { color: var(--error); background: var(--alert) }
+.worktreesPage .worktreeDialog { width: min(418px, 94vw); overflow-wrap: anywhere }
+.worktreesPage .worktreeDialog h2 { font-size: 18px }
+.worktreesPage .worktreeDialog .muted { margin: 6px 0 16px }
+.worktreesPage .treeBase { display: block; margin-top: 4px }
+.worktreesPage .treeBase code { display: block; margin-top: 2px; color: var(--text) }
+.worktreesPage .worktreeDialog label.row { font-weight: 550; cursor: pointer }
+.worktreesPage .worktreeDialog input[type="checkbox"] { margin: 0; accent-color: var(--brand); width: 16px; height: 16px }
+.worktreesPage .worktreeDialog .bad:empty { display: none }
+.worktreesPage .treeField { display: grid; gap: 5px; margin-top: 12px; font-weight: 550 }
+.worktreesPage .treeField input { padding: 8px 10px; font: 13px var(--mono) }
+@container (max-width: 790px) {
+  .worktreesPage .diskUsage { grid-template-columns: 137px minmax(0, 1fr); gap: 12px; padding: 12px }
+  .worktreesPage .diskDonut { width: 134px }
+  .worktreesPage .diskDonut strong { font-size: 14px }
+  .worktreesPage .diskLegend + .diskLegend { grid-column: 1 / -1; padding: 0; border: 0 }
+  .worktreesPage .diskKey { min-height: 29px }
+  .worktreesPage .worktreeTable :is(thead, th, td, tbody) { display: block }
+  .worktreesPage .worktreeTable thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  .worktreesPage .worktreeTable tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name action" "state state" "commit time" "size size";
+    align-items: center;
+    row-gap: 4px;
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--line);
+  }
+  .worktreesPage .worktreeTable tbody tr:last-child { border: 0 }
+  .worktreesPage .worktreeTable tbody :is(th, td) { padding: 0; border: 0; max-width: none; overflow-wrap: anywhere }
+  .worktreesPage .worktreeTable .activeTree th { box-shadow: none }
+  .worktreesPage .worktreeTable th[scope="row"] { grid-area: name }
+  .worktreesPage .treeAction { grid-area: action }
+  .worktreesPage .treeState { grid-area: state; color: var(--muted) }
+  .worktreesPage .treeState.bad { color: var(--error) }
+  .worktreesPage .treeCommit { grid-area: commit }
+  .worktreesPage .treeCommit::before { content: "Base "; font-size: 12px }
+  .worktreesPage .worktreeTable .treeTime { grid-area: time; text-align: right }
+  .worktreesPage .treeTime::before { content: "Age "; font-size: 12px; color: var(--muted) }
+  .worktreesPage .treeSize { grid-area: size }
+  .worktreesPage .treeSize .row::before { content: "Private"; font: 12px "Host Grotesk Variable", system-ui, sans-serif; color: var(--muted) }
+  .worktreesPage .treeBar { max-width: none }
+  .worktreesPage .worktreeTable td[colspan] { grid-column: 1 / -1 }
+}
+@container (max-width: 555px) {
+  .worktreesPage .worktreeContent { gap: 12px }
+  .worktreesPage .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .worktreesPage .dataHeader input { width: 100% }
+  .worktreesPage .dataHeader input, .worktreesPage .treeField input { font-size: 16px }
+  .worktreesPage .dataHeader input::placeholder { font-size: 13px }
+}
+@container (max-width: 440px) {
+  .worktreesPage .diskUsage { grid-template-columns: 110px minmax(0, 1fr); gap: 10px; padding: 10px }
+  .worktreesPage .diskDonut { width: 110px }
+  .worktreesPage .diskDonut strong { font-size: 12px }
+  .worktreesPage .diskDonut small, .worktreesPage .diskNote { font-size: 10.5px }
+  .worktreesPage .diskKey { padding: 3px; font-size: 12px; gap: 5px }
+  .worktreesPage .diskKey code { font-size: 11px }
+  .worktreesPage .diskLegend h2 { margin-inline: 3px; font-size: 12px; gap: 4px }
+  .worktreesPage .diskLegend h2 code { font-size: 12px }
+  .worktreesPage .diskNote { margin: 4px 3px }
+}
+@container (max-width: 335px) {
+  .worktreesPage .diskUsage { grid-template-columns: minmax(0,1fr) }
+  .worktreesPage .diskDonut { justify-self: center }
+}

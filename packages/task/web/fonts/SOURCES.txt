@@ -1,0 +1,17 @@
+Offline dashboard fonts
+
+The files below are unmodified Latin WOFF2 assets from the Fontsource
+packages pinned in docs/package.json. The package integrity values match
+docs/pnpm-lock.yaml. Each adjacent OFL file is the package's LICENSE.
+
+host-grotesk.woff2
+  @fontsource-variable/host-grotesk@6.0.0
+  files/host-grotesk-latin-wght-normal.woff2
+  SHA-256 b8d6402f6607265e23236bc966232e329cd5e915d3102d9d5627dda466aec0cf
+  SIL Open Font License 1.1: host-grotesk-OFL.txt
+
+commit-mono.woff2
+  @fontsource/commit-mono@6.0.0
+  files/commit-mono-latin-400-normal.woff2
+  SHA-256 80774b97c4ebe780a345487e000177f90dbcc65984f403485aa03efbce63aebb
+  SIL Open Font License 1.1: commit-mono-OFL.txt

@@ -1,0 +1,27 @@
+[package]
+name = "yeti-task"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "yeti-task"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+fs2 = "0.4"
+globset = "0.4"
+libc = "0.2"
+rayon = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+rustix = { version = "1", features = ["fs", "net", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error = "0.1"
+sha2 = "0.10"
+tempfile = "3"
+tiny_http = "0.12"
+unicode-normalization = "0.1"
+yeti-protocol.workspace = true

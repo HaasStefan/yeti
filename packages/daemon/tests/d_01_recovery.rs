@@ -19,6 +19,7 @@ fn workspace(id: &str, uid: u32) -> Record {
         name: "task".to_owned(),
         repo: "demo".to_owned(),
         commit: "a".repeat(40),
+        created_ms: None,
         phase: Phase::Ready,
         baseline: Some("b".repeat(64)),
         retain: false,

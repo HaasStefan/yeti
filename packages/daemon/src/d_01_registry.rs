@@ -64,6 +64,8 @@ pub struct Record {
     pub name: String,
     pub repo: String,
     pub commit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_ms: Option<u64>,
     pub phase: Phase,
     pub baseline: Option<String>,
     pub retain: bool,
@@ -99,8 +101,8 @@ impl Record {
         Ok(())
     }
 
-    pub fn describe(&self, root: &Path) -> Workspace {
-        let state = if self.failed_step.is_some() {
+    pub fn state(&self) -> State {
+        if self.failed_step.is_some() {
             State::Recovery
         } else {
             match self.phase {
@@ -108,7 +110,11 @@ impl Record {
                 Phase::Ready => State::Ready,
                 Phase::Removing | Phase::Released => State::Removing,
             }
-        };
+        }
+    }
+
+    pub fn describe(&self, root: &Path) -> Workspace {
+        let state = self.state();
         Workspace {
             name: self.name.clone(),
             repo: self.repo.clone(),

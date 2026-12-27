@@ -115,6 +115,8 @@ pub(crate) fn command(repo: &Path, dir: &Path, vm: &Instance) -> Result<Command>
             "-T",
             "-a",
             "-x",
+            "-e",
+            "none",
             "-o",
             "IdentityFile=./id_ed25519",
         ])
@@ -152,6 +154,7 @@ pub(crate) fn command(repo: &Path, dir: &Path, vm: &Instance) -> Result<Command>
             "-o",
             "ConnectTimeout=4",
         ])
+        .args(["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"])
         .args(["-p", &run.port.to_string(), "root@127.0.0.1"]);
     Ok(ssh)
 }

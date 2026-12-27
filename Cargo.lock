@@ -308,6 +308,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "yeti-daemon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "yeti-protocol",
+ "yeti-worktree",
+]
+
+[[package]]
 name = "yeti-protocol"
 version = "0.1.0"
 dependencies = [

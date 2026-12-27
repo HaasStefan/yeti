@@ -69,28 +69,44 @@ uses the root flake's locked Nixpkgs and machine module. Only the VM
 runs the [loader and workload](https://github.com/HaasStefan/yeti/blob/main/experiments/observation/src/main.rs).
 The experiment has its own Cargo lock. It is not a release check.
 
-Look for these [VM checks](https://github.com/HaasStefan/yeti/blob/main/nix/obs_01_vm.py)
-in the build log. These are expected results, not measurements.
+Expect all [VM checks](https://github.com/HaasStefan/yeti/blob/main/nix/obs_01_vm.py)
+to pass. If a check fails, inspect the first failing subtest. Correct
+the prerequisite or fixture and run again in a new VM.
 
-| Check | Expected evidence |
-| --- | --- |
-| `obs_01_prerequisites` | Kernel version, configuration, policy and field offsets. |
-| `obs_01_off` | 32 pairs without loading a program. |
-| `obs_01_on` | 64 delivered, none dropped. Sample the first denial and descriptor. |
-| `obs_01_unavailable` | Attachment returns `EPERM`. All 32 pairs still run. |
-| `obs_01_loss` | Delivered and dropped records total 256. Both counts are positive. |
+## Guest results
 
-Each workload must log `checked_bytes base=original view=modified upper=modified`.
-Record the commit, object hash, `elapsed_ns` and `workload_delta_ns`
-(on minus off). If a check fails, inspect the first failing subtest.
-Correct the prerequisite or fixture and run again in a new VM.
+[Run 52138726338](https://github.com/HaasStefan/yeti/actions/runs/52138726338)
+passed at `a3aa495` on Linux 6.18.70. `obs_01_prerequisites` confirmed
+the four kernel options and both tracepoints. The filename, flags and
+return value were at byte offsets 24, 32 and 16. The root loader had
+effective capability mask `000001ffffffffff`. Both `kernel.perf_event_paranoid`
+and `kernel.unprivileged_bpf_disabled` were `2`. The probe's SHA-256 was
+`c1e4a282d689a0645740367ee182ea75582f687694c6696e65e2a475d56e7c6d`.
+
+| Guest check | Open pairs | Observation | Workload time (ns) |
+| --- | ---: | --- | ---: |
+| `obs_01_off` | 32 | No program loaded | 2,576,584 |
+| `obs_01_on` | 32 | 64 of 64 delivered, 0 dropped | 12,877,614 |
+| `obs_01_unavailable` | 32 | The syscall filter denied `perf_event_open` with `EPERM` | 2,394,997 |
+| `obs_01_loss` | 128 | 85 of 256 delivered, 171 dropped during forced overflow | 3,496,813 |
+
+With tracing on, thread 1084 (UID 1001) used flags `0x80002` for both
+opens. The base returned `-30` (`EROFS`). The merged view returned
+descriptor `3`. **Only the byte checks confirmed the edit.** In all
+four cases the base and source kept `original`. The merged view and
+the new upper file contained `modified`.
+
+The 32 pairs took 10,301,030 ns longer with tracing on than off.
+This is one timing sample per case, not a benchmark. It excludes setup
+and attachment. It cannot isolate tracing cost from VM scheduling or
+predict production overhead.
 
 ## Decision
 
-Keep OBS-01 as research. A passing run would identify an attempted
-write-open in this fixture, not prove a write or justify a privileged
-production observer. There is no service dependency. VM results and
-overhead measurements are pending.
+Keep OBS-01 as a VM diagnostic. Do not integrate it into the service.
+It distinguished a denied write-open from a successful open for this
+child, but it needed privileges and lost records under pressure.
+The read-only mount protected the base even without the observer.
 
 The path labels apply only to the two fixed addresses. They do not
 resolve aliases or relative paths. Other system calls and writes to

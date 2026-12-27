@@ -56,6 +56,7 @@ pub(crate) struct Image {
     kernel: PathBuf,
     initrd: PathBuf,
     store: PathBuf,
+    config: Config,
 }
 
 impl Image {
@@ -136,6 +137,7 @@ impl Image {
             kernel,
             initrd,
             store,
+            config: config.clone(),
         })
     }
 
@@ -150,14 +152,7 @@ impl Image {
         platform::tool(repo, &format!("qemu-system-{}", self.arch))
     }
 
-    fn configure(
-        self,
-        qemu: &mut Command,
-        dir: &Path,
-        vm: &Instance,
-        port: u16,
-        new: bool,
-    ) -> Result<()> {
+    fn configure(self, qemu: &mut Command, dir: &Path, vm: &Instance, port: u16) -> Result<()> {
         let (machine, console) = if self.arch == "aarch64" {
             ("virt", "ttyAMA0")
         } else {
@@ -169,7 +164,7 @@ impl Image {
             _ => "host",
         };
         let mut args = format!("init={} console={console} root=fstab", self.init);
-        if new {
+        if !vm.initialized {
             args.push_str(" yeti.initialize=1");
         }
         let store = platform::command_path(&self.store)
@@ -194,9 +189,9 @@ impl Image {
             .args(["-machine", machine, "-accel", &vm.accel, "-cpu", cpu])
             .args([
                 "-smp",
-                &vm.config.cpus.to_string(),
+                &self.config.cpus.to_string(),
                 "-m",
-                &vm.config.memory_mib.to_string(),
+                &self.config.memory_mib.to_string(),
             ])
             .arg("-kernel")
             .arg(platform::command_path(&self.kernel).as_os_str())
@@ -235,7 +230,6 @@ pub(crate) fn launch(
     vm: &mut Instance,
     image: Image,
     mut qemu: Command,
-    new: bool,
 ) -> Result<()> {
     vm.verify_disk(dir)?;
     platform::tool(repo, "ssh")?;
@@ -248,16 +242,19 @@ pub(crate) fn launch(
     File::create(dir.join("serial.log"))?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     let port = listener.local_addr()?.port();
-    vm.image = image.dir.clone();
-    image.configure(&mut qemu, dir, vm, port, new)?;
-    vm.run = Some(Run {
+    let mut pending = vm.clone();
+    pending.image = image.dir.clone();
+    pending.config = image.config.clone();
+    image.configure(&mut qemu, dir, vm, port)?;
+    pending.run = Some(Run {
         port,
         pid: 0,
+        identity: None,
         ready: false,
     });
-    vm.save(dir)?;
+    pending.save(dir)?;
     drop(listener);
-    let mut child = match qemu.spawn() {
+    let mut child = match platform::spawn(&mut qemu) {
         Ok(child) => child,
         Err(error) => {
             vm.run = None;
@@ -265,18 +262,31 @@ pub(crate) fn launch(
             return Err(error).context(remedy(&vm.accel));
         }
     };
-    vm.run.as_mut().unwrap().pid = child.id();
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    vm.save(dir)?;
-    if let Err(error) = ssh::ready(repo, dir, vm) {
-        if !vm.active()? {
-            vm.run = None;
-            vm.save(dir)?;
+    let ready = (|| -> Result<()> {
+        let run = pending.run.as_mut().unwrap();
+        run.pid = child.id();
+        run.identity = Some(platform::identity(run.pid)?.context("QEMU exited during launch")?);
+        pending.save(dir)?;
+        ssh::ready(repo, dir, &mut pending)
+    })();
+    if let Err(error) = ready {
+        let exited = child.try_wait()?.is_some();
+        if !exited {
+            child
+                .kill()
+                .context("Cannot stop the unverified QEMU child. Check its status")?;
+            child.wait()?;
+        }
+        vm.run = None;
+        vm.save(dir)?;
+        if exited {
             return Err(error).context(remedy(&vm.accel));
         }
         return Err(error);
     }
+    *vm = pending;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
     Ok(())
 }

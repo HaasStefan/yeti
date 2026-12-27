@@ -205,6 +205,7 @@ pub(crate) fn ready(repo: &Path, dir: &Path, vm: &mut Instance) -> Result<()> {
         }
         if pinned && request(repo, dir, vm, "ping").is_ok() {
             vm.run.as_mut().unwrap().ready = true;
+            vm.initialized = true;
             vm.save(dir)?;
             return Ok(());
         }

@@ -61,6 +61,7 @@ pub enum Action {
     Stop,
     Rebuild {
         image: Option<PathBuf>,
+        config: Config,
     },
     Destroy,
 }
@@ -100,11 +101,19 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
         let accel = boot::accelerator(&accel)?;
         if dir.try_exists()? {
             let mut vm = Instance::load(&dir)?;
+            let active = vm.active()?;
             ensure!(
-                vm.config == config && vm.accel == accel,
+                vm.config == config,
                 failure(
                     ErrorCode::Conflict,
-                    "Use the existing VM settings or choose another environment name"
+                    "Use rebuild to change guest settings or choose another environment name"
+                )
+            );
+            ensure!(
+                vm.accel == accel || (!active && !vm.initialized),
+                failure(
+                    ErrorCode::Conflict,
+                    "Use the original accelerator or choose another environment name"
                 )
             );
             let image = boot::Image::read(repo, image, Some(&vm.image), &config, &accel)?;
@@ -112,11 +121,12 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
                 image.dir == vm.image && image.arch == vm.arch,
                 failure(ErrorCode::Conflict, "Use rebuild to change the guest image")
             );
-            if vm.active()? {
+            if active {
                 ssh::ready(repo, &dir, &mut vm)?;
             } else {
                 let qemu = image.launcher(repo, &accel)?;
-                boot::launch(repo, &dir, &mut vm, image, qemu, false)?;
+                vm.accel = accel;
+                boot::launch(repo, &dir, &mut vm, image, qemu)?;
             }
             vm
         } else {
@@ -129,12 +139,13 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
                 image: image.dir.clone(),
                 accel,
                 config,
+                initialized: false,
                 run: None,
                 host_key: None,
             };
             let qemu = image.launcher(repo, &vm.accel)?;
             home.create(repo, &vm)?;
-            boot::launch(repo, &dir, &mut vm, image, qemu, true)?;
+            boot::launch(repo, &dir, &mut vm, image, qemu)?;
             vm
         }
     } else {
@@ -142,12 +153,26 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
         match action {
             Action::Start if vm.active()? => ssh::ready(repo, &dir, &mut vm)?,
             Action::Start | Action::Rebuild { .. } => {
-                let selected = match action {
-                    Action::Rebuild { image } => image,
-                    _ => None,
+                let start = matches!(action, Action::Start);
+                let (selected, config) = match action {
+                    Action::Rebuild { image, mut config } => {
+                        config.validate()?;
+                        ensure!(
+                            config.disk_gib == vm.config.disk_gib,
+                            failure(
+                                ErrorCode::Conflict,
+                                "Keep the existing disk size when rebuilding"
+                            )
+                        );
+                        (image, config)
+                    }
+                    _ => (Some(vm.image.clone()), vm.config.clone()),
                 };
-                let image =
-                    boot::Image::read(repo, selected, Some(&vm.image), &vm.config, &vm.accel)?;
+                let image = boot::Image::read(repo, selected, Some(&vm.image), &config, &vm.accel)?;
+                ensure!(
+                    !start || image.dir == vm.image,
+                    failure(ErrorCode::Conflict, "Use rebuild to change the guest image")
+                );
                 ensure!(
                     vm.arch == image.arch,
                     failure(
@@ -157,9 +182,10 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
                 );
                 let qemu = image.launcher(repo, &vm.accel)?;
                 if vm.active()? {
+                    vm.verify_disk(&dir)?;
                     ssh::stop(repo, &dir, &mut vm)?;
                 }
-                boot::launch(repo, &dir, &mut vm, image, qemu, false)?;
+                boot::launch(repo, &dir, &mut vm, image, qemu)?;
             }
             Action::Stop => ssh::stop(repo, &dir, &mut vm)?,
             Action::Destroy => {

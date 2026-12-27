@@ -145,7 +145,7 @@ impl Home {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Instance {
     pub version: u8,
@@ -155,17 +155,24 @@ pub(crate) struct Instance {
     pub image: PathBuf,
     pub accel: String,
     pub config: Config,
+    #[serde(default = "protect_existing_disk")]
+    pub initialized: bool,
     #[serde(deserialize_with = "Option::deserialize")]
     pub run: Option<Run>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub host_key: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+fn protect_existing_disk() -> bool {
+    true
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Run {
     pub port: u16,
     pub pid: u32,
+    pub identity: Option<String>,
     pub ready: bool,
 }
 
@@ -198,10 +205,9 @@ impl Instance {
                 && dir.file_name() == Some(vm.id.as_ref())
                 && valid_name(&vm.name)
                 && vm.image.is_absolute()
-                && vm
-                    .run
-                    .as_ref()
-                    .is_none_or(|r| r.port != 0 && (!r.ready || vm.host_key.is_some()))
+                && vm.run.as_ref().is_none_or(
+                    |r| r.port != 0 && (!r.ready || (vm.initialized && vm.host_key.is_some()))
+                )
                 && matches!(vm.arch.as_str(), "aarch64" | "x86_64")
                 && matches!(vm.accel.as_str(), "kvm" | "hvf" | "whpx" | "tcg"),
             "Invalid VM state. Retain the data disk and check private Yeti storage"
@@ -240,8 +246,22 @@ impl Instance {
                 "Launch was interrupted. Check QEMU before recovering this instance"
             )
         );
-        platform::alive(run.pid)
-            .context("Cannot confirm QEMU status. Check the guest before retrying")
+        let Some(current) = platform::identity(run.pid)
+            .context("Cannot confirm QEMU status. Check the guest before retrying")?
+        else {
+            return Ok(false);
+        };
+        let expected = run
+            .identity
+            .as_ref()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| {
+                failure(
+                    ErrorCode::Busy,
+                    "Cannot verify this launch. Check QEMU before recovering the instance",
+                )
+            })?;
+        Ok(*expected == current)
     }
 
     pub fn status(&self) -> Result<&'static str> {

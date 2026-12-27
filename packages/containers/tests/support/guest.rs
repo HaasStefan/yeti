@@ -31,7 +31,11 @@ fn main() {
                 .any(|arg| arg.ends_with("format=raw,if=none,id=store,readonly=on"))
         );
         let new = args.iter().any(|arg| arg.contains("yeti.initialize=1"));
-        assert_eq!(new, !Path::new("boots").exists());
+        assert_eq!(new, !Path::new("initialized").exists());
+        let arg = |flag| &args[args.iter().position(|s| s == flag).unwrap() + 1];
+        fs::write("resources", format!("{} {}", arg("-smp"), arg("-m"))).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        fs::write("child-address", listener.local_addr().unwrap().to_string()).unwrap();
         let mut boots = OpenOptions::new()
             .append(true)
             .create(true)
@@ -43,7 +47,11 @@ fn main() {
         } else {
             "A"
         };
-        let body = format!("AAAAC3NzaC1lZDI1NTE5AAAAI{}", key.repeat(43));
+        let body = if Path::new("../../fail-boot").exists() {
+            "X".repeat(68)
+        } else {
+            format!("AAAAC3NzaC1lZDI1NTE5AAAAI{}", key.repeat(43))
+        };
         fs::write(
             "serial.log",
             format!("YETI_HOST_KEY=ssh-ed25519 {body}\r\n"),
@@ -64,7 +72,7 @@ fn main() {
                 .starts_with("yeti ssh-ed25519 ")
         );
         match io::read_to_string(io::stdin()).unwrap().as_str() {
-            "{\"op\":\"ping\"}\n" => {}
+            "{\"op\":\"ping\"}\n" => fs::write("initialized", []).unwrap(),
             "{\"op\":\"shutdown\"}\n" => fs::write("stop", []).unwrap(),
             _ => panic!("unexpected operation"),
         }

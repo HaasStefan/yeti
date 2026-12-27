@@ -170,40 +170,144 @@ pub(crate) fn detach(command: &mut Command) {
 }
 
 #[cfg(unix)]
-pub(crate) fn alive(pid: u32) -> Result<bool> {
-    if unsafe { libc::getpgid(pid.try_into()?) } >= 0 {
-        return Ok(true);
-    }
-    let error = io::Error::last_os_error();
-    if error.raw_os_error() == Some(libc::ESRCH) {
-        return Ok(false);
-    }
-    Err(error.into())
+pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
+    command.spawn()
 }
 
 #[cfg(windows)]
-pub(crate) fn alive(pid: u32) -> Result<bool> {
+pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::Mutex;
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
+        SetHandleInformation,
     };
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+
+    static SPAWN: Mutex<()> = Mutex::new(());
+    struct Restore(Vec<HANDLE>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            for &handle in &self.0 {
+                unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+            }
+        }
+    }
+
+    let _lock = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut restore = Restore(Vec::new());
+    for handle in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            continue;
+        }
+        let mut flags = 0;
+        if unsafe { GetHandleInformation(handle, &mut flags) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if flags & HANDLE_FLAG_INHERIT != 0 {
+            if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            restore.0.push(handle);
+        }
+    }
+    command.spawn()
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn identity(pid: u32) -> Result<Option<String>> {
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+    let stat = match fs::read(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
     };
-    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-    if handle.is_null() {
+    let fields = stat
+        .rsplit(|&b| b == b')')
+        .next()
+        .context("Missing process details")?;
+    let mut fields = std::str::from_utf8(fields)?.split_ascii_whitespace();
+    if matches!(fields.next(), Some("Z" | "X")) {
+        return Ok(None);
+    }
+    let start: u64 = fields
+        .nth(18)
+        .context("Missing process start time")?
+        .parse()?;
+    Ok(Some(format!("{}:{start}", boot.trim())))
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn identity(pid: u32) -> Result<Option<String>> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+    let size = size_of::<libc::proc_bsdinfo>() as i32;
+    let count = unsafe {
+        libc::proc_pidinfo(
+            pid.try_into()?,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if count != size {
         let error = io::Error::last_os_error();
-        if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
-            return Ok(false);
+        if error.raw_os_error() == Some(libc::ESRCH) {
+            return Ok(None);
         }
         return Err(error.into());
     }
-    let result = unsafe { WaitForSingleObject(handle, 0) };
-    unsafe { CloseHandle(handle) };
-    match result {
-        WAIT_OBJECT_0 => Ok(false),
-        WAIT_TIMEOUT => Ok(true),
+    let info = unsafe { info.assume_init() };
+    if info.pbi_status == libc::SZOMB {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "{}:{}",
+        info.pbi_start_tvsec, info.pbi_start_tvusec
+    )))
+}
+
+#[cfg(windows)]
+pub(crate) fn identity(pid: u32) -> Result<Option<String>> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::{
+        ERROR_INVALID_PARAMETER, FILETIME, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        WaitForSingleObject,
+    };
+    let handle = unsafe {
+        OpenProcess(
+            PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+            0,
+            pid,
+        )
+    };
+    if handle.is_null() {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
+            return Ok(None);
+        }
+        return Err(error.into());
+    }
+    let _owner = unsafe { OwnedHandle::from_raw_handle(handle) };
+    match unsafe { WaitForSingleObject(handle, 0) } {
+        WAIT_OBJECT_0 => return Ok(None),
+        WAIT_TIMEOUT => (),
         _ => bail!("Cannot check the QEMU process"),
     }
+    let [mut start, mut end, mut kernel, mut user] = [FILETIME::default(); 4];
+    if unsafe { GetProcessTimes(handle, &mut start, &mut end, &mut kernel, &mut user) } == 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(Some(format!(
+        "{}:{}",
+        start.dwHighDateTime, start.dwLowDateTime
+    )))
 }
 
 #[cfg(unix)]

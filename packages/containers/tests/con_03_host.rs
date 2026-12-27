@@ -64,12 +64,16 @@ fn up(image: Option<PathBuf>) -> Action {
     Action::Up {
         image,
         accel: "tcg".into(),
-        config: Config {
-            cpus: 1,
-            memory_mib: 1024,
-            disk_gib: 2,
-            packages: vec![],
-        },
+        config: config(),
+    }
+}
+
+fn config() -> Config {
+    Config {
+        cpus: 1,
+        memory_mib: 1024,
+        disk_gib: 2,
+        packages: vec![],
     }
 }
 
@@ -151,7 +155,13 @@ fn con_03_preserves_disks_and_refuses_uncertain_transitions() {
             image(root);
             #[cfg(unix)]
             {
-                assert!(run(Action::Rebuild { image: None }).is_err());
+                assert!(
+                    run(Action::Rebuild {
+                        image: None,
+                        config: config()
+                    })
+                    .is_err()
+                );
                 assert_eq!(list().unwrap()[0]["state"], "running");
                 fs::rename(root.join("offline"), &launcher).unwrap();
             }
@@ -173,7 +183,14 @@ fn con_03_preserves_disks_and_refuses_uncertain_transitions() {
                 .write_all(b"saved")
                 .unwrap();
             assert_eq!(run(Action::Start).unwrap(), first);
-            assert_eq!(run(Action::Rebuild { image: None }).unwrap(), first);
+            assert_eq!(
+                run(Action::Rebuild {
+                    image: None,
+                    config: config()
+                })
+                .unwrap(),
+                first
+            );
             assert_eq!(
                 fs::read_to_string(dir.join("boots")).unwrap(),
                 "new\nreuse\nreuse\n"
@@ -227,6 +244,147 @@ fn con_03_reports_keygen_failure_without_disclosing_output() {
 }
 
 #[test]
+fn con_03_detached_guest_releases_launcher_output() {
+    isolated(
+        |root| {
+            let repo = root.join("repo");
+            if env::var_os("YETI_TEST_LAUNCH_ONLY").is_some() {
+                image(root);
+                manage(&repo, "default", up(None)).unwrap();
+                return;
+            }
+            let started = Instant::now();
+            let result = Command::new(env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env("YETI_TEST_LAUNCH_ONLY", "1")
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stdout)
+            );
+            assert!(started.elapsed() < Duration::from_secs(10));
+            assert_eq!(list().unwrap()[0]["state"], "running");
+            manage(&repo, "default", Action::Stop).unwrap();
+        },
+        true,
+    );
+}
+
+#[test]
+fn con_03_retries_unverified_boot_and_ignores_reused_pids() {
+    isolated(
+        |root| {
+            image(root);
+            let repo = root.join("repo");
+            let run = |action| manage(&repo, "default", action);
+            fs::create_dir_all(root.join("home")).unwrap();
+            let fail = root.join("home/fail-boot");
+            fs::write(&fail, []).unwrap();
+            assert!(run(up(None)).is_err());
+            let first = list().unwrap()[0].clone();
+            assert_eq!(first["state"], "stopped");
+            let dir = root
+                .join("home/instances")
+                .join(first["id"].as_str().unwrap());
+            let socket = fs::read_to_string(dir.join("child-address")).unwrap();
+            std::net::TcpListener::bind(socket).expect("unverified child still running");
+            let state = dir.join("state.json");
+            let mut previous: Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+            assert_eq!(previous["initialized"], false);
+            previous["accel"] = json!("kvm");
+            fs::write(&state, previous.to_string()).unwrap();
+            fs::remove_file(fail).unwrap();
+            let retry = run(up(None)).unwrap();
+            assert_eq!(retry["id"], first["id"]);
+            assert_eq!(retry["accel"], "tcg");
+            assert_eq!(fs::read_to_string(dir.join("boots")).unwrap(), "new\nnew\n");
+            run(Action::Stop).unwrap();
+            let mut stale: Value = serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+            assert_eq!(stale["initialized"], true);
+            stale["run"] = json!({
+                "pid":std::process::id(), "port":22, "identity":"another-start", "ready":true
+            });
+            fs::write(&state, stale.to_string()).unwrap();
+            assert_eq!(list().unwrap()[0]["state"], "stopped");
+            assert!(connect(&repo, "default").is_err());
+            stale["run"]["identity"] = Value::Null;
+            fs::write(&state, stale.to_string()).unwrap();
+            assert_eq!(list().unwrap()[0]["state"], "unknown");
+            assert_eq!(
+                error_code(&run(Action::Destroy).unwrap_err()),
+                ErrorCode::Busy
+            );
+        },
+        true,
+    );
+}
+
+#[test]
+fn con_03_rebuilds_explicit_settings_and_pins_start_image() {
+    isolated(
+        |root| {
+            let mut manifest = image(root);
+            let repo = root.join("repo");
+            let run = |action| manage(&repo, "default", action);
+            let first = run(up(None)).unwrap();
+            let dir = root
+                .join("home/instances")
+                .join(first["id"].as_str().unwrap());
+            let alt = root.join("alternate");
+            fs::create_dir(&alt).unwrap();
+            for name in ["kernel", "initrd", "store.img"] {
+                fs::write(alt.join(name), name).unwrap();
+            }
+            manifest["packages"] = json!(["git"]);
+            fs::write(alt.join("image.json"), manifest.to_string()).unwrap();
+            let rebuild = |config| {
+                run(Action::Rebuild {
+                    image: Some(alt.clone()),
+                    config,
+                })
+            };
+            let changed = Config {
+                cpus: 2,
+                memory_mib: 2048,
+                packages: vec!["git".into()],
+                ..config()
+            };
+            assert_eq!(
+                error_code(&rebuild(config()).unwrap_err()),
+                ErrorCode::Conflict
+            );
+            assert_eq!(
+                error_code(
+                    &rebuild(Config {
+                        disk_gib: 3,
+                        ..changed.clone()
+                    })
+                    .unwrap_err()
+                ),
+                ErrorCode::Conflict
+            );
+            assert_eq!(list().unwrap()[0], first);
+            fs::write(dir.join("change-key"), []).unwrap();
+            assert_eq!(
+                error_code(&rebuild(changed.clone()).unwrap_err()),
+                ErrorCode::Conflict
+            );
+            fs::remove_file(dir.join("change-key")).unwrap();
+            assert_eq!(run(Action::Start).unwrap(), first);
+            assert_eq!(rebuild(changed).unwrap(), first);
+            run(Action::Stop).unwrap();
+            assert_eq!(run(Action::Start).unwrap(), first);
+            assert_eq!(fs::read_to_string(dir.join("resources")).unwrap(), "2 2048");
+            assert_eq!(error_code(&run(up(None)).unwrap_err()), ErrorCode::Conflict);
+            run(Action::Stop).unwrap();
+        },
+        true,
+    );
+}
+
+#[test]
 fn con_03_isolates_names_and_rejects_changed_keys() {
     isolated(
         |root| {
@@ -258,18 +416,14 @@ fn con_03_isolates_names_and_rejects_changed_keys() {
             let error = manage(&repo, "default", Action::Start).unwrap_err();
             assert_eq!(error_code(&error), ErrorCode::Conflict);
             assert!(connect(&repo, "default").is_err());
-            fs::write(dir.join("stop"), []).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while list()
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|vm| vm["state"] != "stopped")
-            {
-                assert!(Instant::now() < deadline, "fixture did not exit");
-                std::thread::sleep(Duration::from_millis(25));
-            }
+            assert!(
+                list()
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|vm| vm["state"] == "stopped")
+            );
         },
         true,
     );

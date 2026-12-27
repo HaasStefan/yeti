@@ -65,6 +65,7 @@ def measure(nodes: tuple, started: dict[str, float], summary: dict) -> None:
         "CI-01 cold comparison",
         json.dumps(
             {
+                "mode": "local" if len(nodes) == 1 else "distributed",
                 "runId": summary["runId"],
                 "elapsedMs": summary["elapsedMs"],
                 "criticalChainMs": summary["criticalChainMs"],
@@ -154,6 +155,37 @@ def launch(vm, case: str, root: str, role: str, settings: dict) -> None:
     )
 
 
+def diagnose(vm, case: str, reply: dict) -> None:
+    summary = reply.get("data", {})
+    phases = [(e["elapsedMs"], e["kind"], e["taskId"]) for e in summary.get("events", [])]
+    print("CI-01 failure", vm.name, case, summary.get("error", reply.get("error")), phases[-8:])
+    _, units = vm.execute(
+        "systemctl show -p Id,ActiveState,SubState,Result,ExecMainStatus "
+        f"runner-{case}.service yetid.service yeti-fspyd.service",
+        timeout=timeout,
+    )
+    print(units)
+    status, listing = vm.execute(agent("yeti list"), timeout=timeout)
+    if status != 0:
+        return
+    for view in json.loads(listing)["data"]:
+        path = view.get("path") or ""
+        if view["repo"] != "demo" or not re.fullmatch(r"ci-[0-9a-f]{32}", view["name"]):
+            continue
+        if not re.fullmatch(r"/var/lib/yeti/views/[a-f0-9-]+/view", path):
+            continue
+        _, files = vm.execute(
+            agent(
+                f"cd {path}; for f in payload carried line-a line-b line-c line-d line-e "
+                "expected receipt verdict; do "
+                'if test -f "$f" && ! test -L "$f"; then '
+                """stat -c '%n bytes=%s mode=%a links=%h' "$f"; sha256sum "$f"; fi; done"""
+            ),
+            timeout=timeout,
+        )
+        print("CI-01 fixture", view["name"], files)
+
+
 def result(vm, case: str, success: bool | None = True) -> dict:
     unit = f"runner-{case}.service"
     vm.wait_until_succeeds(
@@ -165,8 +197,9 @@ def result(vm, case: str, success: bool | None = True) -> dict:
     assert text, (vm.name, case, status)
     reply = json.loads(text)
     assert reply["version"] == 1 and reply["ok"] == (status == 0), reply
-    if success is not None:
-        assert reply["ok"] == success, (vm.name, case, reply)
+    if success is not None and reply["ok"] != success:
+        diagnose(vm, case, reply)
+        raise AssertionError((vm.name, case, "unexpected runner status", status))
     if status != 0:
         assert reply["error"] and reply["message"] and reply["action"], reply
     vm.succeed(f"systemctl stop {unit}")
@@ -190,6 +223,7 @@ def begin(
     cache: bool = False,
     reject: bool = False,
 ) -> dict:
+    print("CI-01 starting", case, branch, [vm.name for vm in workers])
     user(coordinator, f"test ! -e {state}/{case}")
     root, snapshot = view(coordinator, case, branch)
     settings = {"REPO": "demo", "HOME": f"{state}/{case}"}
@@ -288,6 +322,9 @@ def verify_order(summary: dict, workers: set[str]) -> None:
             assert len(active) <= 5
             assert count <= capacity["slots"] and count + int(reserve) <= capacity["cpu"], event
             assert count * 128 + 256 * int(reserve) <= capacity["memoryMiB"], event
+        elif event["kind"] == "cache" and data["decision"] == "miss":
+            assert data["lookupMs"] >= 0, event
+            durations[name] += data["lookupMs"]
         elif event["kind"] == "completed":
             assert active.pop(data["leaseId"]) == (data["workerId"], name, event["attempt"]), event
             if data["state"] == "succeeded":
@@ -473,7 +510,8 @@ with subtest("ci_01_cache_sync"):
     pulled = finish("pull", snapshot)
     assert receipt(pulled) == control and not events(pulled, "assigned"), pulled
     assert {a["taskId"] for a in pulled["attempts"] if a["cache"] == "hit"} == tasks
-    assert {e["taskId"] for e in events(pulled, "cache") if e["data"]["source"] == "remote"} == tasks
+    remote_hits = {e["taskId"] for e in events(pulled, "cache") if e["data"]["source"] == "remote"}
+    assert remote_hits == tasks, remote_hits
     digest = hashlib.sha256(bytes(160 * 1024)).hexdigest()
     blob = f"{cache_dir}/v1/demo/receipt/blobs/{digest}"
     user(beta, f"test -f {blob}; truncate -s 65536 {blob}")

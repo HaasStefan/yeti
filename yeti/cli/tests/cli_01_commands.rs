@@ -1,0 +1,166 @@
+use serde_json::{Value, json};
+use std::ffi::OsStr;
+use std::fs;
+use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
+use std::process::{self, Command};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::Duration;
+
+struct Socket(PathBuf);
+
+impl Socket {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = format!(
+            ".cli-01-{}-{}",
+            process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        fs::create_dir(&dir).unwrap();
+        Self(PathBuf::from(dir).join("daemon.sock"))
+    }
+
+    fn run(&self, args: &[impl AsRef<OsStr>], status: i32) -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_yeti"))
+            .env("YETI_SOCKET", &self.0)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        assert!(output.stdout.ends_with(b"\n"));
+        assert_eq!(
+            std::str::from_utf8(&output.stdout).unwrap().lines().count(),
+            1
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+}
+
+impl Drop for Socket {
+    fn drop(&mut self) {
+        if self.0.exists() {
+            fs::remove_file(&self.0).unwrap();
+        }
+        fs::remove_dir(self.0.parent().unwrap()).unwrap();
+    }
+}
+
+fn exchange(args: &[&str], request: Value, reply: String, status: i32) -> Value {
+    let socket = Socket::new();
+    let listener = UnixListener::bind(&socket.0).unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        assert!(line.ends_with('\n'));
+        assert_eq!(serde_json::from_str::<Value>(&line).unwrap(), request);
+        stream.write_all(reply.as_bytes()).unwrap();
+    });
+    let output = socket.run(args, status);
+    server.join().unwrap();
+    output
+}
+
+#[test]
+fn cli_01_sends_each_command_and_prints_success() {
+    let record = json!({
+        "name":"fix","repo":"demo","commit":"a".repeat(40),"state":"ready","path":"/work/fix"
+    });
+    for (args, request, data) in [
+        (
+            &["create", "demo", "topic/fix", "fix"][..],
+            json!({"version":1,"op":"create","repo":"demo","revision":"topic/fix","name":"fix"}),
+            record.clone(),
+        ),
+        (&["list"], json!({"version":1,"op":"list"}), json!([])),
+        (
+            &["inspect", "fix"],
+            json!({"version":1,"op":"inspect","name":"fix"}),
+            record,
+        ),
+        (
+            &["remove", "fix"],
+            json!({"version":1,"op":"remove","name":"fix","retain":false}),
+            json!({"name":"fix","retained_path":null}),
+        ),
+        (
+            &["remove", "fix", "--retain"],
+            json!({"version":1,"op":"remove","name":"fix","retain":true}),
+            json!({"name":"fix","retained_path":"/var/lib/yeti/saved/1000/fix-1"}),
+        ),
+    ] {
+        let reply = json!({"ok":true,"data":data});
+        assert_eq!(exchange(args, request, format!("{reply}\n"), 0), reply);
+    }
+}
+
+#[test]
+fn cli_01_preserves_daemon_errors_and_exit_status() {
+    for (error, status) in [
+        ("failed", 1),
+        ("invalid", 2),
+        ("unavailable", 3),
+        ("not_found", 4),
+        ("denied", 4),
+        ("conflict", 5),
+        ("busy", 5),
+        ("needs_retention", 6),
+    ] {
+        let reply = json!({"ok":false,"error":error,"message":"Check the workspace."});
+        let request = json!({"version":1,"op":"remove","name":"fix","retain":false});
+        assert_eq!(
+            exchange(&["remove", "fix"], request, format!("{reply}\n"), status),
+            reply
+        );
+    }
+}
+
+#[test]
+fn cli_01_rejects_bad_arguments_before_connection() {
+    let socket = Socket::new();
+    let listener = UnixListener::bind(&socket.0).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    for args in [
+        &[][..],
+        &["unknown"],
+        &["list", "x"],
+        &["inspect"],
+        &["inspect", "../x"],
+        &["create", "demo", "--help", "fix"],
+        &["create", "/repo", "main", "fix"],
+        &["remove", "fix", "--force"],
+        &["remove", "fix", "--retain", "--retain"],
+    ] {
+        let reply = socket.run(args, 2);
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["error"], "invalid");
+    }
+    let args = [OsStr::new("inspect"), OsStr::from_bytes(b"\xff")];
+    assert_eq!(socket.run(&args, 2)["error"], "invalid");
+    assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+}
+
+#[test]
+fn cli_01_reports_missing_service_lost_reply_and_malformed_reply() {
+    assert_eq!(Socket::new().run(&["list"], 3)["error"], "unavailable");
+    for line in [
+        "",
+        "{\"ok\":true",
+        "{\"ok\":true,\"data\":[]}",
+        "not JSON\n",
+        "{\"ok\":true,\"data\":[],\"owner\":0}\n",
+        "{\"ok\":true,\"data\":{\"name\":\"x\",\"retained_path\":null}}\n",
+    ] {
+        let reply = exchange(&["list"], json!({"version":1,"op":"list"}), line.into(), 3);
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["error"], "unavailable");
+    }
+}

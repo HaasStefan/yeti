@@ -1,0 +1,22 @@
+# Working in Yeti
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the nearest `AGENTS.md` for
+each path you change. Use the [feature map](docs/feature-map.md) to find
+the relevant specification. Keep product requirements in the specification,
+not in agent instructions.
+
+- Start from a GitHub issue. Change the spec and map before behavior.
+- Use stable IDs in code and integration test names. Follow the naming
+  rule in the contributor guide. Check links in both directions by hand.
+  Do not add a feature map checker.
+- Add and run focused tests. Update the docs with every change. Distinguish
+  proposed behavior from verified results. Never add inline comments.
+- Use atomic Conventional Commits and an issue-linked PR. Get independent
+  adversarial review for nontrivial changes before merge.
+
+## Where to start
+
+- [Documentation](docs/AGENTS.md): terminology, links and status.
+- [Worktree](yeti/worktree/AGENTS.md): source, mounts and Git.
+- [Daemon](yeti/daemon/AGENTS.md): ownership, requests and recovery.
+- [CLI](yeti/cli/AGENTS.md): commands and observable results.

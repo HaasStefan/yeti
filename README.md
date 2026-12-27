@@ -15,4 +15,4 @@ before we claim savings.
 Start with the [feature map](docs/feature-map.md). It links each proposal
 to its specification and GitHub issue.
 
-[MIT license](LICENSE)
+[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

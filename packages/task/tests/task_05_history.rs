@@ -124,6 +124,98 @@ fn task_05_history_wal_readers_and_concurrent_event_sequences() -> Result<()> {
 }
 
 #[test]
+fn task_02_guest_resources_share_event_sequence() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    let state = dir.path().join("state");
+    let store = Store::open(&state)?;
+    let mut active = run("live");
+    active.graph.tasks[0].env = from_value(json!({
+        "CPU":"cpuMs", "MEM":"memory", "PEAK":"peak", "TOKEN":"private-value"
+    }))?;
+    store.begin(&active)?;
+    let guest = store.guest_writer("live")?;
+    let reader = Store::open(&state)?;
+    assert!(reader.event(&event("live", 0)).is_err());
+    assert_eq!(guest.sample(0, 0, 64)?, 1);
+    let first = reader.events("live", 0, 1)?;
+    assert_eq!(first[0].data, json!({"cpuMs":0,"memoryKiB":64}));
+
+    let gate = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| -> Result<()> {
+        let start = &gate;
+        let samples = scope.spawn(move || -> Result<()> {
+            start.wait();
+            for i in 1..=10 {
+                guest.sample(i, 2 * i, 64 + i)?;
+            }
+            Ok(())
+        });
+        gate.wait();
+        for i in 1..=10 {
+            store.event(&Event {
+                data: json!({"cpuMs":i,"memoryKiB":42,"peakKiB":48,"note":"private-value"}),
+                ..event("live", i)
+            })?;
+        }
+        samples.join().unwrap()
+    })?;
+
+    let rest = reader.events("live", 1, 20)?;
+    store.finish("live", "succeeded", 1010)?;
+    let replay = Store::open(&state)?.events("live", 0, 100)?;
+    assert_eq!(replay, [first, rest].concat());
+    assert!(replay.iter().map(|e| e.sequence).eq(1..=21));
+    let mut guest_count = 0;
+    for e in replay {
+        if e.kind == "guestResource" {
+            assert_eq!((e.task_id, e.attempt), (None, None));
+            assert_eq!(e.elapsed_ms, guest_count);
+            assert_eq!(
+                e.data,
+                json!({"cpuMs":2 * guest_count,"memoryKiB":64 + guest_count})
+            );
+            guest_count += 1;
+        } else {
+            assert_eq!(e.kind, "sample");
+            assert_eq!(
+                e.data,
+                json!({"cpuMs":e.elapsed_ms,"memoryKiB":42,"peakKiB":48,"note":"[redacted]"})
+            );
+        }
+    }
+    assert_eq!(guest_count, 11);
+    Ok(())
+}
+
+#[test]
+fn task_02_guest_writer_rejects_invalid_or_closed_runs() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    let state = dir.path().join("state");
+    let store = Store::open(&state)?;
+    let other = Store::open(&state)?;
+    assert!(store.guest_writer("unknown").is_err());
+    store.begin(&run("closed"))?;
+    assert!(other.guest_writer("closed").is_err());
+    let guest = store.guest_writer("closed")?;
+    assert!(guest.sample(u64::MAX, 0, 0).is_err());
+    assert_eq!(guest.sample(0, 0, 64)?, 1);
+    store.finish("closed", "succeeded", 1010)?;
+    assert!(store.guest_writer("closed").is_err());
+    assert!(guest.sample(11, 12, 65).is_err());
+    assert_eq!(other.events("closed", 0, 10)?.len(), 1);
+
+    store.begin(&run("abandoned"))?;
+    let interrupted = store.guest_writer("abandoned")?;
+    other.recover("web")?;
+    assert!(store.guest_writer("abandoned").is_err());
+    assert!(interrupted.sample(1, 1, 1).is_err());
+    let events = store.events("abandoned", 0, 10)?;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, "interrupted");
+    Ok(())
+}
+
+#[test]
 fn task_05_history_atomic_errors_and_stable_run_pages() -> Result<()> {
     let dir = tempdir_in(".")?;
     let db = Store::open(&dir.path().join("state"))?;

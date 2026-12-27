@@ -126,7 +126,11 @@ impl Redactions {
             Value::Object(map) => Value::Object(
                 map.iter()
                     .map(|(key, value)| {
-                        if matches!(key.as_str(), "cpu" | "memoryMiB") && value.is_u64() {
+                        if matches!(
+                            key.as_str(),
+                            "cpu" | "memoryMiB" | "cpuMs" | "memoryKiB" | "peakKiB"
+                        ) && value.is_u64()
+                        {
                             return (key.clone(), value.clone());
                         }
                         let value = match (key.as_str(), value.as_str()) {

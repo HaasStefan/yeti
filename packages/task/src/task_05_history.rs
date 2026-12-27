@@ -8,8 +8,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OpenFlags, Row, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, Row, Transaction, TransactionBehavior, params, types::Null};
 use serde::de::DeserializeOwned;
+use serde_json::json;
 
 use crate::model::{Attempt, Event, Graph, History, Run};
 use redact::Redactions;
@@ -25,6 +26,53 @@ pub fn redact(graph: &Graph, text: &str) -> String {
 pub struct Store {
     db: Connection,
     redactions: RefCell<BTreeMap<String, Redactions>>,
+}
+
+const INSERT_EVENT: &str =
+    "INSERT INTO task_events (run_id, sequence, task_id, attempt, elapsed_ms, kind, data)
+     SELECT ?1, (SELECT coalesce(max(sequence), 0) + 1 FROM task_events WHERE run_id = ?1),
+            ?2, ?3, ?4, ?5, ?6
+     FROM task_runs WHERE id = ?1 AND state = 'running' AND needs_redaction = ?7
+     RETURNING sequence";
+
+pub struct GuestWriter {
+    db: Connection,
+    run_id: String,
+    needs_redaction: bool,
+}
+
+impl GuestWriter {
+    pub fn sample(&self, elapsed_ms: u64, cpu_ms: u64, memory_kib: u64) -> Result<u64> {
+        let data = json!({"cpuMs": cpu_ms, "memoryKiB": memory_kib});
+        self.db
+            .query_row(
+                INSERT_EVENT,
+                params![
+                    self.run_id,
+                    Null,
+                    Null,
+                    elapsed_ms,
+                    "guestResource",
+                    data.to_string(),
+                    self.needs_redaction
+                ],
+                |row| row.get(0),
+            )
+            .context("Cannot save guest measurements. Check that the run is still active")
+    }
+}
+
+fn connect(path: &Path, flags: OpenFlags) -> Result<Connection> {
+    let db = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    db.pragma_update(None, "foreign_keys", true)?;
+    let mode: String = db.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
+    ensure!(
+        mode == "wal",
+        "Use a local filesystem with SQLite WAL support"
+    );
+    db.pragma_update(None, "synchronous", "FULL")?;
+    Ok(db)
 }
 
 impl Store {
@@ -53,22 +101,36 @@ impl Store {
                 "Set mode 0700 on the private Yeti state directory"
             );
         }
-        let db = Connection::open_with_flags(
-            state.join("yeti.sqlite3"),
-            OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )?;
-        db.busy_timeout(Duration::from_secs(5))?;
-        db.pragma_update(None, "foreign_keys", true)?;
-        let mode: String = db.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
-        ensure!(
-            mode == "wal",
-            "Use a local filesystem with SQLite WAL support"
-        );
-        db.pragma_update(None, "synchronous", "FULL")?;
+        let db = connect(&state.join("yeti.sqlite3"), OpenFlags::default())?;
         db.execute_batch(schema::SCHEMA)?;
         Ok(Self {
             db,
             redactions: RefCell::default(),
+        })
+    }
+
+    pub fn guest_writer(&self, run_id: &str) -> Result<GuestWriter> {
+        let needs_redaction = self
+            .redactions
+            .borrow()
+            .get(run_id)
+            .context("Start guest measurements through the store that began the run")?
+            .required();
+        let path = self
+            .db
+            .path()
+            .context("Cannot locate the history database")?;
+        let db = connect(Path::new(path), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        db.query_row(
+            "SELECT 1 FROM task_runs WHERE id = ? AND state = 'running' AND needs_redaction = ?",
+            params![run_id, needs_redaction],
+            |_| Ok(()),
+        )
+        .context("Start guest measurements only for an active run")?;
+        Ok(GuestWriter {
+            db,
+            run_id: run_id.to_owned(),
+            needs_redaction,
         })
     }
 
@@ -219,16 +281,21 @@ impl Store {
         let active = self.redactions.borrow();
         let empty = Redactions::default();
         let secrets = active.get(&event.run_id).unwrap_or(&empty);
-        self.db.query_row(
-            "INSERT INTO task_events (run_id, sequence, task_id, attempt, elapsed_ms, kind, data)
-             SELECT ?1, (SELECT coalesce(max(sequence), 0) + 1 FROM task_events WHERE run_id = ?1),
-                    ?2, ?3, ?4, ?5, ?6
-             FROM task_runs WHERE id = ?1 AND state = 'running' AND needs_redaction = ?7
-             RETURNING sequence",
-            params![event.run_id, event.task_id, event.attempt, event.elapsed_ms, event.kind,
-                serde_json::to_string(&secrets.data(&event.data))?, secrets.required()],
-            |row| row.get(0),
-        ).context("Emit events through the store that began the active run")
+        self.db
+            .query_row(
+                INSERT_EVENT,
+                params![
+                    event.run_id,
+                    event.task_id,
+                    event.attempt,
+                    event.elapsed_ms,
+                    event.kind,
+                    serde_json::to_string(&secrets.data(&event.data))?,
+                    secrets.required()
+                ],
+                |row| row.get(0),
+            )
+            .context("Emit events through the store that began the active run")
     }
 
     pub fn runs(&self, project: &str, limit: usize, before: Option<&str>) -> Result<Vec<Run>> {

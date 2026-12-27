@@ -106,7 +106,7 @@ deciding what to do. A timeout does not cancel the request.
 
 ## Container commands
 
-[Yeti Containers](containers.md) · In progress · [Setup and first commit](../containers.md)
+[Yeti Containers](containers.md) · [Verified hosts](containers.md#con-05-platform-verification) · [Setup and first commit](../containers.md)
 
 Run `yeti schema containers` offline. Check `data.version` (1).
 Read `data.config` for the repository JSON Schema, `data.defaults` for

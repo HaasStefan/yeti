@@ -1,11 +1,10 @@
 # CON-01: Yeti Containers
 
-[Feature map](../feature-map.md) · In progress, not verified · [#20](https://github.com/HaasStefan/yeti/issues/20)
+[Feature map](../feature-map.md) · [Verified hosts](#con-05-platform-verification) · [#20](https://github.com/HaasStefan/yeti/issues/20)
 
 The native client manages a NixOS virtual machine (VM) with QEMU, not
 Docker. See [setup and first commit](../containers.md) and the
-[command reference](cli.md#container-commands). The Windows, macOS and
-Linux targets need [native checks](#con-05-platform-verification).
+[command reference](cli.md#container-commands).
 
 ## Repository environments
 
@@ -107,24 +106,25 @@ host checkout, index or current branch.
 
 [#33](https://github.com/HaasStefan/yeti/issues/33)
 
-`con_05_native_lifecycle` passed locally on macOS with an Arm64 client,
-an `aarch64-linux` guest and QEMU 11.2.0 using HVF hardware acceleration.
-This is separate from the hosted checks. The [first run](https://github.com/HaasStefan/yeti/actions/runs/52131464451)
-built both images. Linux KVM and Windows TCG need passing reruns.
+The [run for `ec3d055`](https://github.com/HaasStefan/yeti/actions/runs/52134102799)
+built both guest images on Linux. Each hosted job passed
+[`con_05_native_lifecycle`](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs)
+and recorded five distinct guest boot IDs.
 
-The [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
-builds both images on Linux. The following are test targets, not results:
-
-| Native host | Guest | Required mode in this job |
+| Native host and job | Guest | Verified mode |
 | --- | --- | --- |
-| Ubuntu 24.04, x86-64 | `x86_64-linux` | KVM hardware acceleration |
-| macOS 15, Apple silicon | `aarch64-linux` | TCG software emulation |
-| Windows Server 2025, x86-64 | `x86_64-linux` | TCG software emulation |
+| [Ubuntu 24.04, x86-64](https://github.com/HaasStefan/yeti/actions/runs/52134102799/job/161208643114) | `x86_64-linux` | KVM hardware acceleration |
+| [macOS 15, Apple silicon](https://github.com/HaasStefan/yeti/actions/runs/52134102799/job/161208643145) | `aarch64-linux` | TCG software emulation |
+| [Windows Server 2025, x86-64](https://github.com/HaasStefan/yeti/actions/runs/52134102799/job/161208643109) | `x86_64-linux` | TCG software emulation |
 
-Run [`con_05_native_lifecycle`](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs)
-on each host. Check `events.jsonl` for the host, CPU architecture,
-image, QEMU accelerator, guest boot IDs and final result. A build or
-simulated guest is not runtime evidence. TCG does not verify HVF or WHPX.
+The same test also passed locally on macOS Arm64 with QEMU 11.2.0,
+HVF hardware acceleration and the same `aarch64-linux` image.
+These results do not verify WHPX or other host and guest combinations.
+
+For each [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
+run, check `events.jsonl` for the host, CPU architecture, image, QEMU
+accelerator, guest boot IDs and final result. A build or simulated guest
+is not runtime evidence.
 
 1. Boot each guest. Commit independently in two worktrees. Restart and
    rebuild. Recover both commits and unsaved edits. Test refusal of

@@ -5,21 +5,21 @@ pageClass: roadmap
 
 # Roadmap
 
-Yeti Worktrees runs on NixOS (`x86_64-linux`). The other three projects
-are proposals.
+Yeti Worktrees runs directly on NixOS (`x86_64-linux`). Yeti Containers
+runs the same service in a guest. Yeti Task and Yeti CI are proposals.
 
 1. [**Yeti Worktrees**](https://github.com/HaasStefan/yeti/issues/14)\
    Share one read-only copy of the source. Keep each agent's edits and
    Git commits private to its worktree.
 
 2. [**Yeti Containers**](https://github.com/HaasStefan/yeti/issues/20)\
-   Use native clients on Windows, macOS and Linux. Run one
-   [NixOS virtual machine](./specs/containers.md) per named repository
-   environment and share it across worktrees.
+   [Start a NixOS virtual machine](./containers.md) from a Git checkout.
+   Share it across worktrees. See the [verified hosts and accelerators](./specs/containers.md#con-05-platform-verification)
+   for Linux, macOS and Windows.
 
 3. [**Yeti Task**](https://github.com/HaasStefan/yeti/issues/19)\
-   The [build engine](./specs/task.md#task-graph) is blocked until
-   Worktrees and Containers are complete. Track file access for cache
+   The [build engine](./specs/task.md#task-graph) requires both
+   Worktrees and Containers. Track file access for cache
    reuse. Use CPU and memory history to schedule tasks. Show current
    and past runs in a local dashboard.
 

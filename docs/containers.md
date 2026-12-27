@@ -4,9 +4,9 @@ Run [Yeti Worktrees](getting-started.md) in a NixOS virtual machine
 (VM). The VM gets a Git commit and its history. It never mounts your
 checkout.
 
-**In progress.** The lifecycle check passed locally on Apple silicon
-with hardware acceleration. The [hosted checks](specs/containers.md#con-05-platform-verification)
-are incomplete. These instructions use a source build.
+The [lifecycle checks](specs/containers.md#con-05-platform-verification)
+passed on Linux with KVM, macOS with HVF and TCG, and Windows with
+TCG. Windows hardware acceleration (WHPX) was not tested.
 
 ## Build the native client
 
@@ -22,7 +22,8 @@ native client architecture.
 | macOS | `hvf` | QEMU with Hypervisor.framework support |
 | Windows | `whpx` | Windows Hypervisor Platform enabled and QEMU with WHPX support |
 
-From the Yeti source root on the host, run:
+Use the same Yeti revision for the client and guest. From the root of
+a Yeti checkout on the host, run:
 
 ```sh
 cargo install --locked --path packages/cli
@@ -32,7 +33,22 @@ yeti schema containers
 Expect one JSON reply with `ok: true` and `data.version: 1`. This
 [catalog](specs/cli.md#container-commands) works without a running VM.
 
-## Build the guest image
+## Get the guest image
+
+Use a trusted [Yeti Containers run](https://github.com/HaasStefan/yeti/actions/workflows/containers.yml)
+for the client revision. Download `con-05-image-x86_64-linux` for
+x86-64 or `con-05-image-aarch64-linux` for Arm64. For example, with
+the GitHub CLI signed in, download the x86-64 image for `ec3d055`:
+
+```sh
+gh run download 52134102799 -R HaasStefan/yeti -n con-05-image-x86_64-linux
+```
+
+Expect `guest.tar.gz` in the current directory. Image artifacts expire
+after seven days. If the artifact is available, [extract it](#extract-the-image).
+Otherwise, build it from source.
+
+### Build the guest image
 
 Use the same Yeti revision on a Linux builder for the guest CPU:
 `aarch64-linux` for Arm64 (including Apple silicon) or `x86_64-linux`
@@ -44,7 +60,11 @@ nix build --no-update-lock-file -L .#container-image
 tar -chzf guest.tar.gz -C result kernel initrd store.img image.json
 ```
 
-Copy `guest.tar.gz` to the host. Extract it into a new, trusted
+Copy `guest.tar.gz` to the host.
+
+### Extract the image
+
+Extract `guest.tar.gz` into a new, trusted
 directory outside the project. Keep all four files together. For
 example, from the directory with the archive on Linux or macOS:
 
@@ -160,9 +180,10 @@ and uncommitted worktree edits on the data disk.
   if the packages change. Yeti does not run Nix. It rejects changes
   to `diskGiB`. Use a new environment for a different disk size.
 
-`yeti destroy --name review` archives the stopped `review` instance,
-including keys and disk. It refuses a running VM. Save `data.archive`.
-There is no restore command.
+`yeti destroy --name review` archives the stopped `review` instance.
+It refuses a running VM. It does not delete the disk or keys. Save
+`data.archive` to locate the copy under `archive/<archive>/instance`
+in the private host store. There is no restore command.
 
 ## Add guest tools
 

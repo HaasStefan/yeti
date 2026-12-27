@@ -4,8 +4,9 @@ Run [Yeti Worktrees](getting-started.md) in a NixOS virtual machine
 (VM). The VM gets a Git commit and its history. It never mounts your
 checkout.
 
-**In progress.** The [native host checks](specs/containers.md#con-05-platform-verification)
-are not yet verified. These instructions use a source build.
+**In progress.** The lifecycle check passed locally on Apple silicon
+with hardware acceleration. The [hosted checks](specs/containers.md#con-05-platform-verification)
+are incomplete. These instructions use a source build.
 
 ## Build the native client
 
@@ -150,9 +151,14 @@ yeti vm -- inspect fix
 ```
 
 Expect `fix` to be `ready`. Both `start` and `rebuild` keep commits
-and uncommitted worktree edits on the data disk. `rebuild` boots an
-existing image. It does not run Nix or resize the disk. Use a new
-name to change resources, packages or acceleration.
+and uncommitted worktree edits on the data disk.
+
+- `start` uses the recorded image and settings. It ignores changes to
+  `YETI_IMAGE_DIR` and `.yeti/container.json`.
+- `rebuild` reads and validates `.yeti/container.json` again. Use it
+  to change `cpus`, `memoryMiB` or `packages`. Supply a matching image
+  if the packages change. Yeti does not run Nix. It rejects changes
+  to `diskGiB`. Use a new environment for a different disk size.
 
 `yeti destroy --name review` archives the stopped `review` instance,
 including keys and disk. It refuses a running VM. Save `data.archive`.
@@ -172,8 +178,9 @@ nix build --no-update-lock-file -L --impure --expr '
 ```
 
 [Package and extract the result](#build-the-guest-image) in a new
-directory. Expect `ripgrep` in `image.json`. The package names must
-match exactly. `up` does not install packages.
+directory. Expect `ripgrep` in `image.json`. Set `YETI_IMAGE_DIR` to
+that directory. From the project checkout, run `yeti rebuild`, then
+`yeti exec fix -- rg --version`. Expect the version in `data.stdout`.
 
 ## Troubleshooting
 
@@ -181,9 +188,12 @@ match exactly. `up` does not install packages.
   `yeti schema containers`. Use `refs/heads/NAME` or `refs/tags/NAME`
   if a revision is ambiguous.
 - `unavailable`: Check the image files, CPU, accelerator and `PATH`.
-  Run `yeti containers`. If `up` started the VM but import failed,
+  Run `yeti containers`. If the first boot failed before initialization
+  and the VM is stopped, you can retry with `yeti up --accel tcg`.
+  Yeti never reformats a used disk. If the VM started but import failed,
   correct the cause and run `yeti sync`.
-- `conflict`: Keep the original settings or use a new environment.
+- `conflict`: Use `rebuild` for changed settings or a new environment
+  to change the accelerator of an initialized VM.
   For an existing export branch, choose an unused name. If the guest
   key changed, verify the image and recover the original disk.
 - `needs_retention`: Export commits before removal. `yeti vm -- remove fix --retain`

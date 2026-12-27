@@ -38,17 +38,18 @@ on an x86-64 Linux builder to check initialization and refusal.
 
 [#31](https://github.com/HaasStefan/yeti/issues/31)
 
-`up` reads optional `.yeti/container.json` from the current checkout, not from
-the selected revision. Use the [version 1 JSON Schema](/schemas/container-v1.schema.json)
+`up` and `rebuild` read the optional `.yeti/container.json` from the
+current checkout, not the selected revision. Use the
+[version 1 JSON Schema](/schemas/container-v1.schema.json)
 and its defaults. Require a regular file of at most 64 KiB. Reject
 links, duplicate keys, unknown fields, host paths and commands. Accept
 1 to 16 CPUs, 512 to 32,768 MiB of memory and 2 to 256 GiB of disk.
 Require the image to contain the same set of extra packages as the
 configuration. Use at most 64 unique top-level names from pinned Nixpkgs.
 
-Select the image directory in this order: `--image`, `YETI_IMAGE_DIR`,
-then the stored path. Keep the image, private host storage and tools
-outside the checkout. Hardware acceleration requires the client and
+For `up` and `rebuild`, select the image in this order: `--image`,
+`YETI_IMAGE_DIR`, then the recorded path. Keep the image, private host
+storage and tools outside the checkout. Hardware acceleration requires the client and
 guest architectures to match. Use `kvm` on Linux, `hvf` on macOS and
 `whpx` on Windows. Do not fall back to software. Only explicit
 `--accel tcg` permits emulation, including a different guest architecture.
@@ -57,12 +58,18 @@ Use a dedicated Secure Shell (SSH) identity per instance over loopback.
 Pin the first guest key from the VM console. Refuse a changed key.
 Restrict SSH to `yeti-guest`. Do not forward an SSH agent.
 
-- `up` creates, starts or reuses a VM, then imports the revision. Reject
-  changes to the saved settings, accelerator or image path. If import
-  fails, the VM can still be running. Inspect it before trying `sync`.
-- `stop` requests a graceful shutdown. `start` uses the saved settings.
-  `rebuild` boots a compatible image with the original disk and keys.
-  Neither `start` nor `rebuild` imports host changes.
+- `up` creates, starts or reuses a VM, then imports the revision. For
+  an initialized VM, reject changes to the saved settings, accelerator
+  or image path. Allow a different accelerator on retry after a failed
+  first boot only if the VM is stopped and uninitialized. Never format
+  a used disk. If import fails, the VM can still be running. Inspect
+  it before trying `sync`.
+- `stop` requests a graceful shutdown. `start` uses only the recorded
+  image and settings. Ignore `YETI_IMAGE_DIR` and project changes.
+- `rebuild` validates the current configuration and image. Allow changes
+  to `cpus`, `memoryMiB` and `packages` if the package set matches the
+  image. Reject changes to `diskGiB` or guest architecture. Keep the
+  original disk and keys. Neither `start` nor `rebuild` imports source.
 - `destroy` requires a stopped instance and a disk of the recorded size.
   Move the instance to `archive/<archive>/instance` in private storage.
   Return the archive name. Never delete the disk. Refuse an uncertain
@@ -99,6 +106,11 @@ host checkout, index or current branch.
 ## CON-05: Platform verification
 
 [#33](https://github.com/HaasStefan/yeti/issues/33)
+
+`con_05_native_lifecycle` passed locally on macOS with an Arm64 client,
+an `aarch64-linux` guest and QEMU 11.2.0 using HVF hardware acceleration.
+This is separate from the hosted checks. The [first run](https://github.com/HaasStefan/yeti/actions/runs/52131464451)
+built both images. Linux KVM and Windows TCG need passing reruns.
 
 The [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
 builds both images on Linux. The following are test targets, not results:

@@ -8,3 +8,7 @@ Test commands as an agent, not as the service user. Capture standard
 output, standard error and exit status separately. Parse the JSON and
 check the actual workspace state. Include an unavailable service and
 a lost reply. Update command examples with the tested results.
+
+Use `cargo test --locked -p yeti-cli` for local socket tests. Keep
+protocol validation in [yeti-protocol](../protocol/AGENTS.md). Check
+workspace state in the VM, not with a simulated service.

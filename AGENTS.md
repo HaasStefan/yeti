@@ -16,6 +16,8 @@ not in agent instructions.
 
 ## Where to start
 
+- [Software factory](docs/specs/factory.md): use the proposed check and
+  release contract for build, package and GitHub Actions changes.
 - [Documentation](docs/AGENTS.md): terminology, links and status.
 - [Worktree](yeti/worktree/AGENTS.md): source, mounts and Git.
 - [Daemon](yeti/daemon/AGENTS.md): ownership, requests and recovery.

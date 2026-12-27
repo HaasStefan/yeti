@@ -1,0 +1,130 @@
+:root {
+  --vp-c-bg: #fff;
+  --vp-c-bg-alt: #f7f7f7;
+  --vp-c-bg-soft: #f5f5f5;
+  --vp-c-bg-elv: #fff;
+  --vp-c-text-1: #101010;
+  --vp-c-text-2: #444;
+  --vp-c-text-3: #606060;
+  --vp-c-border: #888;
+  --vp-c-divider: #dcdcdc;
+  --vp-c-gutter: var(--vp-c-divider);
+  --vp-c-gray-1: #d4d4d4;
+  --vp-c-gray-2: #e3e3e3;
+  --vp-c-gray-3: #eee;
+  --vp-c-gray-soft: #00000010;
+  --vp-c-brand-1: var(--vp-c-neutral);
+  --vp-c-brand-2: var(--vp-c-text-2);
+  --vp-c-brand-3: var(--vp-c-text-1);
+  --vp-c-brand-soft: var(--vp-c-gray-soft);
+  --vp-button-brand-text: var(--vp-c-neutral-inverse);
+  --vp-button-brand-hover-text: var(--vp-c-neutral-inverse);
+  --vp-button-brand-active-text: var(--vp-c-neutral-inverse);
+  --vp-nav-logo-height: 36px;
+}
+
+.dark {
+  --vp-c-bg: #101010;
+  --vp-c-bg-alt: #080808;
+  --vp-c-bg-elv: #202020;
+  --vp-c-bg-soft: #1b1b1b;
+  --vp-c-text-1: #fff;
+  --vp-c-text-2: #ccc;
+  --vp-c-text-3: #aaa;
+  --vp-c-border: #777;
+  --vp-c-divider: #383838;
+  --vp-c-gray-1: #494949;
+  --vp-c-gray-2: #383838;
+  --vp-c-gray-3: #292929;
+  --vp-c-gray-soft: #ffffff16;
+}
+
+::selection {
+  color: var(--vp-c-neutral-inverse);
+  background: var(--vp-c-neutral);
+}
+
+body :is(a, button, [tabindex]):focus-visible,
+.VPLocalSearchBox .search-bar:has(input:focus-visible) {
+  outline: 2px solid var(--vp-c-neutral);
+  outline-offset: 3px;
+}
+
+.VPNavBar :is(a, button):focus-visible,
+.VPLocalSearchBox .result:focus-visible {
+  outline-offset: -3px;
+}
+
+.VPNavBarMenuLink:is(.active, :hover),
+.VPNavScreenMenuLink:is(.active, :hover),
+.VPSidebarItem.is-active > .item > .link,
+.VPSidebarItem .link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.VPDoc .aside-curtain,
+.VPLocalSearchBox :is(.excerpt-gradient-top, .excerpt-gradient-bottom) {
+  display: none;
+}
+
+.VPLocalSearchBox .result .excerpt {
+  opacity: 1;
+}
+
+.VPLocalSearchBox input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.VPLocalSearchBox .search-actions button:enabled:hover {
+  background: var(--vp-c-default-soft);
+}
+
+html .vp-doc .vp-code span,
+.vp-doc th {
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.mascot {
+  float: right;
+  margin-left: 1rem;
+}
+
+.switches {
+  display: flex;
+  gap: 8px;
+}
+
+.switches button {
+  padding: 6px 14px;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 6px;
+}
+
+.switches button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.switches button[aria-pressed="true"] {
+  background: var(--vp-c-neutral);
+  color: var(--vp-c-neutral-inverse);
+  border-color: var(--vp-c-neutral);
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .mascot {
+    width: 72px;
+    height: auto;
+  }
+
+  .vp-doc :is(th, td) {
+    font-size: 13px;
+    padding: 8px calc(2vw - 3px);
+  }
+}

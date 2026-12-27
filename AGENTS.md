@@ -31,5 +31,6 @@ not in agent instructions.
 - [CLI](packages/cli/AGENTS.md): commands and observable results.
 - [Protocol](packages/protocol/AGENTS.md): request and reply formats.
 - [Task](packages/task/AGENTS.md): graph, execution, cache and dashboard.
+- [CI](packages/ci/AGENTS.md): [runner setup](docs/ci.md), workers and remote cache.
 - [File observation](packages/fspy/AGENTS.md): guest service and Aya probe.
 - [Task fixtures](tests/task/AGENTS.md): native controls and guest checks.

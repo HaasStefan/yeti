@@ -88,7 +88,7 @@ Yeti Task and Yeti CI let you skip CI.
 
 CI shares its cache with your local builds. Only tasks without a valid result run, spread across many workers.
 
-[See how CI works](./specs/task.md#distributed-execution)
+[See how CI works](./ci.md)
 
 </div></li>
 </ol>

@@ -7,7 +7,7 @@ pageClass: roadmap
 
 Yeti Worktrees runs directly on NixOS (`x86_64-linux`). Yeti Containers
 runs the same service and the local Task engine in a guest.
-Yeti CI is the next planned milestone.
+Yeti CI is in progress.
 
 1. [**Yeti Worktrees**](https://github.com/HaasStefan/yeti/issues/14)\
    Share one read-only copy of the source. Keep each agent's edits and
@@ -24,8 +24,8 @@ Yeti CI is the next planned milestone.
    passed for the bounded model and five pinned samples.
 
 4. [**Yeti CI**](https://github.com/HaasStefan/yeti/issues/18)\
-   [Distribute tasks](./specs/ci.md) across worker CLIs and the orchestrator.
-   Synchronize results with a remote cache.
+   [Run the orchestrator](./ci.md) alone or with workers and a remote
+   cache. The [CI guest checks](./specs/ci.md#guest-checks) are pending.
 
 ## Related work
 

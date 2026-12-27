@@ -29,6 +29,14 @@ their predecessors. Reject duplicate IDs, unknown tasks and cycles.
 Show the offending IDs or cycle. Do not infer edges from execution order.
 Authors need not list input or output files.
 
+Give each task a private mount namespace (its own view of mounts). Mount
+its worktree at a common guest path, for example `/workspace`. Record
+working directories and observed repository paths relative to that root.
+Set `PWD` and other path variables from the guest view. Keep the effective
+root and any other visible absolute paths in the fingerprint. Never
+rewrite paths embedded in arguments, file contents or cached outputs to
+force a match.
+
 ## File observation
 
 Start `fspy` before the command. Use [Aya](https://github.com/aya-rs/aya)
@@ -44,18 +52,30 @@ access. This includes lost events and unknown owners. Discard staged
 results. Report the cause and require a new run with complete observation.
 This is separate from the [optional OBS-01 diagnostic](observation.md#experiment).
 
-Check accesses across the whole run, including records from cached tasks.
-If one task reads or probes another task's output, require a graph path
-from writer to reader. Include changes to a directory listing. Reject
-two writers to the same path, even if their bytes match. Check both
-rules regardless of which task finishes first. Report both IDs, the path
-and the operations. Ask the author to add the dependency or assign one
-writer. Do not publish results until all checks pass.
+Keep an index of observed writers by path for the entire resolved graph,
+not just the requested tasks and their predecessors. Include prior runs
+and verified cache records. Retain writer evidence when clearing cached
+outputs. Check live and cached reads, probes and directory listings
+against this index before accepting results. Recheck earlier accesses as
+new writes appear.
+
+When another task reads or probes an output, require a graph path from
+the known writer to that task. Include writes that change a listing.
+Reject two writers to the same path, even if their bytes match. Report
+both IDs, the path and the operations. Ask the author to add the dependency
+or assign one writer. Do not publish results until all checks pass.
 
 By default, either violation fails the build. JSON settings or an explicit
 command-line option can reduce either error to a warning. If either rule
 is in warning mode, disable cache lookup and publication for the entire
 run **before** the first task, even if no violation occurs.
+
+A read alone cannot identify a writer that has never run. Check writer
+records against the current producer definition, inputs, environment
+and output digests. If a suspected generated input has unknown, stale or
+incompatible records, stop even in warning mode. For example, a recorded
+output whose producer left the graph is not source. Refuse reuse, report
+the path and request a clean build to establish ownership.
 
 ## Exceptions
 
@@ -64,11 +84,18 @@ variables passed to the process. Distinguish unset and empty values.
 Do not log values. Kernel events cannot identify every environment
 variable that a process reads from memory.
 
-For speed, let users explicitly exclude named variables or paths that
-match a glob (a file name pattern) from fingerprinting. Show the active
-exceptions. Keep access checks. Skip cache lookup and publication for
-these tasks and their dependents. Do not reuse results that depend on
-uncontrolled inputs, such as an untracked network response.
+For speed, users can assert that specific environment variables or paths
+matching a glob (a file name pattern) cannot affect results. Omit only
+those variable values and matched file contents from fingerprints. Still
+observe accesses and check dependencies and writers. A wrong assertion
+can cause a stale hit.
+
+Show the active exceptions. Label reuse **conditional** for the task and
+all its dependents. Include the normalized policy and inherited exceptions
+in their cache keys. Reuse only under the same policy. Never mix conditional
+and strict entries. Warning mode still disables all hits and publication.
+Do not reuse results with other uncontrolled inputs, such as network
+responses.
 
 Open question: Does an inverted pattern select the exceptions or the
 inputs to keep? The pattern syntax and this rule are not yet decided.
@@ -80,14 +107,15 @@ Share results across private worktrees in the same repository environment.
 A fingerprint is a digest of task inputs. Use two phases, as in BuildXL:
 
 1. Compute a **weak fingerprint** from the task definition, dependencies,
-   tools, platform, effective environment and policy version. Use it to
-   find candidate sets of observed paths. A match is not a hit.
+   tools, platform, guest root, included environment values and versioned
+   [exception policy](#exceptions). Use it to find candidate sets of
+   observed paths. A match is not a hit.
 2. For each candidate, check the same observations in the current private
    view after all predecessors succeed. Combine the weak fingerprint,
    paths, operations and current results into a **strong fingerprint**.
-   Include file contents, relevant metadata, link targets, absent paths
-   and directory entries. Require an exact match. Verify the stored
-   changes against their digests before reuse.
+   Check file contents, relevant metadata, link targets, absent paths
+   and directory entries under that policy. Require an exact match.
+   Verify the stored changes against their digests before reuse.
 
 On a miss, run the task. Save both fingerprints, observations and final
 changes together only after success. Use the input state before the
@@ -156,8 +184,17 @@ polyglot repositories that build both native code and JavaScript. Pin
 tools and dependencies. Run each build and its tests in the guest.
 
 - Compare a clean run without cache reuse with a cold run, a repeat run
-  and a run in another private worktree. Require identical output bytes,
-  modes and test results. Verify hits skip commands and preserve isolation.
+  and a second worktree at a different host mount path. With the same
+  guest path, expect hits and identical bytes, modes and test results.
+  Verify that hits skip commands and preserve isolation. Embed `PWD` in
+  an output. Change the guest path and expect a miss.
+- Run a generator. Request only its consumer without the edge. Expect
+  a missing dependency error even if the generator did not run this time.
+  Make its writer record stale and verify that reuse stops.
+- Exclude a log level variable and diagnostic files selected by a glob.
+  Change only the value and file contents. Expect conditional hits for
+  the task and its dependent. Remove the policy. Neither may use those
+  entries.
 - Change a child process input, an absent path, a listing, an environment
   value and a tool separately. Compare each rebuild with a clean control.
   Verify unaffected independent tasks still hit.

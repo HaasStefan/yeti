@@ -34,6 +34,9 @@
           yeti-bench = package.benchmarks;
           container-image = containerImage { system = target; };
         }
+        // nixpkgs.lib.optionalAttrs (target == system) {
+          cache_01 = import ./nix/cache_01.nix { inherit pkgs machine; };
+        }
         // nixpkgs.lib.optionalAttrs (target == system) (import ./nix/perf_01.nix {
           inherit pkgs machine service;
           inherit (yeti) benchmarks;

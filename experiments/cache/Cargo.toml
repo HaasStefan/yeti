@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "cache-01"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+publish = false
+
+[lib]
+path = "src/cache_01_manifest.rs"
+
+[[bin]]
+name = "cache-01"
+path = "src/cache_01.rs"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+yeti-bench = { path = "../../benchmarks" }

@@ -1,0 +1,52 @@
+name: CACHE-01 prebuilt outputs experiment
+
+on:
+  pull_request:
+    paths:
+      - experiments/cache/**
+      - nix/cache_01*
+      - .github/workflows/cache-experiment.yml
+  push:
+    branches: [main]
+    paths:
+      - experiments/cache/**
+      - nix/cache_01*
+      - .github/workflows/cache-experiment.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cache_01:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          enable_kvm: true
+      - name: Check the revision and KVM device
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::error::CACHE-01 requires read and write access to /dev/kvm."
+            exit 1
+          fi
+          nix --version
+          nix flake metadata --no-update-lock-file
+      - name: Run the disposable VM and check its evidence
+        run: |
+          nix build --no-update-lock-file -L .#cache_01
+          cp result/cache-01.json cache-01.json
+          jq -e --arg rev "$(jq -er '.nodes.nixpkgs.locked.rev' flake.lock)" \
+            '.manifest.inputs.nixpkgs == $rev and (.boot_id | length == 36)' cache-01.json
+      - name: Publish the measurement
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cache-01-${{ github.sha }}-${{ github.run_attempt }}
+          path: cache-01.json
+          if-no-files-found: error
+          retention-days: 30

@@ -1,13 +1,14 @@
 use crate::con_04_exchange::{Problem, Request, encode, failure, line, reply};
 use crate::git::{Repo, copy_pack, oid};
 use crate::process::{TIMEOUT, bytes, invoke};
+use crate::task_02_bridge::Dashboard;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{self, BufRead, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -113,10 +114,16 @@ fn exec(path: &Path, args: &[String]) -> Result<Value> {
     }))
 }
 
-fn workspace(name: &str, args: Option<&[String]>) -> Result<(Value, Option<File>)> {
+enum Response {
+    Reply(Value, Option<File>),
+    Dashboard(Dashboard, tempfile::TempDir),
+}
+
+fn workspace(name: &str, request: &Request, lock: File) -> Result<Response> {
+    demote()?;
     let inspection = cli(&["inspect".into(), name.into()])?;
     if inspection["ok"] == false {
-        return Ok((inspection, None));
+        return Ok(Response::Reply(inspection, None));
     }
     let data = &inspection["data"];
     ensure!(data["name"] == name && data["repo"] == "repo", INVALID);
@@ -126,16 +133,53 @@ fn workspace(name: &str, args: Option<&[String]>) -> Result<(Value, Option<File>
     );
     let path = Path::new(data["path"].as_str().context(INVALID)?);
     ensure!(path.is_absolute(), INVALID);
-    if let Some(args) = args {
-        return Ok((exec(path, args)?, None));
+    if let Request::Exec { args, .. } = request {
+        return Ok(Response::Reply(exec(path, args)?, None));
+    }
+    if let Request::Dashboard { port, .. } = request {
+        ensure!(*port != 0, INVALID);
+        let dir = tempfile::Builder::new()
+            .prefix("dashboard-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/var/lib/yeti/exchange")?;
+        let mut cmd = Command::new("yeti");
+        agent(&mut cmd)
+            .current_dir(path)
+            .args(["task", "serve"])
+            .env("YETI_DASHBOARD_SOCKET", dir.path().join("http.sock"))
+            .env("YETI_DASHBOARD_HOST_PORT", port.to_string());
+        let parent = std::process::id();
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0
+                    || libc::getppid() as u32 != parent
+                {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                Ok(())
+            });
+        }
+        drop(lock);
+        let dashboard = Dashboard::spawn(&mut cmd, *port, None)?;
+        ensure!(
+            dashboard.ready()["ok"] == true,
+            Problem(
+                "unavailable",
+                "Check the dashboard installation and .yeti/task.json."
+            )
+        );
+        return Ok(Response::Dashboard(dashboard, dir));
     }
     let repo = Repo::checkout(path)?;
     let commit = repo.resolve("HEAD")?;
     let pack = repo.pack(&commit, tempfile::tempfile_in("/var/lib/yeti/exchange")?)?;
-    Ok((json!({"ok": true, "data": {"commit": commit}}), Some(pack)))
+    Ok(Response::Reply(
+        json!({"ok": true, "data": {"commit": commit}}),
+        Some(pack),
+    ))
 }
 
-fn dispatch(input: &mut impl BufRead) -> Result<(Value, Option<File>)> {
+fn dispatch(input: &mut impl BufRead) -> Result<Response> {
     ensure!(
         unsafe { libc::geteuid() } == 0,
         "Expected a forced root command."
@@ -190,23 +234,32 @@ fn dispatch(input: &mut impl BufRead) -> Result<(Value, Option<File>)> {
             cli(&args)?
         }
         Request::Exec {
-            workspace: name,
-            args,
-        } => {
-            demote()?;
-            return workspace(&name, Some(&args));
+            workspace: ref name,
+            ..
         }
-        Request::Export { workspace: name } => {
-            demote()?;
-            return workspace(&name, None);
+        | Request::Export {
+            workspace: ref name,
+        }
+        | Request::Dashboard {
+            workspace: ref name,
+            ..
+        } => {
+            return workspace(name, &request, lock);
         }
     };
-    Ok((result, None))
+    Ok(Response::Reply(result, None))
 }
 
 pub fn serve() -> io::Result<()> {
-    let (data, pack) = dispatch(&mut io::stdin().lock())
-        .and_then(|(value, pack)| Ok((encode(&value)?, pack)))
+    let result = dispatch(&mut io::stdin().lock());
+    let (data, pack) = result
+        .and_then(|response| match response {
+            Response::Dashboard(session, dir) => {
+                session.guest(&dir.path().join("http.sock"))?;
+                Ok((Vec::new(), None))
+            }
+            Response::Reply(value, pack) => Ok((encode(&value)?, pack)),
+        })
         .unwrap_or_else(|e| (encode(&failure(e)).unwrap(), None));
     let mut out = io::stdout().lock();
     out.write_all(&data)?;

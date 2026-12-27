@@ -1,6 +1,7 @@
-use crate::{cli_01_client, con_03_config, con_03_schema, con_04_exchange};
+use crate::{cli_01_client, con_03_config, con_03_schema, con_04_exchange, task_02_dashboard};
 use serde_json::{Value, json};
 use std::ffi::OsString;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::Command;
 use yeti_containers::Action;
@@ -25,7 +26,7 @@ impl Failure {
     }
 }
 
-fn root() -> Result<PathBuf, Failure> {
+pub(crate) fn root() -> Result<PathBuf, Failure> {
     let mut git = Command::new("git");
     for (key, _) in std::env::vars_os() {
         if key
@@ -56,7 +57,7 @@ fn root() -> Result<PathBuf, Failure> {
     std::fs::canonicalize(path).map_err(|_| missing())
 }
 
-fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
+fn execute(arguments: &[OsString]) -> Result<Output, Failure> {
     let args: Vec<_> = arguments
         .iter()
         .map(|s| {
@@ -67,7 +68,9 @@ fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
     let (op, mut args) = args.split_first().ok_or_else(Failure::usage)?;
     if *op == "containers" {
         return if args.is_empty() {
-            yeti_containers::list().map_err(Failure::host)
+            yeti_containers::list()
+                .map(Output::Reply)
+                .map_err(Failure::host)
         } else {
             Err(Failure::usage())
         };
@@ -113,6 +116,7 @@ fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
     }
     let name = name.unwrap_or("default");
     let action = match (*op, args) {
+        ("dashboard", _) => return task_02_dashboard::start(name, args).map(Output::Dashboard),
         ("up" | "sync", []) => {
             let repo = root()?;
             let transfer = yeti_exchange::Action::Sync {
@@ -120,7 +124,7 @@ fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
                 include_dirty,
             };
             if *op == "sync" {
-                return con_04_exchange::run(&repo, name, transfer);
+                return con_04_exchange::run(&repo, name, transfer).map(Output::Reply);
             }
             let up = Action::Up {
                 config: con_03_config::read(&repo)?,
@@ -133,7 +137,7 @@ fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
                     Failure(code, format!("The environment started or was reused, but sync did not confirm the import. {message}"))
                 })?;
             instance["commit"] = imported["commit"].take();
-            return Ok(instance);
+            return Ok(Output::Reply(instance));
         }
         ("stop", []) => Action::Stop,
         ("start", []) => Action::Start,
@@ -141,24 +145,33 @@ fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
             let repo = root()?;
             let config = con_03_config::read(&repo)?;
             return yeti_containers::manage(&repo, name, Action::Rebuild { image, config })
+                .map(Output::Reply)
                 .map_err(Failure::host);
         }
         ("destroy", []) => Action::Destroy,
         _ => {
             let exchange = con_04_exchange::parse(op, args)?;
-            return con_04_exchange::run(&root()?, name, exchange);
+            return con_04_exchange::run(&root()?, name, exchange).map(Output::Reply);
         }
     };
-    yeti_containers::manage(&root()?, name, action).map_err(Failure::host)
+    yeti_containers::manage(&root()?, name, action)
+        .map(Output::Reply)
+        .map_err(Failure::host)
 }
 
-pub fn run(arguments: &[OsString]) -> Option<(Value, u8)> {
+enum Output {
+    Reply(Value),
+    Dashboard(task_02_dashboard::Dashboard),
+}
+
+pub fn run(arguments: &[OsString], output: &mut impl Write) -> Option<io::Result<u8>> {
     let op = arguments.first()?.to_str()?;
     if !con_03_schema::COMMANDS.iter().any(|entry| entry.0 == op) {
         return None;
     }
-    Some(match execute(arguments) {
-        Ok(data) => (json!({"version": VERSION, "ok": true, "data": data}), 0),
+    let (reply, status) = match execute(arguments) {
+        Ok(Output::Dashboard(dashboard)) => return Some(dashboard.serve(output)),
+        Ok(Output::Reply(data)) => (json!({"version": VERSION, "ok": true, "data": data}), 0),
         Err(Failure(error, message)) => {
             let recovery = con_03_schema::recovery(error);
             (
@@ -169,5 +182,6 @@ pub fn run(arguments: &[OsString]) -> Option<(Value, u8)> {
                 cli_01_client::error_exit(error),
             )
         }
-    })
+    };
+    Some(writeln!(output, "{reply}").map(|()| status))
 }

@@ -1,9 +1,11 @@
 use serde_json::{Value, json};
 use std::env::{self, consts};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 const DATE: &str = "2025-01-01T12:00:00Z";
 
@@ -36,6 +38,11 @@ fn seed(repo: &Path, contents: &str, cpus: u32) -> String {
     git(repo, &["config", "user.email", "con-05@example.invalid"]);
     git(repo, &["config", "core.autocrlf", "false"]);
     configure(repo, cpus);
+    fs::write(
+        repo.join(".yeti/task.json"),
+        r#"{"version":1,"project":"con05"}"#,
+    )
+    .unwrap();
     fs::write(repo.join("tracked"), contents).unwrap();
     git(repo, &["add", "."]);
     git(repo, &["commit", "-m", "base"]);
@@ -127,6 +134,29 @@ struct Vm<'a> {
     name: &'a str,
 }
 
+struct Dashboard(Child);
+
+impl Drop for Dashboard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn request(address: SocketAddr, path: &str, origin: &str) -> String {
+    let timeout = Duration::from_secs(15);
+    let mut stream = TcpStream::connect_timeout(&address, timeout).unwrap();
+    stream.set_read_timeout(Some(timeout)).unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: {address}\r\nOrigin: {origin}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    reply
+}
+
 impl Vm<'_> {
     fn command(&self, op: &str) -> Command {
         let mut cmd = Command::new(&self.run.cli);
@@ -186,6 +216,53 @@ impl Vm<'_> {
         let data = self.ok(&["exec", tree, "--", "sh", "-eu", "-c", script]);
         assert_eq!(data["exit_code"], 0, "{tree}: {script}: {data}");
         data["stdout"].as_str().unwrap().trim_end().into()
+    }
+
+    fn dashboard(&self) -> (Dashboard, SocketAddr) {
+        let mut client = Dashboard(
+            self.command("dashboard")
+                .arg("fix")
+                .stdout(Stdio::piped())
+                .stdin(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let mut startup = String::new();
+        BufReader::new(client.0.stdout.take().unwrap())
+            .read_line(&mut startup)
+            .unwrap();
+        let reply: Value = serde_json::from_str(&startup).unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(startup, format!("{reply}\n"));
+        let url = reply["data"]["url"].as_str().unwrap();
+        let origin = url.strip_suffix('/').unwrap();
+        let addr: SocketAddr = origin.strip_prefix("http://").unwrap().parse().unwrap();
+        assert_eq!(addr.ip(), Ipv4Addr::LOCALHOST);
+        assert_eq!(
+            reply,
+            json!({"version":1,"ok":true,"data":{"url":format!("http://{addr}/")}})
+        );
+        let page = request(addr, "/", origin);
+        assert!(page.starts_with("HTTP/1.1 200") && page.contains("text/html"));
+        let runs = request(addr, "/api/runs", origin);
+        let (_, body) = runs.split_once("\r\n\r\n").unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(body).unwrap(),
+            json!({"ok":true,"data":{"runs":[],"next":null}})
+        );
+        assert!(request(addr, "/api/runs", "http://127.0.0.2").starts_with("HTTP/1.1 403"));
+        assert_eq!(self.dashboard_owner(), "1001 700");
+        self.run.record(json!({"test":"task_02_dashboard","name":self.name,"loopback":true,"history":true,"foreignOrigin":403}));
+        (client, addr)
+    }
+
+    fn dashboard_owner(&self) -> String {
+        self.exec(
+            "fix",
+            r#"for dir in /var/lib/yeti/exchange/dashboard-*; do
+                 if test -S "$dir/http.sock"; then stat -c '%u %a' "$dir"; fi
+               done"#,
+        )
     }
 
     fn boot(&self, cpus: u32) -> String {
@@ -314,7 +391,29 @@ fn con_05_native_lifecycle() {
     vm.reject(&["destroy"], "conflict");
     vm.reject(&["vm", "--", "remove", "fix"], "needs_retention");
     vm.verify(&base, &commits);
+    vm.reject(&["dashboard", "missing"], "not_found");
+    let (dashboard, address) = vm.dashboard();
+    vm.reject(
+        &["dashboard", "fix", "--port", &address.port().to_string()],
+        "conflict",
+    );
+    assert_eq!(vm.ok(&["vm", "--", "inspect", "fix"])["state"], "ready");
+    drop(dashboard);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !vm.dashboard_owner().is_empty() {
+        assert!(Instant::now() < deadline, "Guest dashboard did not stop");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let (mut dashboard, _) = vm.dashboard();
     vm.ok(&["stop"]);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while dashboard.0.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "Dashboard did not exit after stop"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
     assert_eq!(vm.ok(&["containers"])[0]["state"], "stopped");
     for op in ["start", "rebuild"] {
         assert_eq!(vm.ok(&[op])["id"], id);

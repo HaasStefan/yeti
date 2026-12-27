@@ -237,3 +237,49 @@ fn ax_01_invalid_discovery_is_local() {
         assert!(reply["message"].as_str().unwrap().contains("yeti help"));
     }
 }
+
+#[test]
+fn task_01_guest_dispatch_ignores_path() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let help = Socket::new().run(&["help"], 0);
+    assert_eq!(help["data"]["task_schema"], "yeti task schema");
+    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let client = dir.path().join("yeti");
+    let sibling = dir.path().join("yeti-task");
+    let checkout = dir.path().join("repo");
+    let decoy = checkout.join("yeti-task");
+    fs::copy(env!("CARGO_BIN_EXE_yeti"), &client).unwrap();
+    fs::create_dir(&checkout).unwrap();
+    fs::write(&decoy, "#!/bin/sh\nexit 33\n").unwrap();
+    fs::set_permissions(&decoy, fs::Permissions::from_mode(0o755)).unwrap();
+    let invoke = || {
+        Command::new(&client)
+            .env("PATH", &checkout)
+            .current_dir(&checkout)
+            .args(["task", "run", "web:test", "--warn-missing"])
+            .output()
+            .unwrap()
+    };
+    for linked in [false, true] {
+        if linked {
+            symlink(&decoy, &sibling).unwrap();
+        }
+        let result = invoke();
+        assert_eq!(result.status.code(), Some(3));
+        assert!(result.stderr.is_empty());
+        let reply: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(reply["error"], "unavailable");
+        assert_eq!(reply["action"], "check_guest_installation");
+    }
+    #[cfg(target_os = "linux")]
+    {
+        fs::remove_file(&sibling).unwrap();
+        fs::write(&sibling, "#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 5\n").unwrap();
+        fs::set_permissions(&sibling, fs::Permissions::from_mode(0o755)).unwrap();
+        let result = invoke();
+        assert_eq!(result.status.code(), Some(5));
+        assert_eq!(result.stdout, b"run\nweb:test\n--warn-missing\n");
+        assert!(result.stderr.is_empty());
+    }
+}

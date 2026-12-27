@@ -5,7 +5,7 @@ use crate::con_03_host::ACCELERATORS;
 use serde_json::{Map, Value, json};
 use yeti_protocol::{ErrorCode, VERSION};
 
-pub const COMMANDS: [(&str, &str, &str); 10] = [
+pub const COMMANDS: [(&str, &str, &str); 11] = [
     (
         "up",
         "yeti up [--name NAME] [--revision REV] [--include-dirty] [--image DIR] [--accel auto|kvm|hvf|whpx|tcg]",
@@ -44,6 +44,11 @@ pub const COMMANDS: [(&str, &str, &str); 10] = [
         "yeti export [--name NAME] WORKTREE BRANCH",
         "yeti export fix review/fix",
     ),
+    (
+        "dashboard",
+        "yeti dashboard [--name NAME] WORKTREE [--port PORT]",
+        "yeti dashboard fix --port 8080",
+    ),
 ];
 
 pub fn commands() -> Map<String, Value> {
@@ -52,7 +57,7 @@ pub fn commands() -> Map<String, Value> {
         .map(|&(op, usage, example)| {
             (
                 op.into(),
-                json!({"usage":usage, "example":example, "mutates":op != "containers"}),
+                json!({"usage":usage, "example":example, "mutates":!matches!(op, "containers" | "dashboard")}),
             )
         })
         .collect();
@@ -61,6 +66,9 @@ pub fn commands() -> Map<String, Value> {
     );
     commands["rebuild"]["description"] = json!(
         "Read .yeti/container.json again. Apply cpus, memoryMiB and packages with a matching image. Keep diskGiB unchanged. Do not import Git changes."
+    );
+    commands["dashboard"]["description"] = json!(
+        "Serve a ready worktree's task dashboard on 127.0.0.1. Use port 0 to select a free port. Open the printed URL and keep the client running. Press Ctrl+C to stop."
     );
     commands
 }
@@ -148,9 +156,12 @@ fn request(op: &str) -> Value {
     if op == "up" {
         fields["accel"] = json!({"enum":ACCELERATORS, "default":"auto"});
     }
-    if matches!(op, "export" | "exec") {
+    if matches!(op, "export" | "exec" | "dashboard") {
         fields["workspace"] = name();
         required.push("workspace");
+    }
+    if op == "dashboard" {
+        fields["port"] = json!({"type":"integer","minimum":0,"maximum":65535,"default":0});
     }
     if op == "export" {
         fields["branch"] = branch();
@@ -203,6 +214,9 @@ fn response(op: &str, errors: &Map<String, Value>) -> Value {
             json!({"exit_code":{"type":"integer"}, "stdout":{"type":"string"}, "stderr":{"type":"string"}}),
         ),
         "export" => object(json!({"commit":commit(), "branch":branch()})),
+        "dashboard" => object(
+            json!({"url":{"type":"string","pattern":r"^http://127\.0\.0\.1(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?/(?![\s\S])"}}),
+        ),
         _ => instance(op),
     };
     let codes: Vec<_> = errors.keys().collect();

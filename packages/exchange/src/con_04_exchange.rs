@@ -32,6 +32,10 @@ pub enum Action {
 pub(crate) enum Request {
     Ping {},
     Shutdown {},
+    Dashboard {
+        workspace: String,
+        port: u16,
+    },
     Sync {
         commit: String,
     },

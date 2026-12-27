@@ -68,7 +68,9 @@ fn main() {
     } else {
         assert!(has("-F") && has("none") && has("StrictHostKeyChecking=yes"));
         assert!(has("IdentityAgent=none") && has("PreferredAuthentications=publickey"));
-        assert!(has("root@127.0.0.1"));
+        assert!(has("-T") && has("-a") && has("-x") && has("ClearAllForwardings=yes"));
+        assert!(args.windows(2).any(|pair| pair == ["-e", "none"]));
+        assert_eq!(args.last().unwrap(), "root@127.0.0.1");
         assert!(
             fs::read_to_string("known_hosts")
                 .unwrap()

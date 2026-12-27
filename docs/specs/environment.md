@@ -13,8 +13,10 @@ Machine (KVM) support. The `env_01_vm` test boots two disposable
 virtual machines (VMs). Both import the `env_01_machine` module.
 Each machine formats a separate empty disk as ext4 at `/var/lib/yeti`.
 The `nodev` and `nosuid` options disable device files and set-user-ID
-execution on this disk. A private mount stops changes from propagating
-to other mount namespaces. Do not import this VM module on a live host.
+execution on this disk. The data mount must be shared with no master.
+This lets the host send unmount events to services that use a separate
+mount namespace. It does not give agents access to other views.
+Do not import this VM module on a live host.
 
 On the base machine, check the Git version and create a commit. Mount
 two OverlayFS views of one read-only base. Run one agent per view.
@@ -48,12 +50,17 @@ nix build --no-update-lock-file -L .#checks.x86_64-linux.d_01_vm
 ```
 
 Expect a new VM to run the four privileged [OverlayFS tests](overlay.md).
-The VM creates a root-owned Git repository and starts `yetid.service`.
+The VM creates a root-owned Git repository on a different filesystem.
+It mounts the repository read-only before it starts `yetid.service`.
 Alice and Bob each create a workspace named `same`. Each user commits
 to a private branch named `work`. The test checks the original files,
 the two commits and access to the shared objects.
 
-An open file or a private bind mount must block removal. The test
+Start a service with `PrivateTmp=yes` after creating a workspace.
+The service must see the initial mount. Expect normal removal to
+remove that mount while the service keeps running.
+
+An open file or an explicit private bind mount must block removal. The test
 restarts the service with the private mount active. It checks the last
 write in the saved copy. After cleanup, both users must still be able to
 commit in their saved copies. These are expected results, not a release
@@ -113,8 +120,11 @@ disk module. The service module does not create or format a disk.
 
 The module installs Git, `yeti` and `yetid`. It writes the grants to
 `/etc/yeti/config.json` and starts the [daemon](daemon.md) as root.
-The daemon uses the host mount namespace. Do not enable service
-settings that put it in a separate mount namespace.
+The module runs `mount --make-shared /var/lib/yeti`. Check the result
+with `findmnt -n -o PROPAGATION --mountpoint /var/lib/yeti`. Expect
+`shared` only. If the mount also has a master, use a separate ext4
+mount in the host namespace. Do not enable settings that put the
+daemon in a separate mount namespace.
 
 ## Release contract
 

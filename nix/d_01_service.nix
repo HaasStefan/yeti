@@ -81,7 +81,7 @@ in
         PrivateMounts = false;
         ExecStartPre = [
           "${pkgs.util-linux}/bin/findmnt -n -t ext4 -O rw,nodev,nosuid --mountpoint /var/lib/yeti"
-          "${pkgs.util-linux}/bin/mount --make-private /var/lib/yeti"
+          "${pkgs.util-linux}/bin/mount --make-shared /var/lib/yeti"
         ];
         ExecStart = "${cfg.package}/bin/yetid --config /etc/yeti/config.json";
         Restart = "on-failure";

@@ -50,6 +50,7 @@ def start_service() -> None:
     machine.wait_for_unit("yetid.service", timeout=timeout)
     machine.wait_until_succeeds(as_agent("alice", "yeti list"), timeout=timeout)
     machine.succeed(
+        f"findmnt -n -o PROPAGATION --mountpoint {root} | grep -x shared",
         'pid=$(systemctl show -p MainPID --value yetid.service); '
         'test "$(readlink /proc/$pid/ns/mnt)" = "$(readlink /proc/1/ns/mnt)"'
     )
@@ -111,7 +112,12 @@ with subtest("d_01_service_start"):
         f"git -C {repo} add data",
         f"echo dirty > {repo}/data",
         f"echo untracked > {repo}/extra",
+        f"mount --bind {repo} {repo}",
+        f"mount -o remount,bind,ro {repo}",
+        f"findmnt -n -O ro --mountpoint {repo}",
+        f'test "$(stat -c %d {repo})" != "$(stat -c %d {root})"',
     )
+    machine.fail(f"touch {repo}/write-test")
     original = machine.succeed(f"git -C {repo} rev-parse HEAD").strip()
     source = f"{root}/bases/demo/{original}"
     start_service()
@@ -183,6 +189,23 @@ with subtest("git_01_private_commits"):
     for user, path, tip in (("alice", alice, a_tip), ("bob", bob, b_tip)):
         assert cli(user, "inspect same")["path"] == path
         assert inside(user, path, "git rev-parse HEAD") == tip
+
+with subtest("d_01_private_tmp_unmount"):
+    idle = create("alice", "idle", original)
+    machine.succeed(
+        "systemd-run --unit=yeti-passive --service-type=exec --property=PrivateTmp=yes "
+        "/run/current-system/sw/bin/sleep infinity"
+    )
+    pid = machine.succeed("systemctl show -p MainPID --value yeti-passive.service").strip()
+    assert pid.isdecimal() and int(pid) > 1
+    machine.succeed(
+        f'test "$(readlink /proc/{pid}/ns/mnt)" != "$(readlink /proc/1/ns/mnt)"',
+        f"grep -F ' {idle} ' /proc/{pid}/mountinfo",
+    )
+    assert cli("alice", "remove idle") == {"name": "idle", "retained_path": None}
+    machine.succeed("systemctl is-active --quiet yeti-passive.service", f"test ! -e {idle}")
+    assert f" {idle} " not in machine.succeed(f"cat /proc/{pid}/mountinfo")
+    machine.succeed("systemctl stop yeti-passive.service")
 
 with subtest("d_01_busy_file_and_clean_removal"):
     clean = create("alice", "clean", original)

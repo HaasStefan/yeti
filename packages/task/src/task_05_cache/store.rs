@@ -1,22 +1,18 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OpenFlags, params};
-use rustix::fs::{
-    AtFlags, Dir, FlockOperation, Mode, OFlags, flock, open, openat, statat, unlinkat,
-};
-use rustix::io::Errno;
-use serde_json::{Value, json};
+use rustix::fs::{FlockOperation, Mode, OFlags, flock, open, openat};
 use tempfile::NamedTempFile;
 
 use super::{Cache, Hit, Node, Pending, Record, Workspace, digest, files};
 
-fn open_dir(path: &Path) -> Result<File> {
+pub(super) fn open_dir(path: &Path) -> Result<File> {
     Ok(File::from(open(
         path,
         OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -33,7 +29,7 @@ fn private_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn valid_hash(key: &str) -> bool {
+pub(super) fn valid_hash(key: &str) -> bool {
     key.len() == 64
         && key
             .bytes()
@@ -70,6 +66,9 @@ impl Cache {
                 project TEXT NOT NULL, weak TEXT NOT NULL, strong TEXT NOT NULL,
                 checksum TEXT NOT NULL, record BLOB NOT NULL,
                 PRIMARY KEY (project, weak, strong)
+             );
+             CREATE TABLE IF NOT EXISTS cache_revisions (
+                project TEXT PRIMARY KEY, revision INTEGER NOT NULL
              );
              CREATE TABLE IF NOT EXISTS cache_evidence (
                 project TEXT NOT NULL, checksum TEXT NOT NULL, record BLOB NOT NULL,
@@ -157,6 +156,9 @@ impl Cache {
     fn commit(&self, pending: Vec<Pending>, publish: bool) -> Result<()> {
         let lease = self.lease()?;
         let tx = self.db.unchecked_transaction()?;
+        if publish && !pending.is_empty() {
+            self.bump_revision()?;
+        }
         let mut artifacts = BTreeMap::new();
         for Pending {
             root,
@@ -199,55 +201,12 @@ impl Cache {
         Ok(())
     }
 
-    pub fn clear(&self) -> Result<Value> {
-        let lease = open_dir(&self.files)?;
-        match flock(&lease, FlockOperation::NonBlockingLockExclusive) {
-            Err(Errno::WOULDBLOCK) => {
-                let count: u64 = self.db.query_row(
-                    "SELECT count(*) FROM cache_entries WHERE project=?",
-                    [&self.project],
-                    |row| row.get(0),
-                )?;
-                return Ok(
-                    json!({"entries":0, "skipped":count, "reclaimedBytes":0, "failures":[]}),
-                );
-            }
-            result => result?,
-        }
-        let entries = self
-            .db
-            .execute("DELETE FROM cache_entries WHERE project=?", [&self.project])?;
-        let mut reclaimed = 0;
-        let mut failures = Vec::new();
-        for item in Dir::read_from(&lease)? {
-            let item = match item {
-                Ok(item) => item,
-                Err(error) => {
-                    failures.push(error.to_string());
-                    continue;
-                }
-            };
-            let name = item.file_name().to_string_lossy();
-            if valid_hash(&name) {
-                match remove_blob(&lease, &name) {
-                    Ok(size) => reclaimed += size,
-                    Err(error) => failures.push(format!("{name}: {error}")),
-                }
-            }
-        }
-        failures.sort();
-        Ok(json!({"entries":entries, "skipped":0, "reclaimedBytes":reclaimed, "failures":failures}))
+    pub(super) fn bump_revision(&self) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO cache_revisions VALUES (?, 1)
+             ON CONFLICT(project) DO UPDATE SET revision=revision+1",
+            [&self.project],
+        )?;
+        Ok(())
     }
-}
-
-fn remove_blob(dir: &File, name: &str) -> io::Result<u64> {
-    let meta = statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
-    unlinkat(dir, name, AtFlags::empty())?;
-    Ok(
-        if rustix::fs::FileType::from_raw_mode(meta.st_mode).is_file() && meta.st_nlink == 1 {
-            meta.st_size.unsigned_abs()
-        } else {
-            0
-        },
-    )
 }

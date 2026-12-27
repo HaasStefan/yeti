@@ -2,6 +2,9 @@ mod files;
 mod ownership;
 mod replay;
 mod store;
+mod task_08_inventory;
+
+pub use task_08_inventory::EvictionError;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;

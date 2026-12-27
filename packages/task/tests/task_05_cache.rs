@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tempfile::{TempDir, tempdir_in};
 use yeti_task::model::{Access, Task};
-use yeti_task::task_05_cache::{Cache, observe, weak};
+use yeti_task::task_05_cache::{Cache, EvictionError, observe, weak};
 
 fn workspace() -> Result<TempDir> {
     let dir = tempdir_in(".")?;
@@ -377,5 +378,192 @@ fn task_05_cache_replays_over_only_the_latest_owned_output_in_this_view() -> Res
     let previous = a.lookup(root, "build")?.unwrap();
     assert!(a.replay(root, &previous).is_err());
     assert_eq!(fs::read(root.join("out"))?, b"B");
+    Ok(())
+}
+
+#[test]
+fn task_08_cache_inventory_and_shared_eviction() -> Result<()> {
+    let state = tempdir_in(".")?;
+    let first = Cache::read_inventory(state.path(), "test", 0, 50)?;
+    assert_eq!(first["entryCount"], 0);
+    assert!(fs::read_dir(state.path())?.next().is_none());
+    let dir = workspace()?;
+    let root = dir.path();
+    let cache = Cache::open_for(state.path(), "test", root)?;
+    let mut pending = Vec::new();
+    for (task, files) in [
+        (
+            "a",
+            vec![("left", "common"), ("repeat", "common"), ("private", "abc")],
+        ),
+        ("b", vec![("right", "common")]),
+    ] {
+        let mut changes = Vec::new();
+        for (name, content) in files {
+            fs::write(root.join(name), content)?;
+            changes.push(observe(root, name, Access::Write)?);
+        }
+        pending.push(cache.stage(root, task, task, &changes)?);
+    }
+    cache.publish(pending)?;
+    let db = Connection::open(state.path().join("yeti.sqlite3"))?;
+    db.execute_batch(
+        "CREATE TABLE test_log(message TEXT); INSERT INTO test_log VALUES('preserve');",
+    )?;
+    let page = Cache::read_inventory(state.path(), "test", 0, 1)?;
+    assert_eq!(page["entryCount"], 2);
+    assert_eq!(page["artifactCount"], 2);
+    assert_eq!(page["artifactBytes"], 9);
+    assert_eq!(page["logicalBytes"], 21);
+    assert_eq!(page["nextOffset"], 1);
+    let next = cache.inventory(1, 1)?;
+    assert!(next["nextOffset"].is_null());
+    let ids = [&page, &next].map(|page| {
+        let row = &page["entries"][0];
+        (
+            row["taskId"].as_str().unwrap(),
+            row["id"].as_str().unwrap().to_owned(),
+        )
+    });
+    let ids = BTreeMap::from(ids);
+    assert_eq!(
+        cache.preview(Some(&[ids["a"].clone(), ids["b"].clone()]))?["sharedBytes"],
+        0
+    );
+    for (task, reclaimed, shared) in [("a", 3, 6), ("b", 6, 0)] {
+        let selection = Some(std::slice::from_ref(&ids[task]));
+        let preview = cache.preview(selection)?;
+        assert_eq!(preview["reclaimableBytes"], reclaimed);
+        assert_eq!(preview["sharedBytes"], shared);
+        assert_eq!(preview["artifactCount"], 1);
+        assert!(cache.lookup(root, task)?.is_some());
+        let result = cache.evict(selection, preview["token"].as_str().unwrap())?;
+        assert_eq!(
+            result,
+            json!({"entries":1, "reclaimedBytes":reclaimed, "skipped":0, "failures":[]})
+        );
+        assert!(cache.lookup(root, task)?.is_none());
+    }
+    assert_eq!(cache.inventory(0, 50)?["artifactBytes"], 0);
+    cache.verify_writer(root, "private", "a")?;
+    assert_eq!(fs::read(root.join("private"))?, b"abc");
+    assert_eq!(
+        db.query_row("SELECT message FROM test_log", [], |r| r
+            .get::<_, String>(0))?,
+        "preserve"
+    );
+    Ok(())
+}
+
+#[test]
+fn task_08_cache_stale_previews_and_leases() -> Result<()> {
+    let state = tempdir_in(".")?;
+    let dir = workspace()?;
+    let root = dir.path();
+    let cache = Cache::open(state.path(), "project")?;
+    let different = Cache::open(state.path(), "other")?;
+    let publish = |cache: &Cache| {
+        let write = observe(root, "src/a", Access::Write)?;
+        cache.publish(vec![cache.stage(root, "key", "task", &[write])?])
+    };
+    publish(&cache)?;
+    publish(&different)?;
+    let entry = cache.inventory(0, 10)?["entries"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let selection = Some(std::slice::from_ref(&entry));
+    let preview = cache.preview(selection)?;
+    let token = preview["token"].as_str().unwrap();
+    let error = |result: Result<serde_json::Value>, expected| {
+        assert_eq!(
+            result.unwrap_err().downcast_ref::<EvictionError>(),
+            Some(&expected)
+        );
+    };
+    error(
+        cache.preview(Some(&["../source".into()])),
+        EvictionError::Invalid,
+    );
+    error(
+        cache.preview(Some(&[entry.clone(), entry.clone()])),
+        EvictionError::Invalid,
+    );
+    error(different.preview(selection), EvictionError::Stale);
+    error(cache.evict(None, token), EvictionError::Stale);
+    let lease = cache.lookup(root, "key")?.unwrap();
+    error(cache.preview(selection), EvictionError::Busy);
+    error(cache.evict(selection, token), EvictionError::Busy);
+    drop(lease);
+    publish(&cache)?;
+    error(cache.evict(selection, token), EvictionError::Stale);
+    let preview = cache.preview(selection)?;
+    let db = Connection::open(state.path().join("yeti.sqlite3"))?;
+    db.execute_batch("CREATE TRIGGER stop_delete BEFORE DELETE ON cache_entries BEGIN SELECT RAISE(ABORT,'in use'); END;")?;
+    assert!(
+        cache
+            .evict(selection, preview["token"].as_str().unwrap())
+            .is_err()
+    );
+    assert!(cache.lookup(root, "key")?.is_some());
+    assert!(different.lookup(root, "key")?.is_some());
+    Ok(())
+}
+
+#[test]
+fn task_08_cache_protects_damaged_records_and_unsafe_artifacts() -> Result<()> {
+    let state = tempdir_in(".")?;
+    let dir = workspace()?;
+    let root = dir.path();
+    let cache = Cache::open(state.path(), "project")?;
+    for task in ["a", "b"] {
+        fs::write(root.join(task), "shared")?;
+        let write = observe(root, task, Access::Write)?;
+        cache.publish(vec![cache.stage(root, task, task, &[write])?])?;
+    }
+    let blob = artifact(state.path())?;
+    let orphan = blob.with_file_name(format!("{:x}", Sha256::digest(b"extra")));
+    fs::write(&orphan, "extra")?;
+    let db = Connection::open(state.path().join("yeti.sqlite3"))?;
+    db.execute("UPDATE cache_entries SET record=x'00' WHERE weak='b'", [])?;
+    let page = cache.inventory(0, 50)?;
+    assert_eq!(page["corruptCount"], 1);
+    for row in page["entries"].as_array().unwrap() {
+        let id = row["id"].as_str().unwrap().to_owned();
+        let selection = Some(std::slice::from_ref(&id));
+        if row["taskId"] == "a" {
+            let preview = cache.preview(selection)?;
+            assert_eq!(preview["skipped"], 1);
+            assert_eq!(preview["entries"], 0);
+        }
+    }
+    let damaged = page["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["taskId"].is_null())
+        .unwrap();
+    let ids = [damaged["id"].as_str().unwrap().to_owned()];
+    let preview = cache.preview(Some(&ids))?;
+    cache.evict(Some(&ids), preview["token"].as_str().unwrap())?;
+    assert!(cache.lookup(root, "a")?.is_some());
+    assert_eq!(cache.inventory(0, 50)?["orphanBytes"], 5);
+    let stale = cache.preview(None)?;
+    fs::remove_file(&blob)?;
+    assert_eq!(cache.inventory(0, 50)?["missingCount"], 1);
+    fs::write(&blob, "broken")?;
+    assert_eq!(cache.inventory(0, 50)?["corruptCount"], 1);
+    assert!(cache.evict(None, stale["token"].as_str().unwrap()).is_err());
+    fs::remove_file(&blob)?;
+    symlink(root.canonicalize()?.join("a"), &blob)?;
+    let linked = blob.with_file_name("a".repeat(64));
+    fs::hard_link(root.join("a"), &linked)?;
+    let preview = cache.preview(None)?;
+    assert_eq!(preview["reclaimableBytes"], 5);
+    let outcome = cache.evict(None, preview["token"].as_str().unwrap())?;
+    assert_eq!(outcome["reclaimedBytes"], 5);
+    assert_eq!(outcome["failures"].as_array().unwrap().len(), 2);
+    assert!(blob.is_symlink() && linked.exists() && !orphan.exists());
+    assert_eq!(fs::read(root.join("a"))?, b"shared");
     Ok(())
 }

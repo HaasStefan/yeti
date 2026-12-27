@@ -14,6 +14,7 @@ rustPlatform.buildRustPackage {
   version = manifest.workspace.package.version;
   outputs = [
     "out"
+    "benchmarks"
     "overlayTests"
   ];
   src = lib.fileset.toSource {
@@ -21,6 +22,7 @@ rustPlatform.buildRustPackage {
     fileset = lib.fileset.unions [
       ../Cargo.toml
       ../Cargo.lock
+      ../benchmarks
       ../packages
     ];
   };
@@ -40,8 +42,10 @@ rustPlatform.buildRustPackage {
   checkPhase = ''
     runHook preCheck
     export HOME="$NIX_BUILD_TOP/home"
-    mkdir -p "$HOME"
+    export TMPDIR="$NIX_BUILD_TOP/test-work"
+    mkdir -p "$HOME" "$TMPDIR"
     rustc --version
+    cc --version
     cargo --version
     cargo fmt --version
     cargo clippy --version
@@ -60,6 +64,9 @@ rustPlatform.buildRustPackage {
   postInstall = ''
     test -x "$out/bin/yeti"
     test -x "$out/bin/yetid"
+    mkdir -p "$benchmarks/bin"
+    mv "$out/bin/yeti-bench" "$benchmarks/bin/"
+    test -x "$benchmarks/bin/yeti-bench"
   '';
 
   meta.mainProgram = "yeti";

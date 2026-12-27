@@ -24,25 +24,12 @@ commit to a command. The research questions do not change the contracts.
 
 ## Code and checks
 
-**DOCS-01:** [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css)
-passed the [manual checks](specs/brand.md#manual-checks) in both themes.
+| ID | Code | Checks |
+| --- | --- | --- |
+| FACT-01 | [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
+| DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) | [Manual checks](specs/brand.md#manual-checks) passed in both themes |
+| ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) | [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) runs [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py): `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
+| D-01 | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/src/d_01_protocol.rs) | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/tests/d_01_protocol.rs): requests, replies and frame limits |
+| CLI-01 | [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/src/cli_01_client.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/tests/cli_01_commands.rs): commands, exit status and lost replies |
 
-The D-01 and CLI-01 tests cover the protocol and local sockets. Both
-features still need tests with the real service.
-
-**D-01:** [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/src/d_01_protocol.rs)
-and [d_01_protocol.rs integration tests](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/tests/d_01_protocol.rs):
-
-- `d_01_requests_reject_extra_fields_and_bad_types`
-- `d_01_checks_peer_names_and_revisions`
-- `d_01_limits_frames_and_requires_a_line_feed`
-- `d_01_replies_match_the_operation_and_recovery_state`
-- `d_01_replies_reject_inconsistent_records_and_unknown_fields`
-
-**CLI-01:** [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/src/cli_01_client.rs)
-and [cli_01_commands.rs integration tests](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/tests/cli_01_commands.rs):
-
-- `cli_01_sends_each_command_and_prints_success`
-- `cli_01_preserves_daemon_errors_and_exit_status`
-- `cli_01_rejects_bad_arguments_before_connection`
-- `cli_01_reports_missing_service_lost_reply_and_malformed_reply`
+D-01 and CLI-01 still need tests with the real service.

@@ -75,7 +75,7 @@ caller's numeric user ID.
 
 ## AX-01: Offline discovery
 
-[Feature map](../feature-map.md) · In progress · [#25](https://github.com/HaasStefan/yeti/issues/25)
+[Feature map](../feature-map.md) · Implemented · [#25](https://github.com/HaasStefan/yeti/issues/25)
 
 Run `yeti --help` or `yeti help` for usage and examples. Run `yeti schema`
 for all four service commands or `yeti schema create` for only `create`.

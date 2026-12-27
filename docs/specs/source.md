@@ -1,6 +1,6 @@
 # WT-01: Committed source
 
-[Feature map](../feature-map.md) · In progress · [#5](https://github.com/HaasStefan/yeti/issues/5)
+[Feature map](../feature-map.md) · Implemented · [#5](https://github.com/HaasStefan/yeti/issues/5)
 
 A **base** is the file tree from one commit. The [daemon](daemon.md)
 selects an operator-registered repository and checks the caller's access.

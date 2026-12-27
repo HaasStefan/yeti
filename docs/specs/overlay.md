@@ -1,6 +1,6 @@
 # WT-02: Writable views
 
-[Feature map](../feature-map.md) · In progress
+[Feature map](../feature-map.md) · Implemented · [#3](https://github.com/HaasStefan/yeti/issues/3)
 
 Linux OverlayFS combines directories at a mount point. Each workspace uses:
 
@@ -17,6 +17,9 @@ Allocate a new upper and an empty work directory on the same writable
 filesystem. Never share a pair between mounts. Keep the backing directories
 out of agent paths. Place the merged mount inside a service-controlled
 directory that only its owner can traverse among agents.
+Directory permissions protect these paths. [Shared mount propagation](daemon.md#service)
+lets the kernel send unmount events to other mount namespaces. It does
+not grant access to the directories.
 
 The agent must own the merged root and `.git`. Files and directories in
 the view must permit owner operations, including mode changes and explicit
@@ -57,8 +60,8 @@ and [shutdown notifications](https://github.com/torvalds/linux/blob/v6.18/fs/not
 
 ## VM checks
 
-Run this proposed check as root in the disposable VM. Set
-`YETI_OVERLAY_TEST_DIR` to a root-owned directory on the private ext4
+Run this check as root in the [disposable VM](environment.md#test-the-service). Set
+`YETI_OVERLAY_TEST_DIR` to a root-owned directory on the dedicated ext4
 disk. Permit traversal, not writes, by the test users on this path and
 its parents. Run `cargo test -p yeti-worktree --test wt_02_overlay -- --ignored`.
 Expect all four checks to pass. A failed check keeps its fixture for

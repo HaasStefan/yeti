@@ -1,6 +1,6 @@
 # D-01: Daemon and recovery
 
-[Feature map](../feature-map.md) · In progress · [#9](https://github.com/HaasStefan/yeti/issues/9)
+[Feature map](../feature-map.md) · Implemented · [#9](https://github.com/HaasStefan/yeti/issues/9)
 
 The [NixOS service](environment.md) owns the workspace registry, permissions,
 mounts and cleanup. The [CLI](cli.md) sends requests. It cannot perform

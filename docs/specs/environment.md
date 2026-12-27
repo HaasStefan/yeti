@@ -1,6 +1,6 @@
 # ENV-01: NixOS machine
 
-[Feature map](../feature-map.md) · In progress · [#4](https://github.com/HaasStefan/yeti/issues/4)
+[Feature map](../feature-map.md) · Implemented · [#4](https://github.com/HaasStefan/yeti/issues/4)
 
 Use one NixOS Linux configuration for development and integration tests.
 NixOS describes the machine in files. Users can import the same configuration

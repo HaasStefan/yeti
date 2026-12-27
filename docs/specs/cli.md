@@ -1,6 +1,6 @@
 # CLI-01: Command line
 
-[Feature map](../feature-map.md) · In progress · [#8](https://github.com/HaasStefan/yeti/issues/8)
+[Feature map](../feature-map.md) · Implemented · [#8](https://github.com/HaasStefan/yeti/issues/8)
 
 Use the command-line interface (CLI) to send one request to the daemon.
 The CLI needs no prompts, elevated privileges or direct access to layers.

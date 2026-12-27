@@ -1,6 +1,6 @@
 # GIT-01: Private Git state
 
-[Feature map](../feature-map.md) · In progress · [#6](https://github.com/HaasStefan/yeti/issues/6)
+[Feature map](../feature-map.md) · Implemented · [#6](https://github.com/HaasStefan/yeti/issues/6)
 
 A Git object holds data such as a file or a commit. A **ref** gives an
 object a name, such as a branch. The **index** records what the next

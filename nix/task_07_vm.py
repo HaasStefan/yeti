@@ -52,6 +52,45 @@ def api(origin: str, route: str, payload: dict | None = None) -> dict:
     return reply["data"]
 
 
+def start_dashboard(path: str, unit: str) -> str:
+    address = f"/home/alice/{unit}.url"
+    machine.succeed(
+        f"systemd-run --unit={unit} --uid=alice --gid=alice --setenv=PATH=/run/current-system/sw/bin "
+        f"--working-directory={path} /bin/sh -c 'exec yeti task serve --port 0 > {address}'"
+    )
+    machine.wait_until_succeeds(f"test -s {address}", timeout=datetime.timedelta(seconds=30))
+    url = json.loads(inside("/", f"cat {address}"))["data"]["url"]
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d+/", url), url
+    return url.rstrip("/")
+
+
+def resource_windows(origin: str, observed: dict) -> dict[str, tuple[int, int]]:
+    run_id = observed["run"]["id"]
+    events = api(origin, f"runs/{run_id}/events?limit=1")
+    assert events["events"][0]["sequence"] == events["next"]
+    timeline = events["events"]
+    while events["next"] < observed["sequence"]:
+        after = events["next"]
+        events = api(origin, f"runs/{run_id}/events?after={after}&limit=500")
+        assert after < events["next"] <= observed["sequence"], events
+        timeline.extend(events["events"])
+    windows = {}
+    for attempt in observed["attempts"]:
+        points = [
+            event
+            for event in timeline
+            if event["kind"] == "resource"
+            and event["taskId"] == attempt["taskId"]
+            and event["attempt"] == attempt["attempt"]
+        ]
+        assert len(points) >= 2 and points[-1]["data"]["cpuMs"] == attempt["cpuMs"], points
+        for point in points:
+            assert attempt["startMs"] <= point["elapsedMs"] <= attempt["endMs"], point
+            assert point["data"]["cpuMs"] >= 0 and point["data"]["memoryKiB"] >= 0, point
+        windows[attempt["taskId"]] = (points[0]["elapsedMs"], points[-1]["elapsedMs"])
+    return windows
+
+
 graph = r"""
 const compile: string = "build"
 export default ({ graph, task }) => graph([
@@ -164,41 +203,15 @@ with subtest("task_01_failure_and_history"):
     inside(first, "test -d /var/lib/yeti/tasks/1001/guest-check")
 
 with subtest("task_02_dashboard_api"):
-    machine.succeed(
-        "systemd-run --unit=dashboard --uid=alice --gid=alice --setenv=PATH=/run/current-system/sw/bin "
-        f"--working-directory={first} /bin/sh -c 'exec yeti task serve --port 0 > /home/alice/url'"
-    )
-    machine.wait_until_succeeds("test -s /home/alice/url", timeout=datetime.timedelta(seconds=30))
-    url = json.loads(inside("/", "cat /home/alice/url"))["data"]["url"]
-    assert re.fullmatch(r"http://127\.0\.0\.1:\d+/", url), url
-    origin = url.rstrip("/")
-    assert "<title>Yeti Task</title>" in inside("/", f"curl -fsS {url}")
+    origin = start_dashboard(first, "dashboard")
+    assert "<title>Yeti Task</title>" in inside("/", f"curl -fsS {origin}/")
     for asset in ("app.js", "style.css"):
-        inside("/", f"curl -fsS {url}{asset} -o /dev/null")
+        inside("/", f"curl -fsS {origin}/{asset} -o /dev/null")
     assert api(origin, "runs?limit=1")["runs"][0]["id"] == latest["id"]
     observed = api(origin, f"runs/{cold}")
     assert observed["taskCount"] == 4
-    events = api(origin, f"runs/{cold}/events?limit=1")
-    assert events["events"][0]["sequence"] == events["next"]
-    timeline = events["events"]
-    while events["next"] < observed["sequence"]:
-        after = events["next"]
-        events = api(origin, f"runs/{cold}/events?after={after}&limit=500")
-        assert after < events["next"] <= observed["sequence"], events
-        timeline.extend(events["events"])
     assert len(observed["attempts"]) == 2, observed
-    for attempt in observed["attempts"]:
-        points = [
-            event
-            for event in timeline
-            if event["kind"] == "resource"
-            and event["taskId"] == attempt["taskId"]
-            and event["attempt"] == attempt["attempt"]
-        ]
-        assert len(points) >= 2 and points[-1]["data"]["cpuMs"] == attempt["cpuMs"], points
-        for point in points:
-            assert attempt["startMs"] <= point["elapsedMs"] <= attempt["endMs"], point
-            assert point["data"]["cpuMs"] >= 0 and point["data"]["memoryKiB"] >= 0, point
+    assert set(resource_windows(origin, observed)) == {"build", "test"}
     logs = api(origin, f"runs/{cold}/logs?task=build&attempt=1&stream=stdout")
     assert logs["text"] == "compiled\n", logs
     query = {"runId": warm, "snapshotVersion": 1, "sequence": "latest", "selected": "test"}
@@ -212,6 +225,70 @@ with subtest("task_02_dashboard_api"):
         ("test", "hit"),
     ]
     machine.succeed("systemctl stop dashboard.service")
+
+with subtest("task_02_worker_lint_overlap"):
+    lint = worktree("lints")
+    lint_graph = r"""
+    export default ({ graph, task }) => graph(["a", "b", "c", "d"].map(name => task({
+      id: `lint:${name}`, kind: "lint", cpu: 1, memoryMiB: 128,
+      command: ["sh", "-ec", `read -r script < ${name}.sh; { echo "$script"; sleep 3; } | sh -n`]
+    })))
+    """
+    settings = {
+        "version": 1,
+        "project": "lint-check",
+        "cpu": 4,
+        "memoryMiB": 512,
+        "maxParallelism": 4,
+    }
+    inside(
+        lint,
+        'mkdir .yeti; for name in a b c d; do echo "echo $name" > "$name.sh"; done; '
+        f"printf %s {shlex.quote(json.dumps(settings))} > .yeti/task.json; "
+        f"printf %s {shlex.quote(lint_graph)} > .yeti/tasks.ts",
+    )
+    lint_id = task(lint, "run")["runId"]
+    origin = start_dashboard(lint, "lint-dashboard")
+    observed = api(origin, f"runs/{lint_id}")
+    attempts = observed["attempts"]
+    assert len(attempts) == 4 and observed["run"]["state"] == "succeeded", observed
+    assert all(a["cache"] == "miss" and a["exitCode"] == 0 for a in attempts), attempts
+    lanes = {a["taskId"]: a["worker"] for a in attempts}
+    assert set(lanes) == {"lint:a", "lint:b", "lint:c", "lint:d"}, lanes
+    assert set(lanes.values()) == {1, 2, 3, 4}, lanes
+    windows = resource_windows(origin, observed)
+    last_start = max(start for start, _ in windows.values())
+    assert last_start < min(end for _, end in windows.values()), windows
+    print("task_02_worker_lint_overlap", lanes, windows)
+    lint_query = {
+        "runId": lint_id,
+        "snapshotVersion": 1,
+        "sequence": observed["sequence"],
+        "filters": [{"field": "kind", "value": "lint"}],
+    }
+    page = api(origin, "graph", {"requestId": "lints", "query": lint_query, "limit": 1})
+    paged = {}
+    while True:
+        (node,) = page["nodes"]
+        assert node["kind"] == "lint" and not page["edges"], page
+        assert node["id"] in lanes and node["id"] not in paged, page
+        paged[node["id"]] = node["attempts"][0]["worker"]
+        if page["next"] is None:
+            break
+        cursor = {
+            "requestId": f"lints-{len(paged)}",
+            "viewId": page["viewId"],
+            "cursor": page["next"],
+            "limit": 1,
+        }
+        page = api(origin, "graph", cursor)
+    assert paged == lanes, paged
+    selected = next(name for name, lane in lanes.items() if lane == 4)
+    lint_query["filters"] = [{"field": "id", "value": selected}]
+    filtered = api(origin, "graph", {"requestId": "one-lint", "query": lint_query})
+    (node,) = filtered["nodes"]
+    assert node["id"] == selected and node["attempts"][0]["worker"] == 4, filtered
+    machine.succeed("systemctl stop lint-dashboard.service")
 
 with subtest("task_05_cache_clear"):
     cleared = task(second, "cache clear")

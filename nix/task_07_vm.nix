@@ -11,7 +11,7 @@
       ./task_01_guest.nix
     ];
     virtualisation = {
-      cores = 2;
+      cores = 4;
       memorySize = 4096;
       emptyDiskImages = lib.mkForce [
         {

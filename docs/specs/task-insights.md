@@ -218,6 +218,14 @@ history. Never delete an active run.
 
 ## Acceptance checks
 
+- **Guest validation pending:** `task_02_worker_lint_overlap` in the
+  [Task VM](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py)
+  runs four independent shell syntax checks in a fresh worktree. Hold
+  each input pipe open briefly to keep the checks active. Give each
+  task one CPU and 128 MiB. Allow four tasks at once. Use the first
+  and last `resource` events for each attempt to check that all four
+  measured intervals overlap. Expect lanes 1 through 4. Page the lint
+  tasks and filter to the task on lane 4. Expect no lane changes.
 - Start four tasks of kind `lint` at the same time. In **Workers**,
   expect four distinct lanes with the same color. Filter to one task
   and page one task at a time. Expect the original lane in each case.

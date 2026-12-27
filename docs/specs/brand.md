@@ -25,3 +25,18 @@ themes on a phone and a desktop.
 4. Move the pointer over links and buttons. Use Tab to move between
    controls. Check for visible hover and focus indicators. If a check
    fails, correct the style or image and repeat the checks.
+
+## DOCS-02: Roadmap
+
+[Feature map](../feature-map.md) · Verified · [#21](https://github.com/HaasStefan/yeti/issues/21)
+
+Link the [roadmap](../roadmap.md) from the top navigation and the sidebar. List Yeti
+Worktrees first as the current project. List Yeti Containers, Yeti Task
+and Yeti CI as proposals, in that order. Use unnumbered cards for
+supporting work. Link each entry to its issue.
+
+### Roadmap checks
+
+Build the site. Open the roadmap from both menus. Follow all seven links
+and check the issue titles. In both themes, check keyboard focus and
+confirm that the cards fit on a desktop and stack on a phone.

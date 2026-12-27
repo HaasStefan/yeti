@@ -1,0 +1,20 @@
+.roadmap .vp-doc ol li::marker {
+  font-weight: 600;
+}
+
+.roadmap .vp-doc ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.roadmap .vp-doc ul li {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}

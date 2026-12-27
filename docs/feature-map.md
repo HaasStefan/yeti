@@ -9,6 +9,7 @@ the experiment has no result yet.
 | --- | --- | --- | --- |
 | FACT-01 | [Software factory](specs/factory.md) | In progress | [#15](https://github.com/HaasStefan/yeti/issues/15) |
 | DOCS-01 | [Website brand](specs/brand.md) | Verified | [#16](https://github.com/HaasStefan/yeti/issues/16) |
+| DOCS-02 | [Roadmap](specs/brand.md#docs-02-roadmap) | Verified | [#21](https://github.com/HaasStefan/yeti/issues/21) |
 | ENV-01 | [NixOS machine](specs/environment.md) | In progress | [#4](https://github.com/HaasStefan/yeti/issues/4) |
 | WT-01 | [Committed source](specs/source.md) | In progress | [#5](https://github.com/HaasStefan/yeti/issues/5) |
 | WT-02 | [Writable views](specs/overlay.md) | In progress | [#3](https://github.com/HaasStefan/yeti/issues/3) |
@@ -28,6 +29,7 @@ commit to a command. The research questions do not change the contracts.
 | --- | --- | --- |
 | FACT-01 | [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
 | DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) | [Manual checks](specs/brand.md#manual-checks) passed in both themes |
+| DOCS-02 | [Roadmap](roadmap.md) · [docs_02_roadmap.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_02_roadmap.css) | [Roadmap checks](specs/brand.md#roadmap-checks) passed in both themes |
 | ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) | [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) runs [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py): `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
 | D-01 | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/src/d_01_protocol.rs) | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/yeti/protocol/tests/d_01_protocol.rs): requests, replies and frame limits |
 | CLI-01 | [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/src/cli_01_client.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/yeti/cli/tests/cli_01_commands.rs): commands, exit status and lost replies |

@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {clipInterval, cursorSample, layout, metrics, parseFilters, recordEvents, retryBounds, retryConnector, taskColor, term, ticks, timeRange, utilization, visibleTask, workerRows} from "../app.js"
+import {bindTimeDrag, canResumeDependencies, clipInterval, cursorSample, guestUtilization, layout, metrics, parseFilters, recordEvents, retryConnector, taskColor, taskCursor, term, ticks, timeRange, touchTarget, utilization, viewportFor, visibleTask, workerRows} from "../app.js"
 
 test("task_02_filters preserve IDs, missing fields and quoted NFC metadata", () => {
   const filters = parseFilters('web:test name:"Bu\\\"ild UI" package:? tag:ci labels.owner:Jose\u0301 state:failed cache:miss')
@@ -56,6 +56,39 @@ test("task_02_selection restores a visible task and clears the inspector for an 
   assert.equal(visibleTask(nodes, "test", "compile"), nodes[1])
   assert.equal(visibleTask(nodes, "prepare", "compile"), nodes[0])
   assert.equal(visibleTask([], "compile", "prepare"), undefined)
+})
+
+test("task_02_dependency_focus reuses only a page focused on the requested task", () => {
+  const page = {nodes: Array.from({length: 7}, (_, i) => ({id: `t${i + 2}`}))}
+  const scope = {selected: "t5", direction: "both", depth: 3}
+  assert.equal(canResumeDependencies(scope, page, "t8"), false)
+  assert.equal(canResumeDependencies(scope, page, "t5"), true)
+  assert.equal(canResumeDependencies({...scope, from: "t2"}, page, "t5"), false)
+  assert.equal(canResumeDependencies(scope, {nodes: [{id: "t8"}]}, "t5"), false)
+})
+
+test("task_02_task_cursor stops task paging when only graph edges remain", () => {
+  const page = {nodes: Array(77), edges: Array(100), next: "graph-cursor"}
+  assert.equal(taskCursor(page, 0, 100, 500), null)
+  page.nodes = Array(100)
+  assert.equal(taskCursor(page, 0, 100, 200), "graph-cursor")
+  assert.equal(taskCursor(page, 1, 100, 200), null)
+  assert.equal(page.next, "graph-cursor")
+})
+
+test("task_02_viewport keeps timeline scroll independent of other views and pending pages", () => {
+  const timeline = {index: 0, top: 400}
+  const rows = {scrollTop: 425}
+  const painted = {mode: "waterfall", view: timeline, index: 0, viewport: rows}
+  const logs = {mode: "logs", view: timeline, index: 0, viewport: {scrollTop: 900}}
+  const position = shown => viewportFor(shown, "waterfall", timeline)?.scrollTop ?? timeline.top
+  assert.equal(position(painted), 425)
+  assert.equal(position(logs), 400)
+  assert.equal(position(undefined), 400)
+  assert.equal(position({...painted, mode: "workers"}), 400)
+  assert.equal(position({...painted, view: {...timeline}}), 400)
+  timeline.index = 1
+  assert.equal(position(painted), 400)
 })
 
 test("task_02_mobile ranks flow down without shrinking tasks or overlapping siblings", () => {
@@ -150,18 +183,76 @@ test("task_02_time_range normalizes reverse drags, keeps pan width and clips int
   assert.deepEqual(clipInterval(75, 95, range), {left: .75, right: 1})
   assert.equal(clipInterval(0, 60, range), null)
   assert.equal(clipInterval(80, 81, range), null)
+  assert.equal(touchTarget(42, 57, 0, 57, 398), 33)
+  assert.equal(touchTarget(42, 57, 42, 398, 398), 42)
 })
 
-test("task_02_retry_connector bends between adjacent and cross-lane attempts only when both are visible", () => {
-  for (const boundary of [0, 50, 100]) {
-    const [end, start] = retryBounds(boundary, boundary, 100)
-    assert(end >= 3 && start <= 97 && start > end)
-  }
-  assert.deepEqual(retryBounds(30, 70, 100), [30, 70])
-  const end = {x: 30, y: 14}
-  const same = retryConnector(end, {x: 42, y: 14})
-  assert.match(same, /^M30 14 C\d+ (?!14 )\d+ .*42 14$/)
-  assert.match(retryConnector(end, {x: 30, y: 79}), /^M30 14 C\d+ 14 \d+ 79 30 79$/)
+test("task_02_retry_connector routes below touching and cross-lane attempts only when both are visible", () => {
+  const end = {left: 0, right: 60, bottom: 14}
+  const next = {left: 60, right: 130, bottom: 14}
+  const same = retryConnector(end, next)
+  const [x, y, , bend] = same.match(/[\d.]+/g).map(Number)
+  assert(x > end.left && x < end.right && y === end.bottom && bend > y)
+  const cross = retryConnector(end, {...next, bottom: 79})
+  const [u, v] = cross.match(/[\d.]+/g).map(Number).slice(-2)
+  assert(u > next.left && u < next.right && v === 79)
+  assert.match(cross, /Q.*V.*Q/)
   assert.equal(retryConnector(null, end), null)
   assert.equal(retryConnector(end, null), null)
+})
+
+test("task_02_live_overview defers refresh through movement and flushes once on release or cancel", () => {
+  for (const finish of ["onpointerup", "onpointercancel", "onlostpointercapture"]) {
+    const target = {isConnected: true, setPointerCapture() {}}
+    const redraws = []
+    const event = {pointerId: 1, isPrimary: true, button: 0}
+    let end = 2
+    const defer = bindTimeDrag(target, () => ({}), (event, drag) => {
+      drag.moved = true
+      end = event.clientX
+    }, assert.fail, () => redraws.push(end))
+    target.onpointerdown(event)
+    target.onpointermove({...event, clientX: 5})
+    assert(defer())
+    assert(defer())
+    target.onpointerup({...event, pointerId: 2})
+    assert.deepEqual(redraws, [])
+    target.onpointermove({...event, clientX: 8})
+    target[finish]({...event, clientX: 9})
+    target.onlostpointercapture(event)
+    assert.deepEqual(redraws, [finish === "onpointerup" ? 9 : 8])
+    assert(!defer())
+  }
+})
+
+test("task_02_guest_resource tracks guest work independent of tasks, stopping at telemetry loss", () => {
+  const store = {sequence: 0, time: 0, tasks: new Map()}
+  const guest = (sequence, time, cpu, memory) => ({...point(time, cpu, memory), kind: "guestResource", sequence, attempt: null})
+  const events = [guest(1, 0, 0, 1024), guest(2, 100, 150, 2048),
+    {kind: "guestResourceUnavailable", elapsedMs: 150, sequence: 3},
+    guest(4, 300, 240, 4096), guest(5, 300, 240, 4096), guest(6, 400, 240, 4096)]
+  recordEvents(store, events)
+  recordEvents(store, events)
+  const {segments} = guestUtilization(store.guest)
+  assert.equal(segments.length, 2)
+  assert.deepEqual(cursorSample(segments, 50), {cores: 1.5, memoryMiB: 1.5})
+  assert.equal(cursorSample(segments, 200), null)
+  assert.deepEqual(cursorSample(segments, 350), {cores: 0, memoryMiB: 4})
+  assert.equal(cursorSample(segments, 401), null)
+  assert.deepEqual(guestUtilization(events.slice(3, 5)).segments, [])
+})
+
+test("task_02_idle_baseline reports idle and cache-only zeros, never a missing execution sample", () => {
+  const tasks = [task([], [{attempt: 1, startMs: 0, endMs: 100, cache: "hit"}]),
+    task([], [{attempt: 1, startMs: 100, endMs: 200}]),
+    task([point(160, 0, 1024), point(300, 280, 2048)], [{attempt: 1, startMs: 160, endMs: 300}])]
+  const {segments} = utilization(tasks, node => node.events, 400)
+  const idle = {cores: 0, memoryMiB: 0}
+  assert.deepEqual(cursorSample(segments, 50), idle)
+  assert.equal(cursorSample(segments, 100), null)
+  assert.equal(cursorSample(segments, 120), null)
+  assert.equal(cursorSample(segments, 175), null)
+  assert.equal(cursorSample(segments, 220).cores, 2)
+  assert.deepEqual(cursorSample(segments, 350), idle)
+  assert.deepEqual(cursorSample(utilization([tasks[0]], node => node.events, 400).segments, 25), idle)
 })

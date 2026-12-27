@@ -172,16 +172,20 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 #filterHelp code:not(:last-child) { display: block; font-size: 11px; margin: 6px 0; color: var(--deep) }
 .popover label { display: flex; align-items: center; justify-content: space-between; gap: 8px }
 .popover label :is(input, select) { width: 72% }
-#filters, #page, #connections { padding: 5px var(--pad); font-size: 12px; border-bottom: 1px solid var(--line); max-height: 20dvh; overflow-y: auto }
+#filters, #page, #connections { flex: none; padding: 5px var(--pad); font-size: 12px; border-bottom: 1px solid var(--line); max-height: 20dvh; overflow-y: auto }
 .tag { font: 11.5px var(--mono); padding: 3px 6px; background: var(--hover); min-height: 24px }
 .workspace { display: flex; flex: 1; min-height: 0 }
 #canvas { min-height: 0; overflow: auto; overscroll-behavior: contain; position: relative; margin: 0 var(--pad) }
 #canvas[aria-busy="true"] { cursor: progress }
 #canvas:focus-visible { outline-offset: -2px }
-.timeline { --fixed: 196px; position: relative; isolation: isolate; padding-bottom: 1px }
+#canvas:has(> .timeline) { display: flex; flex-direction: column; overflow: hidden }
+.timeline { --fixed: 196px; position: relative; isolation: isolate; padding-bottom: 1px; display: flex; flex-direction: column; min-height: 0 }
+.timeline > .lane { flex: none; margin-right: var(--gutter, 0px) }
+#taskRows { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin }
+#taskRows:focus-visible { outline-offset: -2px }
+.rowContent { position: relative }
 .lane { display: grid; grid-template-columns: var(--fixed) minmax(0, 1fr); border-bottom: 1px solid var(--subtle); min-height: 25px }
 .fixed { display: flex; align-items: center; gap: 7px; padding: 1px 16px 1px 1px; text-align: left; justify-content: flex-start; font-weight: 500; border-radius: 0; min-height: 24px }
-.fixed .status { width: 12px; height: 12px }
 @media (min-width: 761px) {
   button.fixed { margin-right: 12px; padding-right: 4px }
 }
@@ -200,20 +204,27 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .span, .queue { position: absolute }
 .mark, .pattern { background-color: var(--accent, var(--muted)); height: 12px; border-radius: 2px; min-width: 3px }
 .span { min-height: 24px; min-width: 3px; padding: 0; color: var(--snow); font: 10px var(--mono); white-space: nowrap }
-.mark { display: flex; gap: 5px; justify-content: center; align-items: center; width: 100%; overflow: hidden }
-.span svg, #patterns svg { width: 11px; height: 11px; stroke-width: 2.5 }
-.span:not(:disabled):hover { background-color: transparent; color: white; filter: brightness(.9) }
-.span[aria-pressed="true"] .mark { outline: 1.5px solid var(--deep); outline-offset: 1.5px }
-.span.failed .mark, .pattern.failed { background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #0002 4px 6px) }
-.span.failed .mark svg { background: var(--error-fill); border-radius: 50%; stroke-width: 3 }
+.mark { position: absolute; z-index: 1; display: flex; gap: 5px; justify-content: center; align-items: center; width: 100%; overflow: hidden }
+.span:not(:disabled):hover { background-color: transparent; color: white }
+.span:hover .mark { filter: brightness(.95) }
+.hasRetry { padding-bottom: 9px }
+.hasRetry .mark { border-radius: 4px }
+.hasRetry .span { font: 550 11px/1 "Host Grotesk Variable", system-ui, sans-serif }
+.hasRetry .mark { height: 16px }
+.span.chainActive .mark { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent) }
+.span[aria-pressed="true"] .mark { outline: 1.5px solid var(--text); outline-offset: 1.5px }
+.span.failed .mark, .pattern.failed { background: color-mix(in srgb, var(--accent, var(--axis)) 12%, var(--base)); color: color-mix(in srgb, var(--accent, var(--axis)) 46%, var(--text)); border: 1px solid color-mix(in srgb, var(--accent, var(--axis)) 76%, var(--text)) }
+.span.failed.chainActive .mark { background: color-mix(in srgb, var(--accent) 19%, var(--base)) }
 .span.replay .mark, .pattern.replay { color: var(--ink); background: #eceef1; box-shadow: inset 0 0 0 1px #a6adb6 }
 .running .mark, .pattern.running { border-right: 3px double white }
 .worker { min-height: 26px }
 .worker .mark { height: 17px; font: 550 11.5px/1.2 "Host Grotesk Variable", system-ui, sans-serif; border-radius: 3px }
 .blockName { overflow: hidden; text-overflow: ellipsis; padding: 0 4px }
+.blockName.compact { padding: 0 1px; font-size: 10px; letter-spacing: -.02em }
 .blockName:empty { display: none }
-.worker .span:is(.retry,.failed) .blockName { padding-left: 0 }
-.timeline .retryLink { position: absolute; inset: 0 0 0 var(--fixed); width: calc(100% - var(--fixed)); height: 100%; pointer-events: none; stroke: var(--brand); stroke-width: 1.8px; z-index: 2; filter: drop-shadow(0 1px var(--base)) }
+.timeline .retryLink { position: absolute; inset: 0 0 0 var(--fixed); width: calc(100% - var(--fixed)); height: 100%; pointer-events: none; z-index: 2 }
+.retryLink path { stroke: color-mix(in srgb, var(--accent) 60%, var(--axis)); stroke-width: 1.35px; filter: drop-shadow(1px 0 var(--base)) drop-shadow(-1px 0 var(--base)) }
+.retryLink path.chainActive { stroke: color-mix(in srgb, var(--accent) 77%, var(--text)); stroke-width: 2px }
 .timeCursor { position: absolute; width: 1px; background: var(--text); opacity: .72; z-index: 3; pointer-events: none }
 .timeStamp { position: absolute; pointer-events: none; padding: 2px 6px; background: var(--text); color: var(--base); transform: translateX(-50%); white-space: nowrap; font-size: 11px; border-radius: 4px }
 .timeTip { display: grid; gap: 4px; position: fixed; z-index: 8; pointer-events: none; border: 1px solid var(--border); border-radius: 7px; padding: 9px 12px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); font-size: 12px; width: min(295px, 92vw); overflow-wrap: anywhere }
@@ -260,6 +271,12 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 #patterns { padding: 9px var(--pad); color: var(--muted); font-size: 11.5px; gap: 8px 18px }
 .pattern { width: 16px; height: 9px; border-radius: 2px; position: relative }
 .pattern.queueKey { height: 2px }
+.pattern.retry { background: none; border: 1.5px solid var(--brand); border-top: 0; border-radius: 0 0 7px 7px }
+@media (max-height: 600px) {
+  .timeline .metric .plot, .timeline .trace svg { height: 36px }
+  .timeline .navigator { padding-block: 4px }
+  #patterns { padding-block: 4px }
+}
 #graphTools { padding: 7px var(--pad); gap: 12px }
 #backTimeline, #paths, #zoom { flex: none }
 #backTimeline { color: var(--brand); gap: 5px }
@@ -283,11 +300,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .node:focus-visible { outline-offset: 4px }
 #visual .node { border-left: 2px solid var(--accent) }
 .nodeTitle { font-weight: 600; font-size: 14px; overflow-wrap: anywhere }
-.taskIcon { color: var(--accent); stroke-width: 2.2 }
+.taskState { color: var(--text); font-weight: 550 }
+.taskState[data-state="succeeded"] { color: var(--green) }
+.taskState:is([data-state="failed"], [data-state="interrupted"]) { color: var(--error) }
+.taskState[data-state="running"] { color: var(--brand) }
 .entry { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 400 }
 .entry code { font-size: 11.5px; white-space: nowrap }
 #inspector { width: clamp(298px, 24vw, 358px); border-left: 1px solid var(--line); overflow-wrap: anywhere; background: var(--panel); flex-shrink: 0 }
-#taskHeader { padding: 12px 12px 0 18px }
+#taskHeader { padding: 10px 14px 0 18px; border-top: 2px solid var(--accent, transparent) }
 #taskHeader button { flex-shrink: 0 }
 #taskBody { overflow: auto; min-height: 0; overscroll-behavior: contain }
 #taskBody section, #details > * { padding: 8px 18px; border-bottom: 1px solid var(--line) }
@@ -299,11 +319,9 @@ dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap:
 dt { color: var(--muted) }
 dd { text-align: right; font-size: 11.5px }
 #taskBody p { margin: 9px 0 3px; font-size: 12px }
-.retryNote { display: flex; color: var(--muted); gap: 6px; align-items: center }
 #details > details { padding: 3px 12px }
 #details summary { justify-content: flex-start; font-weight: 550; padding: 7px 4px }
-#details summary svg { width: 13px; height: 13px }
-#details [open] summary svg { transform: rotate(90deg) }
+#details summary .push { color: var(--deep); font-size: 12px; font-weight: 500 }
 #details details > :not(summary) { padding: 5px 6px 12px }
 .metadata dl { gap: 1px }
 .metadata button { font: inherit; margin-left: auto; max-width: 100%; min-height: 24px }
@@ -355,9 +373,9 @@ dialog::backdrop { background: var(--scrim) }
   .metric .fixed { padding-bottom: 0 }
   .metric .scale { align-self: center }
   .trace svg { height: 47px }
-  .navigator { display: flex; gap: 11px }
-  .timeTools { gap: 0 }
-  .overview { flex: 1; height: 32px; margin-right: 6px }
+  .navigator { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 3px; padding: 6px 0 2px }
+  .timeTools { gap: 5px; justify-content: center }
+  .overview { height: 30px }
   #patterns { font-size: 11px; gap: 6px 12px }
 }
 @media (max-width: 670px) {
@@ -395,8 +413,9 @@ dialog::backdrop { background: var(--scrim) }
 #logRefresh { margin-left: auto; flex-shrink: 0 }
 .logBody { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden }
 .logBlock + .logBlock { border-top: 1px solid var(--line) }
-.logHeading { padding: 5px 12px; background: var(--paper); color: var(--muted); font-size: 12px }
+.logHeading { padding: 5px 12px; background: var(--paper); border-left: 2px solid var(--accent); color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0 }
 .logHeading > span { flex-shrink: 0 }
+.logHeading .taskState { margin-left: auto }
 .logName { justify-content: flex-start; padding: 2px 4px; min-height: 23px; font: 12px/1.5 var(--mono); color: var(--text); text-align: left }
 .logName:hover { text-decoration: underline }
 .logNote { display: block; padding: 6px 12px; color: var(--muted) }

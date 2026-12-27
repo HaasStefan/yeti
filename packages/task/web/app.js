@@ -81,6 +81,11 @@ export function recordEvents(store, events) {
     if (event.sequence <= store.sequence) continue
     store.sequence = event.sequence
     store.time = Math.max(store.time, event.elapsedMs)
+    if (event.kind === "guestResource" || event.kind === "guestResourceUnavailable") {
+      store.guest ??= []
+      store.guest.push(event)
+      continue
+    }
     if (event.taskId && ["resource", "sample", "retry", "assigned", "cache", "queued", "warning"].includes(event.kind)) {
       if (!store.tasks.has(event.taskId)) store.tasks.set(event.taskId, [])
       store.tasks.get(event.taskId).push(event)
@@ -105,17 +110,15 @@ function icon(id) {
   image.append(svg("use", {href: `#${id}`}))
   return image
 }
-function status(state) {
+function runStatus(state) {
   const image = icon(failed(state) ? "cross" : state === "succeeded" ? "check" : "clock")
   image.classList.add("status", failed(state) ? "failed" : state === "succeeded" ? "good" : "pending")
   return image
 }
-function taskIcon(node) {
-  const key = `${node.kind ?? ""} ${node.name}`.toLowerCase()
-  const image = icon(/bundle|package/.test(key) ? "box" : /test|verify/.test(key) ? "flask" :
-    /lint|check/.test(key) ? "list" : /build|compile/.test(key) ? "code" : "layers")
-  image.classList.add("taskIcon")
-  return image
+function taskOutcome(state) {
+  const text = el("span", "taskState", title(state ?? "not executed"))
+  if (state) text.dataset.state = state
+  return text
 }
 function button(text, action, cls = "link") {
   const element = el("button", cls, text)
@@ -124,7 +127,7 @@ function button(text, action, cls = "link") {
   return element
 }
 function dismiss(label, action) {
-  const control = button(icon("cross"), action, "push")
+  const control = button("Close", action, "push link")
   control.setAttribute("aria-label", label)
   control.title = label
   return control
@@ -186,6 +189,7 @@ let branches = {expanded: [], collapsed: []}
 let scope = {}
 let detail, events, selected, attempt, pollTimer, request, session
 let comparing, compareRequest, logRequest, pickerRequest
+let rendered
 let minimized = false
 let labelKeys = new Set()
 const viewKey = () => mode === "graph" ? "graph" : "waterfall"
@@ -207,7 +211,7 @@ function updateRun() {
   document.title = `Run ${run.id} · ${run.project} · Yeti Task`
   $("project").textContent = run.project
   $("run").textContent = `Run #${run.id}`
-  $("outcome").replaceChildren(status(run.state), title(run.state))
+  $("outcome").replaceChildren(runStatus(run.state), title(run.state))
   const summary = $("summary")
   summary.replaceChildren()
   if (runTime(run) != null) summary.append(el("span", "row", icon("clock"), el("code", "", duration(runTime(run)))))
@@ -230,6 +234,7 @@ function setInspector(open) {
 }
 
 function clearView() {
+  rendered = undefined
   for (const id of ["canvas", "page", "connections", "patterns", "scope"]) $(id).replaceChildren()
   setInspector(false)
   $("workerTip").hidden = true
@@ -293,7 +298,7 @@ async function poll(id, signal) {
         if (events.sequence === before) throw Error("Waiting for the next event page.")
       }
       updateRun()
-      if (current().page && !request && previousSequence !== events.sequence) render()
+      if (activeViewport() && !request && previousSequence !== events.sequence) render()
     }
     $("connectionState").textContent = detail?.run.state === "running" ? "Live" : "Local server"
     $("refresh").dataset.state = "online"
@@ -336,6 +341,11 @@ function restoreSelection(view) {
   if (comparing && comparing.task !== selected?.id) compareWith(comparing.run)
 }
 
+export function taskCursor(page, index, limit, taskCount) {
+  if (page.nodes.length < limit || (index + 1) * limit >= taskCount) return null
+  return page.next
+}
+
 async function loadPage(index = 0, cursor = null) {
   request?.abort()
   const controller = request = new AbortController()
@@ -343,7 +353,7 @@ async function loadPage(index = 0, cursor = null) {
   const {signal} = controller
   message("notice", "")
   $("canvas").setAttribute("aria-busy", "true")
-  if (!view.page) {
+  if (!activeViewport()) {
     clearView()
     $("canvas").append(empty("Loading tasks…"))
   }
@@ -353,7 +363,14 @@ async function loadPage(index = 0, cursor = null) {
       await graphRequest({...params, limit: view.limit}, signal)
     signal.throwIfAborted()
     if (cursor != null && page.viewId !== view.page.viewId) throw Error("The graph view changed. Refresh the query.")
-    if (view.page && view.index === index) savePosition()
+    if (mode !== "graph") {
+      if (index > view.index && !page.nodes.length) {
+        view.page.next = null
+        renderPage(view)
+        return
+      }
+      page.next = taskCursor(page, index, view.limit, detail.taskCount)
+    }
     if (!index) view.first = page
     view.page = page
     view.cursors[index] = cursor
@@ -362,7 +379,6 @@ async function loadPage(index = 0, cursor = null) {
     for (const node of page.nodes) for (const key of Object.keys(node.labels)) labelKeys.add(key)
     restoreSelection(view)
     render()
-    $("canvas").scrollTo(view.left, view.top)
   } catch (error) {
     if (signal.aborted) return
     if (error.status === 409 && cursor != null) return resetPage()
@@ -372,7 +388,7 @@ async function loadPage(index = 0, cursor = null) {
     }
     message("notice", `${error.message} `)
     $("notice").append(button("Retry query", resetPage))
-    if (!view.page) $("canvas").replaceChildren(empty("Could not load tasks"))
+    if (!activeViewport()) $("canvas").replaceChildren(empty("Could not load tasks"))
   } finally {
     if (request === controller) {
       request = null
@@ -387,9 +403,17 @@ function resetPage() {
   loadPage()
 }
 
+export function viewportFor(rendered, mode, view) {
+  if (rendered?.mode === mode && rendered.view === view && rendered.index === view.index) return rendered.viewport
+}
+
+const activeViewport = () => viewportFor(rendered, mode, current())
+
 function savePosition() {
-  current().left = $("canvas").scrollLeft
-  current().top = $("canvas").scrollTop
+  const viewport = activeViewport()
+  if (!viewport) return
+  current().left = viewport.scrollLeft
+  current().top = viewport.scrollTop
 }
 
 function showMode(next, focus) {
@@ -397,7 +421,7 @@ function showMode(next, focus) {
     if (mode === "logs") {
       logRequest?.abort()
       logRequest = null
-    } else {
+    } else if (activeViewport()) {
       current().selection = selected?.id
       current().attempt = attempt
       savePosition()
@@ -433,7 +457,6 @@ function showMode(next, focus) {
   message("notice", "")
   restoreSelection(view)
   render()
-  $("canvas").scrollTo(view.left, view.top)
 }
 
 function select(node, number) {
@@ -483,11 +506,10 @@ function showFilters() {
   const chips = $("filters")
   chips.replaceChildren()
   for (const [i, item] of filters.entries()) {
-    const chip = button(`${term(item)} ×`, () => applyFilters(filters.filter((_, index) => index !== i)), "tag")
-    chip.title = `Remove ${term(item)}`
+    const chip = button(`Remove ${term(item)}`, () => applyFilters(filters.filter((_, index) => index !== i)), "tag")
     chips.append(chip)
   }
-  if (mode !== "logs" && current().target) chips.append(button(`Located ${current().target} ×`, () => {
+  if (mode !== "logs" && current().target) chips.append(button(`Clear focus on ${current().target}`, () => {
     delete current().target
     resetPage()
   }, "tag"))
@@ -561,6 +583,13 @@ export function clipInterval(start, end, range) {
   return {left: Math.max(0, start - range.start) / size, right: Math.min(size, end - range.start) / size}
 }
 
+export function touchTarget(left, right, previous, next, width) {
+  const min = Math.max(0, previous)
+  const max = Math.min(width, next) - 24
+  const centered = (left + right - 24) / 2
+  return min <= max ? clamp(centered, min, max) : clamp(centered, 0, width - 24)
+}
+
 export function cursorSample(segments, time) {
   let lo = 0, hi = segments.length
   while (lo < hi) {
@@ -569,32 +598,38 @@ export function cursorSample(segments, time) {
     else hi = mid
   }
   const segment = segments[lo - 1]
-  if (!segment || time > segment.end) return null
+  if (!segment || time > segment.end || (time === segment.end && segment.exclusive)) return null
   const fraction = (time - segment.start) / (segment.end - segment.start)
   return {cores: segment.cores, memoryMiB: segment.fromMiB + fraction * (segment.toMiB - segment.fromMiB)}
 }
 
 export function retryConnector(from, to) {
   if (!from || !to) return null
-  const gap = to.x - from.x
-  const bend = clamp(gap / 2, 7, 24)
-  const lift = from.y === to.y ? 10 : 0
-  return `M${from.x} ${from.y} C${from.x + bend} ${from.y - lift} ${to.x - bend} ${to.y - lift} ${to.x} ${to.y}`
-}
-
-export function retryBounds(previousEnd, nextStart, width) {
-  if (nextStart - previousEnd >= 14) return [previousEnd, nextStart]
-  const middle = clamp((previousEnd + nextStart) / 2, 10, width - 10)
-  return [middle - 7, middle + 7]
+  const x = from.right - Math.min(16, (from.right - from.left) * .35)
+  const u = to.left + Math.min(16, (to.right - to.left) * .35)
+  const a = from.bottom + 9, b = to.bottom + 9
+  const r = Math.min(7, Math.abs(u - x) / 4)
+  const direction = Math.sign(b - a)
+  let path = `M${x} ${from.bottom} C${x} ${a - 2} ${x + r / 2} ${a} ${x + r} ${a}`
+  if (direction) {
+    const middle = (x + u) / 2
+    path += ` H${middle - r} Q${middle} ${a} ${middle} ${a + direction * r}`
+    path += ` V${b - direction * r} Q${middle} ${b} ${middle + r} ${b}`
+  }
+  return `${path} H${u - r} C${u - r / 2} ${b} ${u} ${b - 2} ${u} ${to.bottom}`
 }
 
 const measured = event => event.kind === "sample" || event.kind === "resource"
 
-export function utilization(nodes, eventsFor) {
+export function utilization(nodes, eventsFor, extent) {
   const changes = new Map()
   const change = time => {
-    if (!changes.has(time)) changes.set(time, {add: [], remove: []})
+    if (!changes.has(time)) changes.set(time, {add: [], remove: [], delta: 0})
     return changes.get(time)
+  }
+  if (extent != null) {
+    change(0)
+    change(extent)
   }
   let total = 0, sampled = 0
   for (const node of nodes) {
@@ -602,6 +637,10 @@ export function utilization(nodes, eventsFor) {
     for (const span of node.attempts) {
       if (replay(span)) continue
       attempts.set(span.attempt, {span})
+      if (extent != null) {
+        change(span.startMs).delta++
+        change(span.endMs ?? extent).delta--
+      }
       total++
     }
     for (const event of eventsFor(node)) {
@@ -630,18 +669,21 @@ export function utilization(nodes, eventsFor) {
   }
   const active = new Map()
   const segments = []
-  let start, joined = false
+  let start, joined = false, running = 0
   for (const end of [...changes.keys()].sort((a, b) => a - b)) {
-    if (active.size) {
+    if (start != null && (extent == null ? active.size > 0 : active.size === running)) {
       let cores = 0, fromMiB = 0, toMiB = 0
       for (const point of active.values()) {
         cores += point.cores
         fromMiB += point.from + (start - point.start) * point.slope
         toMiB += point.from + (end - point.start) * point.slope
       }
-      segments.push({start, end, cores, fromMiB, toMiB, joined})
+      segments.push({start, end, cores, fromMiB, toMiB, joined: extent == null ? joined : segments.at(-1)?.end === start})
+    } else if (extent != null && segments.length && segments.at(-1).end === start) {
+      segments.at(-1).exclusive = true
     }
-    const {add, remove} = changes.get(end)
+    const {add, remove, delta} = changes.get(end)
+    running += delta
     joined = add.some(point => active.has(point.group))
     for (const group of remove) active.delete(group)
     joined ||= active.size > 0
@@ -651,9 +693,33 @@ export function utilization(nodes, eventsFor) {
   return {segments, sampled, total}
 }
 
-function traceTrack(field, {segments, sampled, total}, extent) {
+export function guestUtilization(events) {
+  const segments = []
+  let previous, memoryKiB
+  for (const event of events) {
+    if (event.kind !== "guestResource") {
+      previous = null
+      continue
+    }
+    const {data, elapsedMs: end} = event
+    if (![end, data.cpuMs, data.memoryKiB].every(value => Number.isFinite(value) && value >= 0)) {
+      previous = null
+      continue
+    }
+    memoryKiB = data.memoryKiB
+    if (previous && end > previous.elapsedMs && data.cpuMs >= previous.data.cpuMs) {
+      const start = previous.elapsedMs
+      const cores = (data.cpuMs - previous.data.cpuMs) / (end - start)
+      segments.push({start, end, cores, fromMiB: previous.data.memoryKiB / 1024, toMiB: memoryKiB / 1024, joined: segments.at(-1)?.end === start})
+    }
+    previous = event
+  }
+  return {segments, source: "Guest", memoryKiB}
+}
+
+function traceTrack(field, {segments, sampled, total, source}, extent) {
   const cpu = field === "cpu"
-  const name = cpu ? "CPU utilization" : "Current memory"
+  const name = `${source} ${cpu ? "CPU" : "memory"}`
   const unit = cpu ? "cores" : "MiB"
   const peak = segments.reduce((max, point) => cpu ? Math.max(max, point.cores) : Math.max(max, point.fromMiB, point.toMiB), 0)
   const value = `${peak >= 1000 ? Math.round(peak) : +peak.toPrecision(3)} ${unit}`
@@ -661,7 +727,8 @@ function traceTrack(field, {segments, sampled, total}, extent) {
   if (mobile()) scale.prepend("Max ")
   else scale.append(el("span", "", "0"))
   const fixed = el("div", "fixed", name, scale)
-  const description = `${name} · ${sampled} of ${count(total, "attempt")} sampled · maximum ${value}`
+  const coverage = source === "Tasks" ? ` · ${sampled} of ${count(total, "attempt")} sampled` : ""
+  const description = `${name}${coverage} · maximum ${value}`
   fixed.title = description
   const chart = svg("svg", {viewBox: "0 0 1000 100", preserveAspectRatio: "none", role: "img", "aria-label": description})
   const gradient = svg("linearGradient", {id: `${field}Zones`, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: 95, y2: 11})
@@ -749,8 +816,45 @@ function overviewChart(bars, total) {
   return overview
 }
 
+export function bindTimeDrag(overview, begin, move, click, redraw) {
+  let drag
+  const finish = event => {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    const pending = drag.pending
+    drag = null
+    if (pending && overview.isConnected) redraw()
+  }
+  overview.onpointerdown = event => {
+    if (drag || event.button !== 0 || !event.isPrimary) return
+    overview.setPointerCapture(event.pointerId)
+    drag = {pointerId: event.pointerId, ...begin(event)}
+  }
+  overview.onpointermove = event => {
+    if (drag && event.pointerId === drag.pointerId) move(event, drag)
+  }
+  overview.onpointerup = event => {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    move(event, drag)
+    if (!drag.moved) click(drag)
+    finish(event)
+  }
+  overview.onpointercancel = overview.onlostpointercapture = finish
+  return () => {
+    if (!drag) return false
+    drag.pending = true
+    return true
+  }
+}
+
+function deferOverviewRender() {
+  const overview = $("timeOverview")
+  return overview?.dataset.mode === mode && overview.deferUpdate()
+}
+
 function timeControls(bars, total, onRange, onCursor) {
   const overview = el("div", "overview", overviewChart(bars, total))
+  overview.id = "timeOverview"
+  overview.dataset.mode = mode
   const window = slider(el("div", "timeWindow"), "Pan visible time range")
   const start = slider(el("div", "timeHandle start"), "Range start")
   const end = slider(el("div", "timeHandle end"), "Range end")
@@ -798,20 +902,16 @@ function timeControls(bars, total, onRange, onCursor) {
     reset.disabled = less.disabled = width === total
     more.disabled = width <= 1
   }
-  let drag
   const timeAt = clientX => {
     const rect = overview.getBoundingClientRect()
     return clamp(Math.round((clientX - rect.left) * total / rect.width), 0, total)
   }
-  overview.onpointerdown = event => {
-    if (event.button !== 0 || !event.isPrimary) return
+  const begin = event => {
     const type = event.target === start ? "start" : event.target === end ? "end" :
       event.target === window && timeWindow && !event.shiftKey ? "pan" : "select"
-    drag = {type, x: event.clientX, time: timeAt(event.clientX), ...range()}
-    overview.setPointerCapture(event.pointerId)
+    return {type, x: event.clientX, time: timeAt(event.clientX), ...range()}
   }
-  const move = event => {
-    if (!drag || !event.isPrimary) return
+  const move = (event, drag) => {
     if (!drag.moved && Math.abs(event.clientX - drag.x) < 3) return
     drag.moved = true
     const time = timeAt(event.clientX)
@@ -821,17 +921,13 @@ function timeControls(bars, total, onRange, onCursor) {
     else if (drag.type === "pan") change(drag.start + delta, drag.end + delta)
     else change(drag.time, time)
   }
-  overview.onpointermove = move
-  overview.onpointerup = event => {
-    move(event)
-    if (drag && !drag.moved && !["start", "end"].includes(drag.type)) {
-      const half = (drag.end - drag.start) / 2
-      if (drag.type === "select" && timeWindow) change(drag.time - half, drag.time + half)
-      onCursor(drag.time)
-    }
-    drag = null
+  const click = drag => {
+    if (drag.type === "start" || drag.type === "end") return
+    const half = (drag.end - drag.start) / 2
+    if (drag.type === "select" && timeWindow) change(drag.time - half, drag.time + half)
+    onCursor(drag.time)
   }
-  overview.onlostpointercapture = () => { drag = null }
+  overview.deferUpdate = bindTimeDrag(overview, begin, move, click, render)
   overview.onkeydown = event => {
     const {start: a, end: b} = range()
     const step = event.shiftKey ? 1 : Math.max(1, Math.round((b - a) / 20))
@@ -846,7 +942,7 @@ function timeControls(bars, total, onRange, onCursor) {
   return {row, update}
 }
 
-function timeProbe(timeline, axis, bars, tracks, segments) {
+function timeProbe(timeline, axis, bars, tracks, {segments, source}) {
   const cursor = el("div", "timeCursor")
   const stamp = el("code", "timeStamp")
   const tip = $("workerTip")
@@ -874,7 +970,7 @@ function timeProbe(timeline, axis, bars, tracks, segments) {
     const cpu = sample ? `${+sample.cores.toFixed(3)} cores` : "Unavailable"
     const memory = sample ? `${+sample.memoryMiB.toFixed(2)} MiB` : "Unavailable"
     heading.textContent = text
-    readout.textContent = `CPU ${cpu} · Memory ${memory}`
+    readout.textContent = `${source} CPU ${cpu} · Memory ${memory}`
     activity.textContent = active.length ? `Active: ${active.slice(0, 5).map(label).join(", ")}${active.length > 5 ? ` +${active.length - 5}` : ""}` : "No active attempts"
     detail.textContent = hovered ? `${label(hovered)} · ${hovered.node.kind ?? missing} · ${title(hovered.span.state)} · ${duration(elapsed(hovered.span))}` : ""
     sliderValue(axis, start, end, time, [text, readout.textContent, detail.textContent, activity.textContent].filter(Boolean).join(". "))
@@ -916,7 +1012,7 @@ function timeProbe(timeline, axis, bars, tracks, segments) {
       return {tick, left: rect.left - origin, right: rect.right - origin}
     })
     cursor.style.top = `${axis.offsetHeight}px`
-    cursor.style.height = `${timeline.querySelector(".navigator").offsetTop - axis.offsetHeight}px`
+    cursor.style.bottom = `${timeline.querySelector(".navigator").offsetHeight + 1}px`
     if (cursorMs == null || cursorMs < range.start || cursorMs > range.end) {
       cursor.hidden = stamp.hidden = true
       for (const {tick} of tickBounds) tick.style.visibility = ""
@@ -986,8 +1082,35 @@ function paintAxis(timeline, axis, range) {
   }))
 }
 
-function paintBars(bars, waits, links, range, width, duplicates) {
-  const positions = new Map()
+function retryChains(bars) {
+  const chains = new Map()
+  const entries = new Map(bars.map(item => [item.span, item]))
+  const pairs = []
+  for (const item of bars) {
+    const prior = entries.get(item.previous)
+    if (!prior || !failed(prior.span.state) || replay(item.span)) continue
+    const path = accent(svg("path", {}), item.node)
+    pairs.push({prior, item, path})
+    for (const {bar} of [prior, item]) bar.closest(".lane").classList.add("hasRetry")
+    if (!chains.has(item.node)) chains.set(item.node, new Set())
+    chains.get(item.node).add(prior.bar).add(item.bar).add(path)
+  }
+  for (const [node, elements] of chains) {
+    const update = () => {
+      const active = selected?.id === node.id || [...elements].some(el => el.matches(":hover, :focus-visible"))
+      for (const element of elements) element.classList.toggle("chainActive", active)
+    }
+    for (const element of elements) {
+      element.onmouseenter = element.onmouseleave = element.onfocus = element.onblur = update
+    }
+    update()
+  }
+  return pairs
+}
+
+function paintBars(bars, waits, links, pairs, range, duplicates) {
+  const width = links.getBoundingClientRect().width
+  const captions = []
   for (const item of [...bars, ...waits]) {
     const {bar, start, end, span, node, caption} = item
     const visible = clipInterval(start, end, range)
@@ -999,39 +1122,57 @@ function paintBars(bars, waits, links, range, width, duplicates) {
       continue
     }
     if (!bar.parentNode) item.placeholder.replaceWith(bar)
-    bar.style.left = `min(${100 * visible.left}%, 100% - 3px)`
-    bar.style.width = `${100 * (visible.right - visible.left)}%`
-    if (!span) continue
     const pixels = width * (visible.right - visible.left)
-    if (caption) caption.textContent = mode === "workers" ?
-      (pixels >= 34 ? blockLabel(node, pixels, duplicates) : "") :
-      (pixels >= 80 ? duration(elapsed(span)) : "")
-    positions.set(span, {bar, left: visible.left * width, right: visible.right * width})
-  }
-  const pairs = []
-  for (const {span, previous} of bars) {
-    if (!previous || !failed(previous.state) || replay(span)) continue
-    const a = positions.get(previous), b = positions.get(span)
-    if (!a || !b) continue
-    const [end, start] = retryBounds(a.right, b.left, width)
-    a.right = end
-    a.left = Math.min(a.left, end - 3)
-    b.left = start
-    b.right = Math.max(b.right, start + 3)
-    for (const item of [a, b]) {
-      item.bar.style.left = `${item.left}px`
-      item.bar.style.width = `${item.right - item.left}px`
+    if (span && pixels < 24) {
+      const x = time => width * (time - range.start) / (range.end - range.start)
+      const left = touchTarget(visible.left * width, visible.right * width, x(item.previousEnd), x(item.nextStart), width)
+      bar.style.left = `${left}px`
+      bar.style.width = "24px"
+      const mark = bar.firstElementChild
+      mark.style.left = `${Math.min(width - 3, visible.left * width) - left}px`
+      mark.style.width = `${pixels}px`
+    } else {
+      bar.style.left = `${100 * visible.left}%`
+      bar.style.width = `${100 * (visible.right - visible.left)}%`
+      if (!span) continue
+      bar.firstElementChild.style.left = bar.firstElementChild.style.width = ""
     }
-    pairs.push({a, b})
+    if (caption) {
+      const phase = failed(span.state) ? span.state : item.previous ? `retry ${span.attempt - 1}` : ""
+      const name = blockLabel(node, pixels, duplicates)
+      caption.classList.remove("compact")
+      if (mode === "workers") {
+        caption.textContent = phase && pixels > 8 + 4.5 * (name.length + phase.length) ? `${name} · ${phase}` : pixels >= 34 ? name : ""
+      } else {
+        const text = `${title(phase)} · ${duration(elapsed(span))}`
+        caption.textContent = pixels > 12 + text.length * 6 ? text : pixels > 10 + phase.length * 6 ? title(phase) : ""
+      }
+      captions.push({bar, caption, name})
+    }
   }
-  const center = item => {
-    const plot = item.bar.parentElement
-    return plot.offsetTop + plot.offsetHeight / 2
+  const clipped = ({caption}) => caption.scrollWidth > caption.clientWidth + 1
+  const compact = captions.filter(clipped)
+  for (const {caption} of compact) caption.classList.add("compact")
+  for (const {caption, name} of compact.filter(clipped)) caption.textContent = caption.textContent === name ? "" : name
+  for (const {caption} of compact.filter(clipped)) caption.textContent = ""
+  for (const {bar, caption} of captions) {
+    const label = bar.dataset.focus
+    bar.setAttribute("aria-label", label.startsWith(caption.textContent) ? label : `${caption.textContent} · ${label}`)
   }
-  links.replaceChildren(...pairs.map(({a, b}) => {
-    const d = retryConnector({x: a.right, y: center(a)}, {x: b.left, y: center(b)})
-    return svg("path", {d})
-  }))
+  const origin = links.getBoundingClientRect()
+  const bounds = ({bar}) => {
+    if (!bar.isConnected) return null
+    const rect = bar.firstElementChild.getBoundingClientRect()
+    return {left: rect.left - origin.left, right: rect.right - origin.left, bottom: rect.bottom - origin.top}
+  }
+  const paths = []
+  for (const {prior, item, path} of pairs) {
+    const d = retryConnector(bounds(prior), bounds(item))
+    if (!d) continue
+    path.setAttribute("d", d)
+    paths.push(path)
+  }
+  links.replaceChildren(...paths)
 }
 
 function blockLabel(node, width, duplicates) {
@@ -1045,7 +1186,7 @@ function blockLabel(node, width, duplicates) {
   return text
 }
 
-function waterfall(nodes) {
+function waterfall(nodes, emptyMessage) {
   const timeline = el("div", "timeline")
   const axis = el("div", "plot timeAxis", el("div", "ticks"))
   const bars = [], waits = [], tracks = []
@@ -1070,8 +1211,16 @@ function waterfall(nodes) {
     .sort((a, b) => (a.attempts[0]?.startMs ?? Infinity) - (b.attempts[0]?.startMs ?? Infinity))
     .map(node => ({task: node, entries: node.attempts.map((span, index) => ({node, span, index}))}))
   const heading = `${workers ? "Workers" : "Tasks"} (${rows.length})`
-  timeline.append(el("div", "lane axis", el("div", "fixed", heading, el("span", "push", workers ? "Busy" : "Duration")), axis))
-  if (!rows.length) timeline.append(empty("No worker assignments", button("Show tasks", () => showMode("waterfall"))))
+  const body = el("div", "rowContent")
+  const viewport = el("div", "", body)
+  viewport.id = "taskRows"
+  viewport.setAttribute("role", "region")
+  viewport.setAttribute("aria-label", workers ? "Worker rows" : "Task rows")
+  viewport.tabIndex = 0
+  viewport.onscroll = () => { $("workerTip").hidden = true }
+  timeline.append(el("div", "lane axis", el("div", "fixed", heading, el("span", "push", workers ? "Busy" : "Duration")), axis), viewport)
+  if (emptyMessage) body.append(emptyMessage)
+  else if (!rows.length) body.append(empty("No worker assignments", button("Show tasks", () => showMode("waterfall"))))
   for (const {worker, task, entries} of rows) {
     const active = workers ? activeSpan()?.worker === worker : selected?.id === task.id
     let fixed
@@ -1083,12 +1232,12 @@ function waterfall(nodes) {
     } else {
       const {wall} = metrics(task.attempts)
       const wallText = wall == null ? task.state ?? "Idle" : duration(wall)
-      fixed = choice(button(status(task.state), () => select(task), "fixed"), active, `${task.name} ${wallText} · ${task.id} · ${title(task.state)}`)
-      fixed.append(el("span", "name", task.name), " ", el("code", "push", wallText))
+      fixed = choice(button(el("span", "name", task.name), () => select(task), "fixed"), active, `${task.name} ${wallText} · ${task.id} · ${title(task.state)}`)
+      fixed.append(" ", el("code", "push", wallText))
     }
     const plot = el("div", "plot")
     if (!entries.length) plot.append(el("span", "flag", task.state ? title(task.state) : "No execution"))
-    for (const {node, span, index} of entries) {
+    for (const [position, {node, span, index}] of entries.entries()) {
       const records = recordsByTask.get(node)
       const retry = index > 0 && !replay(span)
       const text = replay(span) ? "Cache replay" : retry ? `Retry ${index}` : `Attempt ${span.attempt}`
@@ -1110,23 +1259,28 @@ function waterfall(nodes) {
       const label = `${prefix}${node.id} · ${text} · ${title(span.state)} · ${duration(elapsed(span))} · ${duration(start)} to ${span.endMs == null ? "open" : duration(end)}`
       const bar = button("", () => select(node, span.attempt), `span ${style} ${retry ? "retry" : ""}`)
       const mark = el("span", "mark")
-      if (retry) mark.append(icon("restart"))
-      if (style === "failed") mark.append(icon("cross"))
       const caption = workers || ((style === "failed" || retry) && span.endMs != null) ? el("span", "blockName") : null
       if (caption) mark.append(caption)
       bar.append(mark)
       choice(bar, selected?.id === node.id && activeSpan()?.attempt === span.attempt, label)
       bar.removeAttribute("title")
-      bars.push({node, span, bar, start, end, caption, previous: prev})
+      bars.push({node, span, bar, start, end, caption, previous: prev,
+        previousEnd: entries[position - 1]?.span.endMs ?? 0, nextStart: entries[position + 1]?.span.startMs ?? extent})
       plot.append(accent(bar, node))
     }
-    timeline.append(el("div", `lane${workers ? " worker" : ""}${active ? " selected" : ""}`, fixed, plot))
+    body.append(el("div", `lane${workers ? " worker" : ""}${active ? " selected" : ""}`, fixed, plot))
   }
-  const usage = utilization(nodes, node => recordsByTask.get(node))
-  if (usage.segments.length) {
+  const guest = (events.guest ?? []).filter(event => event.sequence <= limit)
+  const usage = guest.length ? guestUtilization(guest) :
+    {source: "Tasks", ...utilization(nodes, node => recordsByTask.get(node), total)}
+  if (usage.segments.length && (usage.source === "Guest" || usage.sampled || !usage.total)) {
     tracks.push(traceTrack("cpu", usage, extent), traceTrack("memory", usage, extent))
     timeline.append(...tracks.map(track => track.lane))
+    if (guest.at(-1)?.kind === "guestResourceUnavailable") timeline.append(el("div", "resourceNote", "Guest telemetry unavailable after the last reading"))
     if (usage.sampled < usage.total) timeline.append(el("div", "resourceNote", `${usage.sampled} of ${count(usage.total, "attempt")} sampled`))
+  } else if (usage.source === "Guest") {
+    const memoryText = usage.memoryKiB == null ? "unavailable" : `${+(usage.memoryKiB / 1024).toFixed(2)} MiB`
+    timeline.append(el("div", "resourceNote", `Guest CPU unavailable · Guest memory ${memoryText}`))
   } else if (usage.total && events.sequence >= limit) {
     const finished = nodes.flatMap(node => node.attempts).filter(span => !replay(span) && span.endMs != null)
     const note = el("div", "resourceNote", "No interval samples")
@@ -1137,16 +1291,18 @@ function waterfall(nodes) {
     }
     timeline.append(note)
   }
-  $("patterns").replaceChildren(...Array.from(patterns, ([cls, label]) => el("span", "row",
-    cls === "retry" ? icon("restart") : el("i", `pattern ${cls}`), label)))
+  $("patterns").replaceChildren(...Array.from(patterns, ([cls, label]) => el("span", "row", el("i", `pattern ${cls}`), label)))
   const links = svg("svg", {class: "retryLink", "aria-hidden": true})
-  const probe = timeProbe(timeline, axis, bars, tracks, usage.segments)
+  const pairs = retryChains(bars)
+  const probe = timeProbe(timeline, axis, bars, tracks, usage)
   const controls = timeControls(bars, extent, paint, probe.inspectTime)
-  timeline.append(links, controls.row)
+  body.append(links)
+  timeline.append(controls.row)
   $("canvas").replaceChildren(timeline)
   function paint(range) {
+    timeline.style.setProperty("--gutter", `${viewport.offsetWidth - viewport.clientWidth}px`)
     paintAxis(timeline, axis, range)
-    paintBars(bars, waits, links, range, axis.clientWidth, duplicates)
+    paintBars(bars, waits, links, pairs, range, duplicates)
     for (const {chart} of tracks) {
       chart.setAttribute("viewBox", `${1000 * range.start / extent} 0 ${1000 * (range.end - range.start) / extent} 100`)
     }
@@ -1191,7 +1347,7 @@ function wires(edges, {positions, w, h, vertical}) {
     const left = positions.get(from)
     const right = positions.get(to)
     if (!left || !right) {
-      offscreen.push(el("code", "", `${from} → ${to}`))
+      offscreen.push(el("code", "", `${from} to ${to}`))
       continue
     }
     const active = selected?.id === from || selected?.id === to
@@ -1280,7 +1436,8 @@ function metadata(node) {
     const chip = button(value ?? missing, () => {
       applyFilters(active ? filters.filter(filter => term(filter) !== term(item)) : [...filters, item])
     })
-    rows.append(el("dt", "", fields[field] ?? field), el("dd", "", choice(chip, active, `${active ? "Remove" : "Add"} filter ${term(item)}`)))
+    const label = `${active ? "Remove" : "Add"} filter ${field}: ${value ?? missing}`
+    rows.append(el("dt", "", fields[field] ?? field), el("dd", "", choice(chip, active, label)))
   }
   for (const field of ["name", "package", "kind", "tag", "state", "cache"]) {
     if (field === "tag" && node.tags.length) for (const tag of tags(node)) add(field, tag)
@@ -1317,10 +1474,14 @@ function branchTools(node) {
   return tools
 }
 
+export function canResumeDependencies(scope, page, id) {
+  return scope.selected === id && !scope.from && !scope.to && Boolean(page?.nodes.some(node => node.id === id))
+}
+
 async function linkSelection() {
   minimized = mobile()
   if (mode !== "graph") {
-    if (views.graph.page?.nodes.some(node => node.id === selected.id)) await showMode("graph")
+    if (canResumeDependencies(scope, views.graph.page, selected.id)) await showMode("graph")
     else await focusGraph("both")
   } else {
     if (!views.waterfall.page?.nodes.some(node => node.id === selected.id)) {
@@ -1340,30 +1501,33 @@ function inspect(node) {
   box.replaceChildren()
   details.replaceChildren()
   const section = (label, cls, ...children) => {
-    const item = el("details", cls, el("summary", "", icon("right"), label), ...children)
+    const action = el("span", "push", open.includes(cls) ? "Hide" : "Show")
+    const item = el("details", cls, el("summary", "", label, action), ...children)
     item.open = open.includes(cls)
+    item.ontoggle = () => { action.textContent = item.open ? "Hide" : "Show" }
     details.append(item)
   }
   const close = dismiss("Close inspector", closeInspector)
   if (!node) {
+    header.style.removeProperty("--accent")
     header.append(el("h2", "", "Compare runs"), close)
     return
   }
   accent(header, node)
   const records = taskEvents(node)
   const span = activeSpan()
-  header.append(taskIcon(node), el("h2", "", node.name), close)
+  header.append(el("h2", "", node.name), close)
   const actions = el("div", "row", el("code", "grow", node.id),
     button(mode === "graph" ? title(timelineMode) : "Dependencies", linkSelection))
   if (mobile()) actions.append(button("Compare", () => historyPicker(true)))
   if (span) actions.append(button("Logs", () => showMode("logs", {task: node.id, number: span.attempt}), "framed"))
-  const result = el("div", "row result", status(span?.state ?? node.state), title(span?.state ?? node.state ?? "not executed"))
+  const result = el("div", "row result", taskOutcome(span?.state ?? node.state))
   if (span && node.attempts.length > 1) {
     const dropdown = el("select")
     dropdown.setAttribute("aria-label", "Attempt")
     dropdown.dataset.focus = "Attempt"
     for (const item of node.attempts) {
-      const label = replay(item) ? "Cache replay" : `Attempt ${item.attempt}${failed(item.state) ? ` · ${title(item.state)}` : ""}`
+      const label = replay(item) ? "Cache replay" : `Attempt ${item.attempt}${failed(item.state) ? `: ${title(item.state)}` : ""}`
       dropdown.add(new Option(label, item.attempt))
     }
     dropdown.value = span.attempt
@@ -1400,19 +1564,19 @@ function inspect(node) {
     }
     stat("Cache", title(span.cache))
     box.append(stats)
-    if (previous) box.append(el("p", "retryNote", icon("restart"), `Retry: ${previous.data.reason ?? "failed attempt"}`))
+    if (previous) box.append(el("p", "muted", `Retry: ${previous.data.reason ?? "failed attempt"}`))
     if (span.reason && !previous) box.append(el("p", failed(span.state) ? "bad" : "muted", span.reason))
     if (cache?.reason && cache.reason !== span.reason) box.append(el("p", "muted", `Cache ${span.cache}: ${cache.reason}`))
     const activity = el("div", "muted")
     if (previous && span.reason) activity.append(el("p", "", span.reason))
-    if (assigned) activity.append(el("p", "", `Reserved ${assigned.cpu} CPU · ${assigned.memoryMiB} MiB`))
+    if (assigned) activity.append(el("p", "", `Reserved ${assigned.cpu} CPU, ${assigned.memoryMiB} MiB`))
     if (cache?.weak) activity.append(el("p", "mono", `Weak: ${cache.weak}`))
     if (cache?.strong) activity.append(el("p", "mono", `Strong: ${cache.strong}`))
     for (const event of records.filter(item => item.attempt === span.attempt)) {
-      const value = event.kind === "resource" ? ` · CPU ${duration(event.data.cpuMs)} · Memory ${memory(event.data.memoryKiB)}` :
-        event.kind === "sample" ? ` · CPU ${duration(event.data.cpuMs)} · Peak ${memory(event.data.peakKiB)}` :
-        event.data.reason ? ` · ${event.data.reason}` : ""
-      activity.append(el("p", "", `${duration(event.elapsedMs)} · ${event.kind}${value}`))
+      const value = event.kind === "resource" ? `: CPU ${duration(event.data.cpuMs)}, Memory ${memory(event.data.memoryKiB)}` :
+        event.kind === "sample" ? `: CPU ${duration(event.data.cpuMs)}, Peak ${memory(event.data.peakKiB)}` :
+        event.data.reason ? `: ${event.data.reason}` : ""
+      activity.append(el("p", "", `${duration(event.elapsedMs)} ${event.kind}${value}`))
     }
     if (activity.childElementCount) section("Activity", "activity", activity)
   }
@@ -1423,10 +1587,10 @@ function renderPage(view) {
   const bar = $("page")
   bar.replaceChildren()
   if (mode === "graph") {
-    const focus = scope.from || scope.to ? `${scope.from ?? "Any"} → ${scope.to ?? "Any"}` : scope.selected ? `Focus: ${scope.selected}` : "All tasks"
-    $("scope").textContent = `${focus} · ${count(page.edges.length, "edge")}`
+    const focus = scope.from || scope.to ? `From ${scope.from ?? "any task"} to ${scope.to ?? "any task"}` : scope.selected ? `Focus: ${scope.selected}` : "All tasks"
+    $("scope").textContent = `${focus}, ${count(page.edges.length, "edge")}`
     for (const [action, pairs] of Object.entries(branches)) for (const {taskId, direction} of pairs) {
-      bar.append(button(`${taskId} ${direction} ${action} ×`, () => toggleBranch(taskId, direction, action), "tag"))
+      bar.append(button(`Reset ${taskId} ${direction} (${action})`, () => toggleBranch(taskId, direction, action), "tag"))
     }
   }
   if (page.sequence < detail.sequence) bar.append(button(`Event ${page.sequence} · Show latest`, resetPage))
@@ -1445,12 +1609,13 @@ function renderFilterOptions() {
 }
 
 function render() {
+  if (deferOverviewRender()) return
   if (mode === "logs") return
   const view = current()
   if (!view.page) return
   const {nodes, edges, empty: reason} = view.page
   const canvas = $("canvas")
-  const left = canvas.scrollLeft, top = canvas.scrollTop
+  savePosition()
   const focused = document.activeElement.dataset.focus
   setInspector(selected ? !minimized || !mobile() : Boolean(comparing) && !mobile())
   $("direction").disabled = !selected || Boolean($("from").value || $("to").value)
@@ -1464,14 +1629,17 @@ function render() {
   if (reason === "no_path") {
     canvas.replaceChildren(empty("No path within depth", "Check the direction of From and To.", button("Increase depth", () => changeDepth(1))))
   } else if (reason === "no_matches" || (!nodes.length && !edges.length)) {
-    canvas.replaceChildren(empty("No matching tasks", filters.length ? button("Clear filters", () => applyFilters([])) : "Select another run or change the graph query."))
+    const notice = empty("No matching tasks", filters.length ? button("Clear filters", () => applyFilters([])) : "Select another run or change the graph query.")
+    if (mode !== "graph" && events.guest?.some(event => event.kind === "guestResource" && event.sequence <= view.page.sequence)) waterfall([], notice)
+    else canvas.replaceChildren(notice)
   } else if (!nodes.length) {
-    canvas.replaceChildren(empty("Connections across pages", ...edges.map(edge => el("code", "", `${edge.from} → ${edge.to}`))))
+    canvas.replaceChildren(empty("Connections across pages", ...edges.map(edge => el("code", "", `${edge.from} to ${edge.to}`))))
   } else if (mode === "graph") canvas.replaceChildren(graph(nodes, edges))
   else waterfall(nodes)
   inspect(selected)
   renderComparison()
-  canvas.scrollTo(left, top)
+  rendered = {mode, view, index: view.index, viewport: $("taskRows") ?? canvas}
+  rendered.viewport.scrollTo(view.left, view.top)
   if (focused) [...document.querySelectorAll("[data-focus]")].find(element => element.dataset.focus === focused)?.focus({preventScroll: true})
 }
 
@@ -1509,7 +1677,7 @@ function renderComparison() {
   const {run, other, task, error} = comparing
   const box = $("comparison")
   box.hidden = false
-  box.replaceChildren(el("div", "row", el("strong", "", "Run comparison"), dismiss("End comparison", () => {
+  box.replaceChildren(el("div", "row", el("strong", "", "Run comparison"), dismiss("Close comparison", () => {
     closeCompare()
     render()
   })))
@@ -1556,14 +1724,13 @@ export function logReader(run, signal, read = api) {
 
 function logBlock({node, span}, stream, read, signal, focus) {
   const group = el("section", "logBlock")
-  const heading = el("div", "logHeading row", status(span?.state), button(node.id, focus, "logName"))
+  const heading = accent(el("h2", "logHeading row", button(node.id, focus, "logName")), node)
   group.append(heading)
   if (!span) {
-    heading.append(el("span", "muted", "No attempts recorded"))
+    heading.append(" ", el("span", "muted", "No attempts recorded"))
     return group
   }
-  heading.append(el("span", "", replay(span) ? "Cache replay" : `Attempt ${span.attempt}`),
-    el("span", "push muted", title(span.state)))
+  heading.append(" ", el("span", "", replay(span) ? "Cache replay" : `Attempt ${span.attempt}`), " ", taskOutcome(span.state))
   const streams = stream === "both" ? ["stdout", "stderr"] : [stream]
   const pending = el("small", "logNote", "Loading output…")
   group.append(pending)
@@ -1639,8 +1806,7 @@ async function openLogs({task = "", number, stream = "both", page, index = 0, cu
   const controls = el("div", "logControls")
   const reload = button("Refresh", refresh, "framed")
   reload.id = "logRefresh"
-  reload.prepend(icon("restart"))
-  controls.append(el("span", "row grow", icon("terminal"), "Loading task output…"), reload)
+  controls.append(el("span", "row grow", "Loading task output…"), reload)
   canvas.append(controls, body)
   canvas.scrollTo(0, 0)
   try {
@@ -1687,7 +1853,7 @@ async function openLogs({task = "", number, stream = "both", page, index = 0, cu
         footer.append(button("Next attempts", () => again({start: offset}), "framed push"))
       } else if (offset < groups.length) {
         footer.append(button("Load more", append, "framed push"))
-      } else if (!task && page.nodes.length === limit && page.next != null) {
+      } else if (!task && taskCursor(page, index, limit, detail.taskCount) != null) {
         cursors[index + 1] = page.next
         footer.append(button("Next tasks", () => go(index + 1), "framed push"))
       }
@@ -1714,7 +1880,7 @@ function updateHistory(runs, next) {
   const options = visible.map(item => {
     const active = item.id === current?.id
     const run = active ? current : item
-    const control = button(status(run.state), () => switchRun(run.id), "runChoice")
+    const control = button(runStatus(run.state), () => switchRun(run.id), "runChoice")
     const time = date(run).split(", ")[1]
     const elapsed = runTime(run)
     control.append(el("strong", "", `Run #${run.id}`), el("code", "push", elapsed == null ? title(run.state) : duration(elapsed)),
@@ -1747,7 +1913,7 @@ async function historyPicker(compare = false, before = null) {
     const {runs, next} = await api(`/api/runs?${params}`, null, signal)
     signal.throwIfAborted()
     for (const run of runs) {
-      const option = button(status(run.state), () => {
+      const option = button(runStatus(run.state), () => {
         picker.close()
         if (compare) {
           compareWith(run)
@@ -1872,7 +2038,7 @@ function start() {
   let previousWidth
   new ResizeObserver(([entry]) => {
     const width = entry.contentRect.width
-    if (width && width !== previousWidth && current().page) {
+    if (width && width !== previousWidth && activeViewport()) {
       previousWidth = width
       render()
       if (selected && mode === "graph") revealSelection()

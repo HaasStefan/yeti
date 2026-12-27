@@ -244,6 +244,30 @@ fn con_03_reports_keygen_failure_without_disclosing_output() {
 }
 
 #[test]
+fn con_03_confirms_poweroff_after_ssh_disconnect() {
+    isolated(
+        |root| {
+            image(root);
+            let repo = root.join("repo");
+            let vm = manage(&repo, "default", up(None)).unwrap();
+            let dir = root.join("home/instances").join(vm["id"].as_str().unwrap());
+            let deny = dir.join("deny");
+            fs::write(&deny, []).unwrap();
+            let error = manage(&repo, "default", Action::Stop).unwrap_err();
+            assert_eq!(error_code(&error), ErrorCode::Denied);
+            assert!(!format!("{error:#}").contains("private-diagnostic"));
+            assert_eq!(list().unwrap()[0], vm);
+            fs::remove_file(deny).unwrap();
+            fs::write(dir.join("disconnect"), []).unwrap();
+            let result = manage(&repo, "default", Action::Stop).unwrap();
+            assert_eq!(result["state"], "stopped");
+            assert!(!dir.join("stop").exists());
+        },
+        true,
+    );
+}
+
+#[test]
 fn con_03_detached_guest_releases_launcher_output() {
     isolated(
         |root| {

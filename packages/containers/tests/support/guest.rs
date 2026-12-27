@@ -61,6 +61,9 @@ fn main() {
         while !Path::new("stop").exists() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(25));
         }
+        if Path::new("disconnect").exists() {
+            std::thread::sleep(Duration::from_secs(6));
+        }
         let _ = fs::remove_file("stop");
     } else {
         assert!(has("-F") && has("none") && has("StrictHostKeyChecking=yes"));
@@ -73,7 +76,16 @@ fn main() {
         );
         match io::read_to_string(io::stdin()).unwrap().as_str() {
             "{\"op\":\"ping\"}\n" => fs::write("initialized", []).unwrap(),
-            "{\"op\":\"shutdown\"}\n" => fs::write("stop", []).unwrap(),
+            "{\"op\":\"shutdown\"}\n" => {
+                if Path::new("deny").exists() {
+                    eprintln!("Permission denied (publickey). private-diagnostic");
+                    std::process::exit(255);
+                }
+                fs::write("stop", []).unwrap();
+                if Path::new("disconnect").exists() {
+                    std::process::exit(255);
+                }
+            }
             _ => panic!("unexpected operation"),
         }
         println!("{{\"ok\":true}}");

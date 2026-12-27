@@ -327,23 +327,64 @@ fn task_08_cache_project_history_and_scope() -> Result<()> {
     ] {
         server.api(&format!("/api/cache?{invalid}"), None, 400)?;
     }
-    store.begin(&run())?;
-    assert_eq!(
-        server.api("/api/cache", None, 200)?["history"]["activeRunCount"],
-        1
-    );
     let all = json!({"project":"web","all":true});
-    assert_eq!(
-        server.api("/api/cache/preview", Some(all.clone()), 409)?,
-        "busy"
-    );
-    store.finish("42", "succeeded", 1244)?;
     fs::write(
         dir.path().join("repo/.yeti/task.json"),
         r#"{"version":1,"project":"other"}"#,
     )?;
     server.api("/api/cache", None, 403)?;
     server.api("/api/cache/preview", Some(all), 403)?;
+    Ok(())
+}
+
+#[test]
+fn task_08_cache_counts_decisions_not_retries() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    let server = Dashboard::start(dir.path(), 1)?;
+    let store = Store::open(&dir.path().join("private/web"))?;
+    for (id, cache, attempts) in [
+        ("a", "miss", 3),
+        ("b", "hit", 1),
+        ("c", "bypass", 2),
+        ("d", "miss", 0),
+    ] {
+        store.begin(&Run {
+            id: id.into(),
+            ..run()
+        })?;
+        for number in 1..=attempts {
+            store.record(&Attempt {
+                run_id: id.into(),
+                attempt: number,
+                cache: cache.into(),
+                start_ms: u64::from(number) * 5,
+                end_ms: Some(u64::from(number) * 5 + 4),
+                state: if number == attempts {
+                    "succeeded"
+                } else {
+                    "failed"
+                }
+                .into(),
+                ..attempt()
+            })?;
+        }
+        store.finish(id, "succeeded", 1300)?;
+    }
+    let stats = server.api("/api/cache", None, 200)?;
+    let history = &stats["history"];
+    assert_eq!(history["miss"], 1);
+    assert_eq!(history["hit"], 1);
+    assert_eq!(history["bypass"], 1);
+    assert_eq!(history["reuseRate"], 0.5);
+    assert_eq!(
+        history["trend"],
+        json!([
+            {"runId":"a","startedMs":1234,"hit":0,"miss":1,"bypass":0},
+            {"runId":"b","startedMs":1234,"hit":1,"miss":0,"bypass":0},
+            {"runId":"c","startedMs":1234,"hit":0,"miss":0,"bypass":1},
+            {"runId":"d","startedMs":1234,"hit":0,"miss":0,"bypass":0}
+        ])
+    );
     Ok(())
 }
 
@@ -391,14 +432,26 @@ fn task_08_cache_preview_eviction_and_guardrails() -> Result<()> {
         preview(&invalid, 400)?;
     }
     preview(&json!({"project":"other","all":true}), 403)?;
+    let store = Store::open(&state)?;
+    store.begin(&run())?;
+    store.record(&attempt())?;
+    let before = server.api("/api/runs/42", None, 200)?;
+    assert_eq!(before["run"]["state"], "running");
+    assert_eq!(
+        server.api("/api/cache", None, 200)?["history"]["activeRunCount"],
+        1
+    );
     let old = preview(&all, 200)?;
+    assert_eq!(server.api("/api/runs/42", None, 200)?, before);
     let plan = preview(&selected, 200)?;
     assert_eq!(plan["sharedBytes"], 6);
     assert_eq!(plan["reclaimableBytes"], 0);
     assert_eq!(evict(&all, &plan, 409)?, "stale_preview");
+    let locked_plan = preview(&selected, 200)?;
     let lock = fs::File::open(state.join("run.lock"))?;
     lock.try_lock_exclusive()?;
     assert_eq!(preview(&selected, 409)?, "busy");
+    assert_eq!(evict(&selected, &locked_plan, 409)?, "busy");
     drop(lock);
     let plan = preview(&selected, 200)?;
     let lease = cache.lookup(&root, "left")?.unwrap();
@@ -422,6 +475,7 @@ fn task_08_cache_preview_eviction_and_guardrails() -> Result<()> {
         0
     );
     assert_eq!(fs::read_to_string(root.join("left"))?, "shared");
+    assert_eq!(server.api("/api/runs/42", None, 200)?, before);
     Ok(())
 }
 

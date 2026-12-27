@@ -67,6 +67,17 @@ fn wt_03_inventory_validates_scope_state_order_and_unknown_values() {
     };
     assert_eq!(inventory.worktrees[0].private_bytes, None);
     assert_eq!(inventory.worktrees[1].private_bytes, Some(4096));
+    assert_eq!(
+        (inventory.total_bytes, inventory.available_bytes),
+        (None, None)
+    );
+    let mut disk = frame.clone();
+    disk["data"]["total_bytes"] = json!(8192);
+    assert!(read_reply(format!("{disk}\n").as_bytes(), &request).is_err());
+    disk["data"]["available_bytes"] = json!(0);
+    assert!(read_reply(format!("{disk}\n").as_bytes(), &request).is_ok());
+    disk["data"]["available_bytes"] = json!(8193);
+    assert!(read_reply(format!("{disk}\n").as_bytes(), &request).is_err());
     let mut bytes = Vec::new();
     write_reply(&mut bytes, &reply).unwrap();
     assert_eq!(

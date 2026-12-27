@@ -144,6 +144,7 @@ fn execute(
             }).collect();
             Ok(
                 json!({"project":project,"repo":data.repo,"active":current.name,
+                      "totalBytes":data.total_bytes,"availableBytes":data.available_bytes,
                       "sharedBytes":data.shared_bytes,"worktrees":worktrees}),
             )
         }
@@ -233,6 +234,14 @@ mod tests {
     use yeti_protocol::{Removal, Workspace, Worktree, Worktrees, read_request, write_reply};
 
     fn fixture(action: Action, second: Option<(Request, Reply)>) -> Result<Value> {
+        fixture_with_capacity(action, second, None)
+    }
+
+    fn fixture_with_capacity(
+        action: Action,
+        second: Option<(Request, Reply)>,
+        capacity: Option<(u64, u64)>,
+    ) -> Result<Value> {
         let active = active_id(Path::new("/var/lib/yeti/views/id1/view"))?;
         let row = |identity: &str, name: &str, state| Worktree {
             identity: identity.into(),
@@ -247,6 +256,8 @@ mod tests {
             data: Data::Worktrees(Worktrees {
                 active: active.into(),
                 repo: "demo".into(),
+                total_bytes: capacity.map(|(total, _)| total),
+                available_bytes: capacity.map(|(_, available)| available),
                 shared_bytes: Some(8192),
                 worktrees: vec![
                     row(active, "current", State::Ready),
@@ -276,6 +287,20 @@ mod tests {
             assert_eq!(read_request(peer).unwrap(), request);
         }
         result
+    }
+
+    #[test]
+    fn wt_03_dashboard_guest_capacity() {
+        let data = fixture_with_capacity(Action::List, None, Some((65536, 32768))).unwrap();
+        assert_eq!(data["totalBytes"], 65536);
+        assert_eq!(data["availableBytes"], 32768);
+        let full = fixture_with_capacity(Action::List, None, Some((65536, 0))).unwrap();
+        assert_eq!(full["availableBytes"], 0);
+        let unknown = fixture(Action::List, None).unwrap();
+        assert_eq!(unknown.get("totalBytes"), Some(&Value::Null));
+        assert_eq!(unknown.get("availableBytes"), Some(&Value::Null));
+        assert_eq!(unknown["sharedBytes"], data["sharedBytes"]);
+        assert_eq!(unknown["worktrees"], data["worktrees"]);
     }
 
     #[test]

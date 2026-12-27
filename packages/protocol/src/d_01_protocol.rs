@@ -180,12 +180,21 @@ pub struct Worktree {
 pub struct Worktrees {
     pub active: String,
     pub repo: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available_bytes: Option<u64>,
     pub shared_bytes: Option<u64>,
     pub worktrees: Vec<Worktree>,
 }
 
 impl Worktrees {
     fn valid(&self) -> bool {
+        match (self.total_bytes, self.available_bytes) {
+            (None, None) => {}
+            (Some(total), Some(available)) if total > 0 && available <= total => {}
+            _ => return false,
+        }
         let mut ids = HashSet::new();
         valid_name(&self.repo)
             && self.worktrees.iter().all(|row| {

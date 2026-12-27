@@ -113,6 +113,15 @@ fn wt_03_physical_storage_skips_views_and_counts_links_once() -> Result<()> {
     fs::create_dir_all(other.join("work"))?;
     symlink(&objects, other.join("upper"))?;
     let inventory = scope.inventory(root);
+    let stats = rustix::fs::statvfs(root)?;
+    assert_eq!(inventory.total_bytes, Some(stats.f_blocks * stats.f_frsize));
+    assert!(
+        inventory
+            .available_bytes
+            .is_some_and(|bytes| bytes <= stats.f_blocks * stats.f_frsize)
+    );
+    let missing = scope.inventory(&root.join("missing"));
+    assert_eq!((missing.total_bytes, missing.available_bytes), (None, None));
     let allocated = |paths: &[&std::path::Path]| {
         paths
             .iter()

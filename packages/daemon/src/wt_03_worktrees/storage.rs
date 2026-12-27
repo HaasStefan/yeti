@@ -5,10 +5,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rustix::fs::{Dir, Mode, OFlags, ResolveFlags, openat2};
+use rustix::fs::{Dir, Mode, OFlags, ResolveFlags, fstatvfs, openat2};
 use yeti_protocol::{Worktree, Worktrees};
 
-use super::Scope;
+use super::{Scope, capacity};
 
 struct Budget {
     remaining: usize,
@@ -100,10 +100,18 @@ impl Scope<'_> {
         let shared = bases
             .into_iter()
             .flat_map(|base| [base.join("tree"), base.join("objects")]);
+        let shared_bytes = budget.measure(root.as_ref(), shared);
+        let (total_bytes, available_bytes) = root
+            .as_ref()
+            .and_then(|dir| fstatvfs(dir).ok())
+            .and_then(|stat| capacity(stat.f_blocks, stat.f_bfree, stat.f_bavail, stat.f_frsize))
+            .unzip();
         Worktrees {
             active: self.active.id.clone(),
             repo: self.active.repo.clone(),
-            shared_bytes: budget.measure(root.as_ref(), shared),
+            total_bytes,
+            available_bytes,
+            shared_bytes,
             worktrees,
         }
     }

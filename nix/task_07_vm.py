@@ -100,10 +100,26 @@ def allocated(*paths: str) -> int:
     return int(output.splitlines()[-1].split()[0])
 
 
+def data_space() -> tuple[int, int, int, int]:
+    output = inside("/", "stat -f -c '%S %b %a %f' /var/lib/yeti")
+    fragment, blocks, available, free = map(int, output.split())
+    return fragment, blocks, available, free
+
+
 def project_worktrees(origin: str, commit: str) -> dict[str, dict]:
+    fragment, blocks, before, free_before = data_space()
     data = api(origin, "worktrees")
+    size, count, after, free_after = data_space()
     assert data["project"] == "dashboard-check" and data["repo"] == "project", data
     assert data["active"] == "project-home", data
+    assert data["totalBytes"] == fragment * blocks == size * count > 0, data
+    available, remainder = divmod(data["availableBytes"], fragment)
+    assert available >= 0 and remainder == 0, data
+    churn_blocks = 64
+    low, high = sorted((before, after))
+    assert low - churn_blocks <= available <= high + churn_blocks, (before, available, after)
+    if min(free_before, free_after) > high:
+        assert available < min(free_before, free_after), data
     base = f"/var/lib/yeti/bases/project/{commit}"
     assert data["sharedBytes"] == allocated(f"{base}/tree", f"{base}/objects") > 0, data
     rows = {row["name"]: row for row in data["worktrees"]}
@@ -114,6 +130,9 @@ def project_worktrees(origin: str, commit: str) -> dict[str, dict]:
         assert re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", row["id"]), row
         layer = f"/var/lib/yeti/layers/{row['id']}"
         assert row["privateBytes"] == allocated(f"{layer}/upper", f"{layer}/work") > 0, row
+    private_bytes = sum(row["privateBytes"] for row in rows.values())
+    worktree_bytes = private_bytes + data["sharedBytes"]
+    assert worktree_bytes + data["availableBytes"] <= data["totalBytes"], data
     return rows
 
 

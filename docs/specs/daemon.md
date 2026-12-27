@@ -88,7 +88,7 @@ these requests.
 
 | Operation | Fields | Success data |
 | --- | --- | --- |
-| `worktrees` | `active` | `active`, `repo`, `shared_bytes` and `worktrees` |
+| `worktrees` | `active` | `active`, `repo`, `shared_bytes`, `worktrees` and optional `total_bytes`, `available_bytes` |
 | `create_worktree` | `active`, `name`, `revision` | Same as `create` for the active repository |
 | `remove_worktree` | `active`, `name`, `identity`, `retain` | Same as `remove` after the checks below |
 
@@ -98,6 +98,15 @@ Each row has `identity` (stable ID), `name`, `repo`, `commit`, `state`,
 Record creation time as Unix milliseconds at reservation. Preserve it
 across state changes and restarts. Return null for older records with
 no timestamp. Do not infer it from the last registry write.
+
+Read the guest data filesystem with `fstatvfs` on the open
+`/var/lib/yeti` directory. Multiply `f_blocks` and `f_bavail` by
+`f_frsize` for total and user-available bytes. Do not count space
+reserved for root as available. Zero available bytes is valid. Omit
+both fields if the query fails, the total is zero, the counts disagree
+or either product overflows. Never substitute host disk statistics.
+Keep these whole-disk values independent of the worktree measurements
+and table filters. Other or reserved space is not private allocation.
 
 Measure allocation from file metadata, not logical size. Count 512 bytes
 per allocated block, including directory and link metadata. Count each

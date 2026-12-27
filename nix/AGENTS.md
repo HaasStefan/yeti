@@ -20,6 +20,13 @@ Follow the [root instructions](../AGENTS.md). Read
 - Use the NixOS test driver in `env_01_vm.py` and `d_01_vm.py`. Run
   agent commands as the specified user. Use root for setup, inspection
   and the privileged Rust tests.
+- For the [Task checks](../docs/specs/factory.md#task-checks), run
+  `node --test packages/task/web/tests/task_02_dashboard.test.mjs`
+  with Node.js 22. `fact_01_workspace.nix` runs this suite too.
+  Run `nix build --no-update-lock-file -L .#task_06_schedule .#task_07_vm`
+  on a Linux KVM builder. Check `task_07_vm.py` for guest failures.
+  To request both jobs before a pull request, put `[task-check]` in
+  the head commit message of the branch push.
 - Run the [PERF-01 comparisons](../docs/specs/storage.md#automatic-runs)
   separately. `perf_01.nix` uses `perf_01_vm.py` for each trial.
 - Run `nix flake check --no-update-lock-file -L` on a Linux KVM builder.

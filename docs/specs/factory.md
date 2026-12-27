@@ -10,11 +10,13 @@ The first release targets NixOS on `x86_64-linux`. Do not use Docker.
 ## Inputs and checks
 
 Use one root Nix flake as the build entry point. Commit `flake.lock` to
-pin Nixpkgs, the source of the Rust tools and machine packages. Use one
-Cargo workspace. Keep the runtime crates in `packages/` and the
+pin Nixpkgs, the source of the Rust tools and machine packages. Use the
+root Cargo workspace for the runtime crates in `packages/` and the
 `yeti-bench` runner in `benchmarks/`. Use relative paths in the root
 `Cargo.toml`. Include both directories in the Nix build inputs.
-Commit `Cargo.lock` to fix the Rust dependency versions.
+Commit `Cargo.lock` to fix the Rust dependency versions. Build the
+[guest observer](task-observation.md) from the separate workspace and
+lock file in `packages/fspy/`.
 Reject missing or stale locks. Change pins only in a reviewed update.
 
 Use an `x86_64-linux` host with hardware virtualization. Install Git and
@@ -39,6 +41,8 @@ Expect exit status zero only if all of these checks pass:
 2. Run `cargo clippy --locked --workspace --all-targets -- -D warnings`.
    Treat each warning as an error.
 3. Run `cargo test --locked --workspace` for unit and integration tests.
+   Run the [dashboard](task-insights.md) tests with pinned Node.js 22:
+   `node --test packages/task/web/tests/task_02_dashboard.test.mjs`.
 4. Build the whole workspace from the locked inputs. Install the
    command-line interface (CLI) and daemon in the Yeti package. Keep
    `yeti-bench` in a separate output.
@@ -56,13 +60,30 @@ add `--rebuild` to the command.
 
 | Command | Expected result |
 | --- | --- |
-| `nix build --no-update-lock-file -L .#yeti` | The workspace checks pass. `result/bin` contains `yeti` and `yetid`. This does not start the service. |
+| `nix build --no-update-lock-file -L .#yeti` | The workspace checks pass. `result/bin` contains `yeti`, `yetid`, `yeti-guest` and `yeti-task`. This does not start the service. |
 | `nix build --no-update-lock-file -L .#checks.x86_64-linux.env_01_vm` | Both machines pass the storage checks. Only the extended machine has `hello`. |
 | `nix build --no-update-lock-file -L .#checks.x86_64-linux.d_01_vm` | The four privileged Rust tests run as root. The CLI tests run as two regular users. The VM checks restart, removal and retained copies. |
 
 The workspace test log lists the privileged tests as ignored. They need
 real mounts. Look for `wt_02_overlay_privileged` in the `d_01_vm` log
 to check their results.
+
+## Task checks
+
+Run these checks separately from `nix flake check`. The expected results
+below are not a verification report.
+
+| Command | Expected result |
+| --- | --- |
+| `nix build --no-update-lock-file -L .#task_06_schedule` | The release tests check [scheduler safety and optimality](task.md#schedule-verification) through four tasks. `result/verification.log` includes `task_06_exhaustive_four ... ok`. |
+| `nix build --no-update-lock-file -L .#task_07_vm` | The KVM guest checks file observation, output replay across worktrees, failures, history and dashboard resource events. All [repository builds](task-fixtures.md) pass. |
+
+The [Task workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/task.yml)
+runs both jobs on each pull request, each push to `main` and each manual
+run. To test another branch before opening a pull request, include
+`[task-check]` in the message of the last commit you push. Without the
+marker, that branch push skips both jobs. Tag pushes do not trigger the
+workflow. A branch run does not replace the pull request checks.
 
 ## GitHub Actions and failures
 

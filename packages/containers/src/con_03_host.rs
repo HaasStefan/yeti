@@ -115,7 +115,8 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
             if vm.active()? {
                 ssh::ready(repo, &dir, &mut vm)?;
             } else {
-                boot::launch(repo, &dir, &mut vm, image, false)?;
+                let qemu = image.launcher(repo, &accel)?;
+                boot::launch(repo, &dir, &mut vm, image, qemu, false)?;
             }
             vm
         } else {
@@ -131,8 +132,9 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
                 run: None,
                 host_key: None,
             };
+            let qemu = image.launcher(repo, &vm.accel)?;
             home.create(repo, &vm)?;
-            boot::launch(repo, &dir, &mut vm, image, true)?;
+            boot::launch(repo, &dir, &mut vm, image, qemu, true)?;
             vm
         }
     } else {
@@ -153,10 +155,11 @@ pub fn manage(repo: &Path, name: &str, action: Action) -> Result<Value> {
                         "Use an image for the existing guest architecture"
                     )
                 );
+                let qemu = image.launcher(repo, &vm.accel)?;
                 if vm.active()? {
                     ssh::stop(repo, &dir, &mut vm)?;
                 }
-                boot::launch(repo, &dir, &mut vm, image, false)?;
+                boot::launch(repo, &dir, &mut vm, image, qemu, false)?;
             }
             Action::Stop => ssh::stop(repo, &dir, &mut vm)?,
             Action::Destroy => {

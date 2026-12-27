@@ -56,7 +56,6 @@ pub(crate) struct Image {
     kernel: PathBuf,
     initrd: PathBuf,
     store: PathBuf,
-    qemu: Command,
 }
 
 impl Image {
@@ -127,17 +126,9 @@ impl Image {
             "Install an image for {} or explicitly select --accel tcg",
             env::consts::ARCH
         );
-        if accel == "kvm" {
-            File::options()
-                .read(true)
-                .write(true)
-                .open("/dev/kvm")
-                .context(remedy(accel))?;
-        }
         let kernel = artifact("kernel")?;
         let initrd = artifact("initrd")?;
         let store = artifact("store.img")?;
-        let qemu = platform::tool(repo, &format!("qemu-system-{}", manifest.arch))?;
         Ok(Self {
             dir,
             arch: manifest.arch,
@@ -145,11 +136,28 @@ impl Image {
             kernel,
             initrd,
             store,
-            qemu,
         })
     }
 
-    fn command(mut self, dir: &Path, vm: &Instance, port: u16, new: bool) -> Result<Command> {
+    pub fn launcher(&self, repo: &Path, accel: &str) -> Result<Command> {
+        if accel == "kvm" {
+            File::options()
+                .read(true)
+                .write(true)
+                .open("/dev/kvm")
+                .context(remedy(accel))?;
+        }
+        platform::tool(repo, &format!("qemu-system-{}", self.arch))
+    }
+
+    fn configure(
+        self,
+        qemu: &mut Command,
+        dir: &Path,
+        vm: &Instance,
+        port: u16,
+        new: bool,
+    ) -> Result<()> {
         let (machine, console) = if self.arch == "aarch64" {
             ("virt", "ttyAMA0")
         } else {
@@ -164,15 +172,13 @@ impl Image {
         if new {
             args.push_str(" yeti.initialize=1");
         }
-        let store = self
-            .store
+        let store = platform::command_path(&self.store)
             .to_str()
             .context("Use a UTF-8 image directory")?
             .replace(',', ",,");
         let forward = format!("user,id=lan,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22");
         let store = format!("file={store},format=raw,if=none,id=store,readonly=on");
-        self.qemu
-            .current_dir(dir)
+        qemu.current_dir(platform::command_path(dir))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(File::create(dir.join("qemu.log"))?)
@@ -193,9 +199,9 @@ impl Image {
                 &vm.config.memory_mib.to_string(),
             ])
             .arg("-kernel")
-            .arg(self.kernel)
+            .arg(platform::command_path(&self.kernel).as_os_str())
             .arg("-initrd")
-            .arg(self.initrd)
+            .arg(platform::command_path(&self.initrd).as_os_str())
             .args(["-append", &args, "-serial", "file:serial.log"])
             .args(["-fw_cfg", "name=opt/yeti/key,file=id_ed25519.pub"])
             .args([
@@ -218,8 +224,8 @@ impl Image {
                 "-device",
                 "virtio-rng-pci",
             ]);
-        platform::detach(&mut self.qemu);
-        Ok(self.qemu)
+        platform::detach(qemu);
+        Ok(())
     }
 }
 
@@ -228,6 +234,7 @@ pub(crate) fn launch(
     dir: &Path,
     vm: &mut Instance,
     image: Image,
+    mut qemu: Command,
     new: bool,
 ) -> Result<()> {
     vm.verify_disk(dir)?;
@@ -242,7 +249,7 @@ pub(crate) fn launch(
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     let port = listener.local_addr()?.port();
     vm.image = image.dir.clone();
-    let mut qemu = image.command(dir, vm, port, new)?;
+    image.configure(&mut qemu, dir, vm, port, new)?;
     vm.run = Some(Run {
         port,
         pid: 0,

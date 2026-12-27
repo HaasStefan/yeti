@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
+use std::borrow::Cow;
 use std::env;
 use std::fs::{self, File};
 use std::io;
@@ -77,6 +78,34 @@ pub(crate) fn private_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn command_path(path: &Path) -> Cow<'_, Path> {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let mut components = path.components();
+        if let Some(Component::Prefix(prefix)) = components.next() {
+            let mut native = match prefix.kind() {
+                Prefix::VerbatimDisk(drive) => PathBuf::from(format!("{}:\\", char::from(drive))),
+                Prefix::VerbatimUNC(server, share) => {
+                    let mut unc = std::ffi::OsString::from(r"\\");
+                    unc.push(server);
+                    unc.push(r"\");
+                    unc.push(share);
+                    PathBuf::from(unc)
+                }
+                _ => return Cow::Borrowed(path),
+            };
+            for component in components {
+                if let Component::Normal(name) = component {
+                    native.push(name);
+                }
+            }
+            return Cow::Owned(native);
+        }
+    }
+    Cow::Borrowed(path)
+}
+
 pub(crate) fn tool(repo: &Path, name: &str) -> Result<Command> {
     let binary = format!("{}{}", name, env::consts::EXE_SUFFIX);
     let path = env::split_paths(&env::var_os("PATH").unwrap_or_default())
@@ -84,13 +113,14 @@ pub(crate) fn tool(repo: &Path, name: &str) -> Result<Command> {
         .filter_map(|dir| dir.join(&binary).canonicalize().ok())
         .find(|path| path.is_file() && !path.starts_with(repo))
         .with_context(|| format!("Install {binary} on PATH outside the checkout"))?;
-    let mut command = Command::new(path);
+    let mut command = Command::new(command_path(&path).as_os_str());
     command.env_clear();
     for var in [
         "PATH",
         "HOME",
         "USERPROFILE",
         "SystemRoot",
+        "ProgramData",
         "WINDIR",
         "LOCALAPPDATA",
         "TMP",

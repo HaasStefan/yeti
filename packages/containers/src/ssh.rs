@@ -12,8 +12,9 @@ use yeti_protocol::ErrorCode;
 
 pub(crate) fn keygen(repo: &Path, dir: &Path) -> Result<()> {
     platform::tool(repo, "ssh")?;
+    let mut diagnostic = tempfile::tempfile_in(dir)?;
     let mut child = platform::tool(repo, "ssh-keygen")?
-        .current_dir(dir)
+        .current_dir(platform::command_path(dir))
         .args([
             "-q",
             "-t",
@@ -27,12 +28,25 @@ pub(crate) fn keygen(repo: &Path, dir: &Path) -> Result<()> {
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(diagnostic.try_clone()?)
         .spawn()?;
-    ensure!(
-        platform::wait(&mut child, Duration::from_secs(15))?.success(),
-        "Cannot create the guest identity. Install OpenSSH with Ed25519 support"
-    );
+    let status = platform::wait(&mut child, Duration::from_secs(15))?;
+    if !status.success() {
+        diagnostic.rewind()?;
+        let mut bytes = Vec::new();
+        diagnostic.take(2048).read_to_end(&mut bytes)?;
+        let message = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+        let recovery = if message.contains("programdata") {
+            "Restore the Windows ProgramData environment variable"
+        } else if message.contains("permission denied") || message.contains("access is denied") {
+            "Check write access to the private YETI_HOME directory"
+        } else if message.contains("no space left") {
+            "Free space on the YETI_HOME volume"
+        } else {
+            "Check OpenSSH Ed25519 support and the private YETI_HOME directory"
+        };
+        bail!("Cannot create the guest identity (ssh-keygen {status}). {recovery}")
+    }
     Ok(())
 }
 
@@ -94,7 +108,7 @@ pub(crate) fn command(repo: &Path, dir: &Path, vm: &Instance) -> Result<Command>
         )
     );
     let mut ssh = platform::tool(repo, "ssh")?;
-    ssh.current_dir(dir)
+    ssh.current_dir(platform::command_path(dir))
         .args([
             "-F",
             "none",

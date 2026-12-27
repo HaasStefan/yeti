@@ -47,6 +47,7 @@ fn isolated(test: fn(&Path), simulate: bool) {
         .env("YETI_TEST_HOST", &root)
         .env("YETI_HOME", root.join("home"))
         .env("YETI_IMAGE_DIR", root.join("image"))
+        .env("ProgramData", root.join("program data"))
         .env("PATH", root.join("bin"))
         .current_dir(&root)
         .output()
@@ -138,7 +139,22 @@ fn con_03_preserves_disks_and_refuses_uncertain_transitions() {
             let dir = root.join("home/instances").join(id);
             assert_eq!(first["software"], true);
             assert_eq!(first["state"], "running");
+            #[cfg(unix)]
+            let launcher = root.join(format!("bin/qemu-system-{}", consts::ARCH));
+            #[cfg(unix)]
+            fs::rename(&launcher, root.join("offline")).unwrap();
             assert_eq!(run(up(None)).unwrap(), first);
+            let mut changed = image(root);
+            changed["packages"] = json!(["git"]);
+            fs::write(root.join("image/image.json"), changed.to_string()).unwrap();
+            assert_eq!(error_code(&run(up(None)).unwrap_err()), ErrorCode::Conflict);
+            image(root);
+            #[cfg(unix)]
+            {
+                assert!(run(Action::Rebuild { image: None }).is_err());
+                assert_eq!(list().unwrap()[0]["state"], "running");
+                fs::rename(root.join("offline"), &launcher).unwrap();
+            }
             assert_eq!(fs::read_to_string(dir.join("boots")).unwrap(), "new\n");
             assert_eq!(
                 error_code(&run(Action::Destroy).unwrap_err()),
@@ -172,6 +188,7 @@ fn con_03_preserves_disks_and_refuses_uncertain_transitions() {
             for action in [Action::Destroy, Action::Start] {
                 assert_eq!(error_code(&run(action).unwrap_err()), ErrorCode::Busy);
             }
+
             fs::write(state, saved).unwrap();
             let archived = run(Action::Destroy).unwrap();
             assert_eq!(archived["state"], "archived");
@@ -186,6 +203,23 @@ fn con_03_preserves_disks_and_refuses_uncertain_transitions() {
                 .read_exact(&mut marker)
                 .unwrap();
             assert_eq!(&marker, b"saved");
+            assert_eq!(list().unwrap(), json!([]));
+        },
+        true,
+    );
+}
+
+#[test]
+fn con_03_reports_keygen_failure_without_disclosing_output() {
+    isolated(
+        |root| {
+            image(root);
+            fs::create_dir_all(root.join("home")).unwrap();
+            fs::write(root.join("home/fail-keygen"), []).unwrap();
+            let error = manage(&root.join("repo"), "default", up(None)).unwrap_err();
+            let message = format!("{error:#}");
+            assert!(message.contains("ProgramData"));
+            assert!(!message.contains("private-diagnostic"));
             assert_eq!(list().unwrap(), json!([]));
         },
         true,

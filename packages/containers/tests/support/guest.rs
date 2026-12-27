@@ -7,7 +7,15 @@ use std::time::{Duration, Instant};
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let has = |arg: &str| args.iter().any(|s| s == arg);
+    assert!(env::var_os("ProgramData").is_some());
+    assert!(!args.iter().any(|arg| arg.contains(r"\\?\")));
     if has("-t") {
+        assert!(args.windows(2).any(|pair| pair == ["-N", ""]));
+        assert!(args.windows(2).any(|pair| pair == ["-f", "id_ed25519"]));
+        if Path::new("../../fail-keygen").exists() {
+            eprintln!("Couldn't find ProgramData environment variable: private-diagnostic");
+            std::process::exit(1);
+        }
         fs::write("id_ed25519", "fixture").unwrap();
         fs::write("id_ed25519.pub", "fixture").unwrap();
     } else if has("-machine") {

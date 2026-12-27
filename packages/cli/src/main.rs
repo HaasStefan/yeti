@@ -12,29 +12,34 @@ use std::process::ExitCode;
 use yeti_protocol::{Reply, SOCKET_PATH, write_reply};
 
 #[cfg(target_os = "linux")]
-fn exec_task(arguments: &[std::ffi::OsString]) -> io::Result<()> {
+fn exec_guest(binary: &str, arguments: &[std::ffi::OsString]) -> io::Result<()> {
     use std::os::unix::{fs::MetadataExt, process::CommandExt};
 
     let executable = env::current_exe()?;
-    let task = executable.with_file_name("yeti-task");
-    let helper = task.symlink_metadata()?;
+    let path = executable.with_file_name(binary);
+    let helper = path.symlink_metadata()?;
     if !helper.is_file()
         || helper.uid() != executable.metadata()?.uid()
         || helper.mode() & 0o022 != 0
     {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    Err(std::process::Command::new(task).args(arguments).exec())
+    Err(std::process::Command::new(path).args(arguments).exec())
 }
 
 fn run(mut output: impl Write) -> io::Result<u8> {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
-    if arguments.first().is_some_and(|op| op == "task") {
+    let guest = match arguments.first().and_then(|op| op.to_str()) {
+        Some("task") => Some(("yeti-task", "Yeti Task", "task")),
+        Some("ci") => Some(("yeti-ci", "Yeti CI", "ci")),
+        _ => None,
+    };
+    if let Some((binary, name, command)) = guest {
         #[cfg(target_os = "linux")]
-        let _ = exec_task(&arguments[1..]);
+        let _ = exec_guest(binary, &arguments[1..]);
         let reply = serde_json::json!({
             "version":1, "ok":false, "error":"unavailable",
-            "message":"Yeti Task requires yeti-task installed beside yeti in the Linux guest. Use yeti exec WORKTREE -- yeti task help.",
+            "message":format!("{name} requires {binary} installed beside yeti in the Linux guest. Use yeti exec WORKTREE -- yeti {command} help."),
             "action":"check_guest_installation", "retry":"after_repair"
         });
         writeln!(output, "{reply}")?;

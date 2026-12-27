@@ -240,15 +240,31 @@ fn ax_01_invalid_discovery_is_local() {
 
 #[test]
 fn task_01_guest_dispatch_ignores_path() {
+    guest_dispatch("task", &["run", "web:test", "--warn-missing"]);
+}
+
+#[test]
+fn ci_01_guest_dispatch_ignores_path() {
+    guest_dispatch("ci", &["orchestrate", "web:test"]);
+}
+
+fn guest_dispatch(command: &str, args: &[&str]) {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
     let help = Socket::new().run(&["help"], 0);
-    assert_eq!(help["data"]["task_schema"], "yeti task schema");
+    assert_eq!(
+        help["data"][format!("{command}_schema")],
+        format!("yeti {command} schema")
+    );
+    assert_eq!(
+        help["data"]["commands"][command]["example"],
+        format!("yeti {command} help")
+    );
     let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
     let client = dir.path().join("yeti");
-    let sibling = dir.path().join("yeti-task");
+    let sibling = dir.path().join(format!("yeti-{command}"));
     let checkout = dir.path().join("repo");
-    let decoy = checkout.join("yeti-task");
+    let decoy = checkout.join(format!("yeti-{command}"));
     fs::copy(env!("CARGO_BIN_EXE_yeti"), &client).unwrap();
     fs::create_dir(&checkout).unwrap();
     fs::write(&decoy, "#!/bin/sh\nexit 33\n").unwrap();
@@ -257,7 +273,8 @@ fn task_01_guest_dispatch_ignores_path() {
         Command::new(&client)
             .env("PATH", &checkout)
             .current_dir(&checkout)
-            .args(["task", "run", "web:test", "--warn-missing"])
+            .arg(command)
+            .args(args)
             .output()
             .unwrap()
     };
@@ -279,7 +296,7 @@ fn task_01_guest_dispatch_ignores_path() {
         fs::set_permissions(&sibling, fs::Permissions::from_mode(0o755)).unwrap();
         let result = invoke();
         assert_eq!(result.status.code(), Some(5));
-        assert_eq!(result.stdout, b"run\nweb:test\n--warn-missing\n");
+        assert_eq!(result.stdout, format!("{}\n", args.join("\n")).as_bytes());
         assert!(result.stderr.is_empty());
     }
 }

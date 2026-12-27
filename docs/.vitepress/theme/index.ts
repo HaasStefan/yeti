@@ -1,4 +1,4 @@
 import DefaultTheme from 'vitepress/theme'
-import './style.css'
+import './docs_01_brand.css'
 
 export default DefaultTheme

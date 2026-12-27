@@ -38,19 +38,21 @@ export default defineConfig({
         text: 'Design',
         items: [
           { text: 'Feature map', link: '/feature-map' },
+          { text: 'Software factory', link: '/specs/factory' },
+          { text: 'Website brand', link: '/specs/brand' },
           { text: 'NixOS machine', link: '/specs/environment' },
           { text: 'Committed source', link: '/specs/source' },
           { text: 'Writable views', link: '/specs/overlay' },
           { text: 'Private Git state', link: '/specs/git' },
           { text: 'Daemon and recovery', link: '/specs/daemon' },
-          { text: 'Command line', link: '/specs/cli' }
+          { text: 'Command line', link: '/specs/cli' },
+          { text: 'Large repository benchmarks', link: '/specs/storage' }
         ]
       },
       {
         text: 'Research',
         items: [
           { text: 'Optional eBPF observation', link: '/specs/observation' },
-          { text: 'Storage comparison', link: '/specs/storage' },
           { text: 'Prebuilt outputs', link: '/specs/cache' }
         ]
       }

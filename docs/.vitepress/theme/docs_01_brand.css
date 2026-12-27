@@ -1,39 +1,87 @@
 :root {
-  --vp-c-bg: #fcfdff;
-  --vp-c-bg-alt: #f1f6ff;
-  --vp-c-bg-soft: #edf4ff;
-  --vp-c-text-1: #0b1b3e;
-  --vp-c-text-2: #435777;
-  --vp-c-text-3: #536786;
-  --vp-c-border: #b7c9e2;
-  --vp-c-divider: #d6e1f0;
-  --vp-c-brand-1: #1855b6;
-  --vp-c-brand-2: #11408e;
-  --vp-c-brand-3: #1758bb;
-  --vp-c-brand-soft: #2475f017;
-  --vp-nav-logo-height: 40px;
-  --ice: #e1efff;
-  --ridge: #aecfff;
-  --snow: #fff;
+  --vp-c-bg: #fff;
+  --vp-c-bg-alt: #f7f7f7;
+  --vp-c-bg-soft: #f5f5f5;
+  --vp-c-bg-elv: #fff;
+  --vp-c-text-1: #101010;
+  --vp-c-text-2: #444;
+  --vp-c-text-3: #606060;
+  --vp-c-border: #888;
+  --vp-c-divider: #dcdcdc;
+  --vp-c-gutter: var(--vp-c-divider);
+  --vp-c-gray-1: #d4d4d4;
+  --vp-c-gray-2: #e3e3e3;
+  --vp-c-gray-3: #eee;
+  --vp-c-gray-soft: #00000010;
+  --vp-c-brand-1: var(--vp-c-neutral);
+  --vp-c-brand-2: var(--vp-c-text-2);
+  --vp-c-brand-3: var(--vp-c-text-1);
+  --vp-c-brand-soft: var(--vp-c-gray-soft);
+  --vp-button-brand-text: var(--vp-c-neutral-inverse);
+  --vp-button-brand-hover-text: var(--vp-c-neutral-inverse);
+  --vp-button-brand-active-text: var(--vp-c-neutral-inverse);
+  --vp-nav-logo-height: 36px;
 }
 
 .dark {
-  --vp-c-bg: #09152a;
-  --vp-c-bg-alt: #071121;
-  --vp-c-bg-elv: #152745;
-  --vp-c-bg-soft: #112340;
-  --vp-c-text-1: #f0f6ff;
-  --vp-c-text-2: #b5c9e6;
-  --vp-c-text-3: #9ab3d7;
-  --vp-c-border: #405c84;
-  --vp-c-divider: #243b5a;
-  --vp-c-brand-1: #8ac0ff;
-  --vp-c-brand-2: #b3d8ff;
-  --vp-c-brand-3: #1456b9;
-  --vp-c-brand-soft: #579eff24;
-  --ice: #142f55;
-  --ridge: #28518a;
-  --snow: #77a7e8;
+  --vp-c-bg: #101010;
+  --vp-c-bg-alt: #080808;
+  --vp-c-bg-elv: #202020;
+  --vp-c-bg-soft: #1b1b1b;
+  --vp-c-text-1: #fff;
+  --vp-c-text-2: #ccc;
+  --vp-c-text-3: #aaa;
+  --vp-c-border: #777;
+  --vp-c-divider: #383838;
+  --vp-c-gray-1: #494949;
+  --vp-c-gray-2: #383838;
+  --vp-c-gray-3: #292929;
+  --vp-c-gray-soft: #ffffff16;
+}
+
+::selection {
+  color: var(--vp-c-neutral-inverse);
+  background: var(--vp-c-neutral);
+}
+
+body :is(a, button, [tabindex]):focus-visible,
+.VPLocalSearchBox .search-bar:has(input:focus-visible) {
+  outline: 2px solid var(--vp-c-neutral);
+  outline-offset: 3px;
+}
+
+.VPNavBar :is(a, button):focus-visible,
+.VPLocalSearchBox .result:focus-visible {
+  outline-offset: -3px;
+}
+
+.VPNavBarMenuLink:is(.active, :hover),
+.VPNavScreenMenuLink:is(.active, :hover),
+.VPSidebarItem.is-active > .item > .link,
+.VPSidebarItem .link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.VPDoc .aside-curtain,
+.VPLocalSearchBox :is(.excerpt-gradient-top, .excerpt-gradient-bottom) {
+  display: none;
+}
+
+.VPLocalSearchBox .result .excerpt {
+  opacity: 1;
+}
+
+.VPLocalSearchBox input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.VPLocalSearchBox .search-actions button:enabled:hover {
+  background: var(--vp-c-default-soft);
+}
+
+html .vp-doc .vp-code span {
+  color: var(--vp-c-text-1);
 }
 
 .VPNavBarTitle a.title {
@@ -88,14 +136,13 @@
   font-size: clamp(1.75rem, 3vw, 2.2rem);
 }
 
-.yeti h1 span,
 .yeti a {
   color: var(--vp-c-brand-1);
 }
 
-.yeti :is(a, button):focus-visible {
-  outline: 3px solid var(--vp-c-brand-1);
-  outline-offset: 4px;
+.yeti h1 span {
+  text-decoration: underline #91d5ff .06em;
+  text-underline-offset: .09em;
 }
 
 .yeti .eyebrow {
@@ -122,19 +169,10 @@
   max-width: 51ch;
 }
 
-.summit {
-  position: relative;
-}
-
-.summit svg {
+.mascot {
   width: 100%;
-}
-
-.summit img {
-  position: absolute;
-  width: 74%;
-  top: 0;
-  left: 13%;
+  height: auto;
+  margin-block: -14% -6%;
 }
 
 .actions p,
@@ -159,6 +197,8 @@
 .actions a:hover,
 .switches button:hover {
   border-color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .actions a:first-child,
@@ -168,7 +208,8 @@
   border-color: var(--vp-c-brand-1);
 }
 
-.actions a:first-child:hover {
+.actions a:first-child:hover,
+.switches button[aria-pressed="true"]:hover {
   background: var(--vp-c-brand-2);
 }
 
@@ -294,9 +335,15 @@
 }
 
 .design a,
-.guides a:hover {
+.guides a {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.design a:hover,
+.guides a:hover,
+.vp-doc a:hover {
+  text-decoration-thickness: 2px;
 }
 
 @media (max-width: 860px) {
@@ -337,9 +384,10 @@
     flex-grow: 1;
   }
 
-  .summit {
-    margin: auto;
-    width: min(84%, 340px);
+  .mascot {
+    justify-self: center;
+    width: min(100%, 340px);
+    margin-block: max(-14%, -48px) max(-6%, -20px);
   }
 
   .example {

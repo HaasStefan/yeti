@@ -16,7 +16,7 @@ import FileViews from './.vitepress/theme/FileViews.vue'
 
 <p class="eyebrow">Yeti · Design proposal</p>
 
-# One source tree.<br><span>Private edits.</span>
+<h1>One source tree.<br><span>Private edits.</span></h1>
 
 Yeti is a design for coding agents on one NixOS machine.
 The agents would share a read-only base made from one Git commit.
@@ -29,17 +29,7 @@ Each agent would have its own edits, branches and commits.
 
 </div>
 </div>
-<div class="summit" aria-hidden="true">
-  <svg viewBox="0 0 540 420" fill="none">
-    <circle cx="274" cy="208" r="190" fill="var(--ice)" />
-    <path d="M12 306 100 183 150 240 244 118 348 256 414 160 530 306Z" fill="var(--ridge)" />
-    <path d="m65 232 35-49 39 45-25-10-12 16-10-23ZM364 233l50-73 55 69-41-25-10 24-13-28Z" fill="var(--snow)" />
-    <path d="m0 326 85-56 93 30 158-23 76 8 74-27 54 68Z" fill="var(--ice)" />
-    <path d="M0 326H540M39 340h56m318 0h88M73 355h387m-76 14h38m-299 0h47" stroke="var(--ridge)" stroke-width="2" />
-    <path d="M96 95v28m-14-14h28m327-21v40m-20-20h40m-73-81v18m-9-9h18M52 172v12m-6-6h12m423-19v14m-7-7h14" stroke="var(--vp-c-brand-1)" stroke-width="3" stroke-linecap="round" />
-  </svg>
-  <img :src="withBase('/yeti.png')" width="1254" height="1254" alt="" fetchpriority="high">
-</div>
+<img class="mascot" :src="withBase('/yeti.png')" width="1254" height="1254" alt="" fetchpriority="high">
 </div>
 
 <FileViews />

@@ -21,3 +21,6 @@ result yet.
 
 Read ENV-01 through CLI-01 in order to follow one workspace from a Git
 commit to a command. The research questions do not change the contracts.
+
+DOCS-01: [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css)
+and [manual checks](specs/brand.md#manual-checks).

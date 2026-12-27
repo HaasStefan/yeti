@@ -1,6 +1,6 @@
 # Yeti
 
-<img align="right" src="docs/public/yeti.png" width="128" alt="Yeti, a smiling white mascot with blue fur">
+<img align="right" src="docs/public/yeti.png" width="128" alt="Yeti, a smiling white mascot with shaggy fur">
 
 Yeti is a design for coding agents that edit the same project on one NixOS
 machine. **There is no software to install yet.**

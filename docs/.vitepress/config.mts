@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { subcommands, yetiDark, yetiLight } from './docs_01_syntax.mts'
 
 const primaryLinks = [
   { text: 'Getting started', link: '/getting-started' },
@@ -11,6 +12,7 @@ export default defineConfig({
   description: 'Yeti documentation for private Git worktrees on NixOS.',
   base: '/yeti/',
   srcExclude: ['**/AGENTS.md'],
+  markdown: { theme: { light: yetiLight, dark: yetiDark }, languages: ['shellscript', subcommands] },
   head: [['link', { rel: 'icon', type: 'image/png', href: '/yeti/yeti-icon.png' }]],
   themeConfig: {
     logo: { src: '/yeti.png', alt: '' },

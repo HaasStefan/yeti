@@ -28,12 +28,17 @@ local repository. Do not fetch missing objects.
    outputs or caches from the working directory. A file tracked in the
    commit is source, even if an ignore rule now matches it.
 4. Build a private staging tree and its [Git object store](git.md).
-   Check the objects in a separate repository with `git fsck --strict`.
+   The registered repository can be read-only and on a different disk.
+   Write the pack and its temporary files only in the staging repository.
+   Let only the pack command read the source as an alternate object store.
+   Check the staged objects with `git fsck --strict` without this alternate.
    Extract the files from those objects. Check each link target one
    component at a time. Expand links before you process `..`. Reject
    absolute targets, loops, more than 40 expansions and paths into `.git`.
    A relative target can name a file that does not exist.
-   Seal both before publication.
+   Seal both before publication. Flush all pending writes on the data
+   volume before the rename. Use `syncfs` on Linux and `fsync_volume_np`
+   on macOS. Wait for completion. Stop on an error.
    Publish the complete generation with one atomic rename on the same
    filesystem. Serialize publication per key. Reuse the winner.
 
@@ -61,6 +66,10 @@ stores Git objects in one file. Stream file contents. Keep the list of
 entries in memory. Do not use the working directory as a fallback.
 
 ## VM checks
+
+Import a repository with read-only object directories. Expect the
+source to stay unchanged. Remove the registered repository. Check
+that Git can read the full history from the published store.
 
 Race two imports of one revision. Confirm both use one complete generation.
 Move the branch and change the checkout during import. Compare the result

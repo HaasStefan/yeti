@@ -6,6 +6,7 @@ use std::sync::Barrier;
 use std::thread;
 use tempfile::tempdir;
 use wt_01_helpers::{commit, fixture, git};
+use yeti_worktree::git_01_private::initialize;
 use yeti_worktree::wt_01_source::{prepare, resolve};
 
 #[test]
@@ -42,6 +43,39 @@ fn wt_01_resolves_exact_names_and_full_commit_ids() {
     ] {
         assert!(resolve(&repo, bad).is_err(), "accepted {bad}");
     }
+}
+
+#[test]
+fn wt_01_imports_from_a_read_only_object_store() {
+    let root = tempdir().unwrap();
+    let repo = root.path().join("source");
+    fixture(&repo, "sha1");
+    fs::write(repo.join("file"), "new content").unwrap();
+    let id = commit(&repo, "second");
+    git(&repo, &["repack", "-ad"]);
+    let objects = repo.join(".git/objects");
+    let dirs = [objects.clone(), objects.join("pack"), objects.join("info")];
+    for dir in &dirs {
+        fs::set_permissions(dir, Permissions::from_mode(0o555)).unwrap();
+    }
+    let before = dirs
+        .each_ref()
+        .map(|dir| dir.metadata().unwrap().modified().unwrap());
+    let base = root.path().join(&id);
+    let result = prepare(&repo, &id, &base);
+    for (dir, modified) in dirs.iter().zip(before) {
+        fs::set_permissions(dir, Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(dir.metadata().unwrap().modified().unwrap(), modified);
+    }
+    result.unwrap();
+    fs::remove_dir_all(repo).unwrap();
+    assert!(!base.join("objects/info/alternates").exists());
+    assert_eq!(fs::read(base.join("tree/file")).unwrap(), b"new content");
+    let view = root.path().join("view");
+    fs::create_dir(&view).unwrap();
+    let meta = view.metadata().unwrap();
+    initialize(&view, &base.join("objects"), &id, meta.uid(), meta.gid()).unwrap();
+    assert_eq!(git(&view, &["show", "HEAD~1:file"]), "original");
 }
 
 #[test]

@@ -147,13 +147,28 @@ pub fn prepare(repo: &Path, commit: &str, base: &Path) -> Result<()> {
     }
     let source = repository(repo)?;
     check_commit(&source, commit)?;
+    let objects = output(
+        git(&source).args([
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "objects",
+        ]),
+        None,
+    )?;
+    let alternate = OsStr::from_bytes(objects.strip_suffix(b"\n").context("missing object path")?);
+    let parent_dir = File::open(parent)?;
     let stage = tempfile::Builder::new()
         .prefix(".import-")
         .tempdir_in(parent)?;
     let dir = stage.path().join("git");
     init(&dir, commit)?;
     let hash = String::from_utf8(output(
-        git(&source)
+        git(&dir)
+            .env(
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                std::env::join_paths([alternate])?,
+            )
             .args(["pack-objects", "--revs", "--no-use-bitmap-index"])
             .arg(dir.join("objects/pack/pack")),
         Some(commit),
@@ -189,8 +204,29 @@ pub fn prepare(repo: &Path, commit: &str, base: &Path) -> Result<()> {
     fs::remove_dir_all(dir)?;
     fs::write(stage.path().join("complete"), format!("{commit}\n{hash}"))?;
     seal(stage.path())?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    flush_volume(&parent_dir)?;
     fs::rename(stage.path(), base)?;
-    File::open(parent)?.sync_all()?;
+    parent_dir.sync_all()?;
+    Ok(())
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn flush_volume(parent: &File) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    let result = unsafe { libc::syncfs(parent.as_raw_fd()) };
+    #[cfg(target_os = "macos")]
+    let result = {
+        unsafe extern "C" {
+            fn fsync_volume_np(fd: libc::c_int, flags: libc::c_int) -> libc::c_int;
+        }
+        const SYNC_VOLUME_FULLSYNC: libc::c_int = 0x01;
+        const SYNC_VOLUME_WAIT: libc::c_int = 0x02;
+        unsafe { fsync_volume_np(parent.as_raw_fd(), SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT) }
+    };
+    if result != 0 {
+        return Err(io::Error::last_os_error()).context("flush staged base");
+    }
     Ok(())
 }
 
@@ -221,6 +257,7 @@ fn seal(root: &Path) -> Result<()> {
                     0o644
                 };
                 file.set_permissions(Permissions::from_mode(mode))?;
+                #[cfg(not(any(target_os = "linux", target_os = "macos")))]
                 file.sync_all()?;
             }
         }
@@ -229,6 +266,7 @@ fn seal(root: &Path) -> Result<()> {
     for dir in dirs.iter().rev() {
         let file = File::open(dir)?;
         file.set_permissions(Permissions::from_mode(0o755))?;
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         file.sync_all()?;
     }
     Ok(())

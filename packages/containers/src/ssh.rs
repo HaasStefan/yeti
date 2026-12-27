@@ -156,19 +156,42 @@ pub(crate) fn command(repo: &Path, dir: &Path, vm: &Instance) -> Result<Command>
     Ok(ssh)
 }
 
+#[derive(Debug)]
+struct LostReply;
+
+impl std::fmt::Display for LostReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OpenSSH did not confirm the guest reply")
+    }
+}
+
 fn request(repo: &Path, dir: &Path, vm: &Instance, op: &str) -> Result<()> {
     let mut response = tempfile::tempfile_in(dir)?;
+    let mut diagnostic = tempfile::tempfile_in(dir)?;
     let mut child = command(repo, dir, vm)?
         .stdin(Stdio::piped())
         .stdout(response.try_clone()?)
-        .stderr(Stdio::null())
+        .stderr(diagnostic.try_clone()?)
         .spawn()?;
     let sent = writeln!(child.stdin.take().unwrap(), "{{\"op\":\"{op}\"}}");
-    let status = platform::wait(&mut child, Duration::from_secs(12))?;
-    sent?;
+    let status = platform::wait(&mut child, Duration::from_secs(12)).context(LostReply)?;
+    if !status.success() {
+        diagnostic.rewind()?;
+        let mut bytes = Vec::new();
+        diagnostic.take(4096).read_to_end(&mut bytes)?;
+        let message = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+        if message.contains("permission denied") || message.contains("host key verification failed")
+        {
+            bail!(failure(
+                ErrorCode::Denied,
+                "OpenSSH rejected authentication. Check the guest identity and pinned host key"
+            ));
+        }
+        return Err(anyhow::anyhow!("SSH session ended with {status}")).context(LostReply);
+    }
+    sent.context(LostReply)?;
     response.rewind()?;
-    ensure!(status.success(), "OpenSSH could not authenticate the guest");
-    let data: Value = serde_json::from_reader(response.take(4096))?;
+    let data: Value = serde_json::from_reader(response.take(4096)).context(LostReply)?;
     ensure!(
         data["error"] != "busy",
         failure(
@@ -223,12 +246,17 @@ pub(crate) fn stop(repo: &Path, dir: &Path, vm: &mut Instance) -> Result<()> {
             );
         }
         let reply = request(repo, dir, vm, "shutdown");
-        let deadline = Instant::now() + Duration::from_secs(if reply.is_ok() { 90 } else { 5 });
+        if reply.as_ref().is_err_and(|e| !e.is::<LostReply>()) {
+            return reply;
+        }
+        let deadline = Instant::now() + Duration::from_secs(90);
         while vm.active()? {
             if Instant::now() >= deadline {
                 reply
-                    .context("Cannot confirm graceful shutdown. Check the guest and retry stop")?;
-                bail!("Shutdown timed out. Check the guest and retry stop")
+                    .context("QEMU is still running after the shutdown request. Check the guest and retry stop")?;
+                bail!(
+                    "QEMU is still running after the guest accepted shutdown. Check the guest and retry stop"
+                )
             }
             std::thread::sleep(Duration::from_millis(200));
         }

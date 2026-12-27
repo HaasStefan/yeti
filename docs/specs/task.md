@@ -1,10 +1,10 @@
 # TASK-01: Yeti Task
 
-[Feature map](../feature-map.md) · Blocked · [#19](https://github.com/HaasStefan/yeti/issues/19)
+[Feature map](../feature-map.md) · In progress · [#19](https://github.com/HaasStefan/yeti/issues/19)
 
-This is a proposal. Do not start implementation until both Yeti Worktrees
+Both prerequisites are complete: Yeti Worktrees
 ([#14](https://github.com/HaasStefan/yeti/issues/14)) and Yeti Containers
-([#20](https://github.com/HaasStefan/yeti/issues/20)) are complete.
+([#20](https://github.com/HaasStefan/yeti/issues/20)).
 
 Run the Rust build engine and its local cache server only in the Linux
 guest of a [repository environment](containers.md#repository-environments).

@@ -6,7 +6,8 @@ pageClass: roadmap
 # Roadmap
 
 Yeti Worktrees runs directly on NixOS (`x86_64-linux`). Yeti Containers
-runs the same service in a guest. Yeti Task and Yeti CI are proposals.
+runs the same service in a guest. Yeti Task is in progress.
+Yeti CI depends on Yeti Task.
 
 1. [**Yeti Worktrees**](https://github.com/HaasStefan/yeti/issues/14)\
    Share one read-only copy of the source. Keep each agent's edits and
@@ -18,9 +19,9 @@ runs the same service in a guest. Yeti Task and Yeti CI are proposals.
    for Linux, macOS and Windows.
 
 3. [**Yeti Task**](https://github.com/HaasStefan/yeti/issues/19)\
-   The [build engine](./specs/task.md#task-graph) requires both
-   Worktrees and Containers. Track file access for cache
-   reuse. Use CPU and memory history to schedule tasks. Show current
+   Both prerequisites for the [build engine](./specs/task.md#task-graph)
+   are complete. Track file access for cache reuse.
+   Use CPU and memory history to schedule tasks. Show current
    and past runs in a local dashboard.
 
 4. [**Yeti CI**](https://github.com/HaasStefan/yeti/issues/18)\

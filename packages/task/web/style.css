@@ -238,7 +238,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .flag { color: var(--muted); font-size: 12px; padding-left: 8px }
 .resourceNote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 0; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line) }
 .resourceNote code { color: var(--text) }
-.metric { border-color: var(--line) }
+.metric { position: relative; border-color: var(--line) }
+.metric::after { content: ""; position: absolute; inset: 0 auto -1px var(--fixed); width: 1px; background: var(--wire); pointer-events: none }
+.metric:has(+ .metric) { border-bottom-color: color-mix(in srgb, var(--wire) 65%, var(--line)) }
 .metric .fixed { font-size: 12px; font-weight: 500 }
 .metric .scale { align-self: stretch; text-align: right; display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 11px }
 .trace { overflow: clip }
@@ -370,7 +372,7 @@ dialog::backdrop { background: var(--scrim) }
   .axis .plot { height: 30px }
   .mark { height: 11px }
   .metric .plot { height: 47px }
-  .metric .fixed { padding-bottom: 0 }
+  .metric .fixed { padding-left: 8px }
   .metric .scale { align-self: center }
   .trace svg { height: 47px }
   .navigator { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 3px; padding: 6px 0 2px }

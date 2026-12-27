@@ -77,8 +77,7 @@ including idle intervals and cache-only runs. Save up to 65,536
 endpoints. Start at about 150 ms between readings. Double the interval
 after each 1,024 intermediate points. A short pause can fall between
 readings. Save each event as it arrives. Use run-relative times for
-live and saved runs.
-The [guest results](#guest-results) predate this change.
+live and saved runs. See the [guest results](#guest-results).
 
 Divide the increase in guest busy CPU milliseconds by elapsed milliseconds
 to get average utilization in cores. If two endpoints have the same
@@ -218,6 +217,8 @@ change must not change the task's color.
 
 Place two small line charts below each waterfall. Align both with its
 elapsed time axis. Use the measurement times, not the arrival times.
+In both themes, use one continuous vertical divider between labels and
+plots and a distinct horizontal divider between the two charts.
 
 When guest readings exist, label both charts **Guest**. Plot guest CPU
 utilization in cores and memory in use in MiB throughout the run. Keep
@@ -357,23 +358,29 @@ history. Never delete an active run.
 
 ## Guest results
 
-At `ca8c283`, `task_02_dashboard_api` and `task_02_worker_lint_overlap`
-passed in the [NixOS guest](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759).
-The [worker test](https://github.com/HaasStefan/yeti/blob/ca8c28356193f30b6f3a76051212956d4aa01fa6/nix/task_07_vm.py)
-ran four shell syntax checks without cache hits. The first and last
-`resource` events give the cgroup sample times from run start.
+The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
+passed `task_02_dashboard_api` and `task_02_worker_lint_overlap` on
+test merge `ebb47dc` (head `6c5c3aa`). The API returned `guestResource`
+readings from run start to finish on both a cold run and a cache-only
+run. Only the cold run had command samples.
+
+The [worker test](https://github.com/HaasStefan/yeti/blob/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb/nix/task_07_vm.py)
+ran four shell syntax checks without cache hits. These times come from
+each command's first and last cgroup `resource` events, relative to run
+start.
 
 | Task | Virtual lane | First sample (ms) | Last sample (ms) |
 | --- | ---: | ---: | ---: |
-| `lint:a` | 1 | 101 | 3202 |
-| `lint:b` | 2 | 83 | 3249 |
-| `lint:c` | 3 | 82 | 3164 |
-| `lint:d` | 4 | 103 | 3202 |
+| `lint:a` | 1 | 127 | 3301 |
+| `lint:b` | 2 | 105 | 3253 |
+| `lint:c` | 3 | 101 | 3208 |
+| `lint:d` | 4 | 101 | 3180 |
 
-All four intervals overlapped for **3,061 ms**, from 103 to 3164 ms.
-The test held each input pipe open for three seconds to force overlap.
-This is not a speed or CPU utilization measurement. The API kept each
-lane on pages of one task each. Filtering to `lint:d` kept it on lane 4.
+All four intervals overlapped for **3,053 ms**, from 127 to 3180 ms.
+At least one guest reading fell inside that interval. The test held
+each input pipe open for three seconds to force overlap. This is not
+a speed measurement. Paging one task at a time preserved the lanes.
+Filtering to `lint:d` kept it on lane 4.
 
 ## Host results
 

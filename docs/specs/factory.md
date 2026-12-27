@@ -171,7 +171,7 @@ Follow the [review steps](https://github.com/HaasStefan/yeti/blob/main/CONTRIBUT
 
 ## FACT-02: Repository checks
 
-[Feature map](../feature-map.md) · Package checks pending KVM validation · [#45](https://github.com/HaasStefan/yeti/issues/45)
+[Feature map](../feature-map.md) · Verified · [#45](https://github.com/HaasStefan/yeti/issues/45)
 
 Run [Yeti Task](../task.md) on Yeti itself in the `task_07_vm` job.
 Use the checkout for the pull request or push to `main`. Reject a
@@ -218,15 +218,14 @@ errors. Fix the source or guest setup and repeat the VM check.
 
 ### Repository check results
 
-The following results apply to the earlier two-task graph, not to the
-package checks. The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
-passed `fact_02_yeti_self_test` on Yeti's own source. The pull request
-head was [`6c5c3aa`](https://github.com/HaasStefan/yeti/commit/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb).
-GitHub tested the merge `ebb47dc9f4cb238d4a68965fdca26029efb0e5c4`.
-The guest committed the flake source as a separate snapshot, `44c077b`.
+The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52170006837/job/161322665481)
+passed `fact_02_yeti_self_test` at
+[`c77e79c`](https://github.com/HaasStefan/yeti/commit/c77e79ca2f8a2732d63b9ae41aeb7ca1627fd57a).
+The guest committed the flake source as a separate snapshot, `17fa553`.
 
-Both tasks ran and passed with an empty cache. Both hit the cache in
-the second worktree. A valid edit to `packages/task/src/lib.rs` reran
-only `rust:fmt`. The dashboard tests still hit. A formatting error
-made `rust:fmt` exit with code 1 and report the file. The first
+All 10 tasks passed with an empty cache: nine Rust package checks and
+`dashboard:test`. The second worktree had 10 cache hits. A valid edit
+to `packages/task/src/lib.rs` reran only `rust:fmt:yeti-task`. It passed.
+The other nine tasks hit the cache. A formatting error in the same file
+made `rust:fmt:yeti-task` report the file and exit with code 1. The first
 worktree, source repository and shared base stayed unchanged.

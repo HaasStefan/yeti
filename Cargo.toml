@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "benchmarks",
+    "packages/ci",
     "packages/cli",
     "packages/containers",
     "packages/daemon",
@@ -23,4 +24,5 @@ serde_json = "1"
 yeti-containers = { path = "packages/containers" }
 yeti-exchange = { path = "packages/exchange" }
 yeti-protocol = { path = "packages/protocol" }
+yeti-task = { path = "packages/task" }
 yeti-worktree = { path = "packages/worktree" }

@@ -1,14 +1,10 @@
 use std::ffi::OsString;
-use std::io::{self, Write};
-use std::os::unix::net::UnixStream;
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
-use yeti_protocol::{ErrorCode, Reply, Request, read_reply, write_request};
+use yeti_protocol::{ErrorCode, Reply, Request, write_request};
 
 pub const DEADLINE: Duration = Duration::from_secs(60);
 
-fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, &'static str> {
+pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, &'static str> {
     let arguments = arguments
         .map(OsString::into_string)
         .collect::<Result<Vec<_>, _>>()
@@ -31,12 +27,13 @@ fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, &'static 
     }
 }
 
+#[cfg(unix)]
 fn with_deadline(
     timeout: Duration,
-    exchange: impl FnOnce() -> io::Result<Reply> + Send + 'static,
+    exchange: impl FnOnce() -> std::io::Result<Reply> + Send + 'static,
 ) -> Reply {
-    let (tx, rx) = mpsc::channel();
-    if thread::Builder::new()
+    let (tx, rx) = std::sync::mpsc::channel();
+    if std::thread::Builder::new()
         .spawn(move || {
             let _ = tx.send(exchange());
         })
@@ -62,11 +59,25 @@ pub fn run(arguments: impl Iterator<Item = OsString>, socket: OsString) -> Reply
     if let Err(error) = write_request(&mut bytes, &request) {
         return Reply::error(ErrorCode::Invalid, format!("{error} Check yeti schema."));
     }
-    with_deadline(DEADLINE, move || {
-        let mut stream = UnixStream::connect(socket)?;
-        stream.write_all(&bytes)?;
-        read_reply(stream, &request)
-    })
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::net::UnixStream;
+
+        with_deadline(DEADLINE, move || {
+            let mut stream = UnixStream::connect(socket)?;
+            stream.write_all(&bytes)?;
+            yeti_protocol::read_reply(stream, &request)
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = socket;
+        Reply::error(
+            ErrorCode::Unavailable,
+            "The local service needs Unix. Use yeti vm -- COMMAND to run it in a guest.",
+        )
+    }
 }
 
 pub fn error_exit(error: ErrorCode) -> u8 {
@@ -80,9 +91,11 @@ pub fn error_exit(error: ErrorCode) -> u8 {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::os::unix::net::UnixStream;
+    use yeti_protocol::read_reply;
 
     #[test]
     fn cli_01_does_not_wait_for_a_stalled_service() {

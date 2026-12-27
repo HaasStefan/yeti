@@ -1,8 +1,10 @@
 # Yeti feature map
 
-Yeti Worktrees runs on [NixOS](getting-started.md).
-**TASK-01 and TASK-02 are blocked** until both [Worktrees (#14)](https://github.com/HaasStefan/yeti/issues/14)
-and [Containers (#20)](https://github.com/HaasStefan/yeti/issues/20) are complete.
+Yeti Worktrees runs on [NixOS](getting-started.md) or in a
+[Yeti Container](containers.md). Yeti Task (TASK-01 and TASK-02)
+requires both [Worktrees (#14)](https://github.com/HaasStefan/yeti/issues/14)
+and [Containers (#20)](https://github.com/HaasStefan/yeti/issues/20)
+to merge before implementation starts.
 
 **Implemented** means the code exists. **Verified** means the specified
 checks passed. Neither status confirms a release.
@@ -24,13 +26,13 @@ checks passed. Neither status confirms a release.
 | PERF-02 | [Benchmark charts](specs/storage.md#perf-02-benchmark-charts) | Verified | [#34](https://github.com/HaasStefan/yeti/issues/34) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
-| CON-01 | [Yeti Containers](specs/containers.md) | In progress | [#20](https://github.com/HaasStefan/yeti/issues/20) |
-| CON-02 | [Boot image](specs/containers.md#con-02-boot-image) | In progress | [#30](https://github.com/HaasStefan/yeti/issues/30) |
-| CON-03 | [Host lifecycle](specs/containers.md#con-03-host-lifecycle) | In progress | [#31](https://github.com/HaasStefan/yeti/issues/31) |
-| CON-04 | [Git exchange](specs/containers.md#con-04-git-exchange) | In progress | [#32](https://github.com/HaasStefan/yeti/issues/32) |
-| CON-05 | [Platform verification](specs/containers.md#con-05-platform-verification) | In progress | [#33](https://github.com/HaasStefan/yeti/issues/33) |
-| TASK-01 | [Yeti Task](specs/task.md) | **Blocked** | [#19](https://github.com/HaasStefan/yeti/issues/19) |
-| TASK-02 | [Run history and task graph inspector](specs/task-insights.md) | **Blocked** | [#28](https://github.com/HaasStefan/yeti/issues/28) |
+| CON-01 | [Yeti Containers](specs/containers.md) · [Setup](containers.md) | Verified | [#20](https://github.com/HaasStefan/yeti/issues/20) |
+| CON-02 | [Boot image](specs/containers.md#con-02-boot-image) | Verified | [#30](https://github.com/HaasStefan/yeti/issues/30) |
+| CON-03 | [Host lifecycle](specs/containers.md#con-03-host-lifecycle) · [Commands](specs/cli.md#container-commands) | Verified | [#31](https://github.com/HaasStefan/yeti/issues/31) |
+| CON-04 | [Git exchange](specs/containers.md#con-04-git-exchange) | Verified | [#32](https://github.com/HaasStefan/yeti/issues/32) |
+| CON-05 | [Platform verification](specs/containers.md#con-05-platform-verification) | Verified | [#33](https://github.com/HaasStefan/yeti/issues/33) |
+| TASK-01 | [Yeti Task](specs/task.md) | Planned after Worktrees and Containers | [#19](https://github.com/HaasStefan/yeti/issues/19) |
+| TASK-02 | [Run history and task graph inspector](specs/task-insights.md) | Planned after Worktrees and Containers | [#28](https://github.com/HaasStefan/yeti/issues/28) |
 | CI-01 | [Yeti CI: remote cache and distributed execution](specs/task.md#distributed-execution) | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
@@ -43,6 +45,10 @@ The table lists these after the Rust suites for WT-01 through VERIFY-01.
 
 PERF-01 runs separately. The [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
 produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use).
+
+For CON-01 through CON-05, the [factory](https://github.com/HaasStefan/yeti/actions/runs/52134102788)
+and [native workflow](https://github.com/HaasStefan/yeti/actions/runs/52134102799)
+passed at `ec3d055`. See the [verified hosts and accelerators](specs/containers.md#con-05-platform-verification).
 
 | ID | Code | Checks |
 | --- | --- | --- |
@@ -61,3 +67,11 @@ produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use)
 | PERF-01 | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/perf_01.rs) · [disk.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/disk.rs) · [report.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/report.rs) | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/tests/perf_01.rs): `perf_01_linked_worktrees`, `perf_01_full_source`, `perf_01_rejects_incomplete_release` |
 | PERF-01 | [perf_01.nix](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01.nix) · [benchmarks.yml](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/benchmarks.yml) | [perf_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01_vm.py) · `perf_01_smoke`, `perf_01_full` · [Reports](https://github.com/HaasStefan/yeti/actions/workflows/benchmarks.yml) |
 | PERF-02 | [Perf02Charts.vue](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/Perf02Charts.vue) | [Chart checks](specs/storage.md#chart-checks) passed in both themes |
+| CON-01 | [Native client](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/main.rs) · [Host lifecycle](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/con_03_host.rs) · [Git exchange](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/con_04_exchange.rs) | [con_05_native_lifecycle](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs): two worktrees, restart, rebuild and return of a commit |
+| CON-02 | [containerImage](https://github.com/HaasStefan/yeti/blob/main/flake.nix) · [con_02_image.nix](https://github.com/HaasStefan/yeti/blob/main/nix/con_02_image.nix) · [con_02_guest.nix](https://github.com/HaasStefan/yeti/blob/main/nix/con_02_guest.nix) · [con_02_volume.nix](https://github.com/HaasStefan/yeti/blob/main/nix/con_02_volume.nix) | [con_02_volume](https://github.com/HaasStefan/yeti/blob/main/nix/con_02_volume.nix) in [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) · [image](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml) · [con_05_native_lifecycle](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs) |
+| CON-03 | [CLI](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/con_03_host.rs) · [con_03_schema](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/con_03_schema.rs) · [con_03_config](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/con_03_config.rs) · [JSON Schema v1](https://github.com/HaasStefan/yeti/blob/main/docs/public/schemas/container-v1.schema.json) | [CLI tests](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/con_03_host.rs): `con_03_offline_catalog`, `con_03_config_before_host_changes`, `con_03_rebuild_validates_current_settings_but_start_uses_saved_settings`, `con_03_lifecycle_without_image`, `con_03_non_unix_local_service` |
+| CON-03 | [con_03_host](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/con_03_host.rs) · [state](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/state.rs) · [platform](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/platform.rs) · [boot](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/boot.rs) · [SSH](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/ssh.rs) | [Host tests](https://github.com/HaasStefan/yeti/blob/main/packages/containers/tests/con_03_host.rs): `con_03_rejects_untrusted_images_and_invalid_resources`, `con_03_preserves_disks_and_refuses_uncertain_transitions`, `con_03_isolates_names_and_rejects_changed_keys`, `con_03_reports_keygen_failure_without_disclosing_output` |
+| CON-03 | [Guest launch](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/boot.rs) · [Process ownership](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/platform.rs) · [Rebuild](https://github.com/HaasStefan/yeti/blob/main/packages/containers/src/con_03_host.rs) | [Lifecycle tests](https://github.com/HaasStefan/yeti/blob/main/packages/containers/tests/con_03_host.rs) with a [simulated guest](https://github.com/HaasStefan/yeti/blob/main/packages/containers/tests/support/guest.rs): `con_03_detached_guest_releases_launcher_output`, `con_03_retries_unverified_boot_and_ignores_reused_pids`, `con_03_rebuilds_explicit_settings_and_pins_start_image` |
+| CON-04 | [CLI](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/con_04_exchange.rs) · [con_04_exchange](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/con_04_exchange.rs) · [guest](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/guest.rs) | [CLI tests](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/con_04_exchange.rs): `con_04_rejects_invalid_commands_before_connection`, `con_04_requires_running_guest` · [con_04_vm_errors_exec_status_and_bounded_replies](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/tests/con_04_exchange.rs) |
+| CON-04 | [Git packs and references](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/git.rs) · [Transfer limits](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/process.rs) | [Exchange tests](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/tests/con_04_exchange.rs): `con_04_sync_pins_committed_or_explicit_dirty_input`, `con_04_rejects_unsupported_object_format_and_ambiguous_revisions`, `con_04_export_verifies_complete_pack_and_creates_only_one_ref` · [con_04_import_refuses_live_changes_and_divergence](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/git.rs) |
+| CON-05 | [containers.yml](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml): `image`, `con_05` | [con_05_native_lifecycle](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs): [Linux KVM](https://github.com/HaasStefan/yeti/actions/runs/52134102799/job/161208643114), [macOS TCG](https://github.com/HaasStefan/yeti/actions/runs/52134102799/job/161208643145), [Windows TCG](https://github.com/HaasStefan/yeti/actions/runs/52134102799/job/161208643109) and [local macOS HVF](specs/containers.md#con-05-platform-verification) |

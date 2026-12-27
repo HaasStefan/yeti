@@ -29,6 +29,7 @@ export default defineConfig({
     },
     sidebar: [
       ...primaryLinks,
+      { text: 'Yeti Containers setup', link: '/containers' },
       {
         text: 'Specifications',
         collapsed: true,

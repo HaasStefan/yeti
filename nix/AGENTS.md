@@ -11,6 +11,12 @@ Follow the [root instructions](../AGENTS.md). Read
 - Keep the public service in `d_01_service.nix`. Do not import the
   disposable disk settings there. Keep the `overlayTests` output
   separate from the user package.
+- For [CON-02](../docs/specs/containers.md#con-02-boot-image), use
+  `con_02_image.nix` and `con_02_guest.nix`. Run
+  `nix build --no-update-lock-file -L .#container-image` on each Linux
+  architecture. Check disk handling with `.#checks.x86_64-linux.con_02_volume`.
+  Run the [platform tests](../docs/specs/containers.md#con-05-platform-verification)
+  before you report a successful boot.
 - Use the NixOS test driver in `env_01_vm.py` and `d_01_vm.py`. Run
   agent commands as the specified user. Use root for setup, inspection
   and the privileged Rust tests.

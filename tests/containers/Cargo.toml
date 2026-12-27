@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "yeti-container-tests"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+publish = false
+
+[[test]]
+name = "con_05"
+path = "con_05.rs"
+
+[dev-dependencies]
+serde_json = "1"

@@ -16,3 +16,11 @@ a lost reply. Update command examples with the tested results.
 Use `cargo test --locked -p yeti-cli` for local socket tests. Keep
 protocol validation in [yeti-protocol](../protocol/AGENTS.md). Check
 workspace state in the VM, not with a simulated service.
+
+For [Yeti Containers](../../docs/specs/containers.md), compare
+[host commands](src/con_03_host.rs) and [guest commands](src/con_04_exchange.rs)
+with the [catalog](src/con_03_schema.rs). Check `yeti schema containers`
+against the [published configuration schema](../../docs/public/schemas/container-v1.schema.json).
+Run [host](tests/con_03_host.rs) and [exchange](tests/con_04_exchange.rs)
+tests with the CLI suite. Check Windows and Linux targets separately.
+Keep cross-build results separate from native VM results.

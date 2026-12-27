@@ -1,0 +1,194 @@
+name: Yeti Containers
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: con-05-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: Build ${{ matrix.arch }}-linux guest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the native architecture and record disk space
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          df -h .
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+      - name: Build and dereference the boot files
+        run: |
+          nix build --no-update-lock-file -L .#container-image
+          tar -chf - -C result kernel initrd store.img image.json | gzip -1 > guest.tar.gz
+          tar -tvzf guest.tar.gz
+          df -h .
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: con-05-image-${{ matrix.arch }}-linux
+          path: guest.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  con_05:
+    name: ${{ matrix.runner }} / ${{ matrix.arch }} / ${{ matrix.mode }}
+    needs: image
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            accel: kvm
+            mode: KVM
+          - runner: macos-15
+            arch: aarch64
+            accel: tcg
+            mode: SOFTWARE (TCG)
+          - runner: windows-2025
+            arch: x86_64
+            accel: tcg
+            mode: SOFTWARE (TCG)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.87.0
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      YETI_TEST_ARCH: ${{ matrix.arch }}
+      YETI_TEST_ACCEL: ${{ matrix.accel }}
+      YETI_TEST_IMAGE: ${{ github.workspace }}/guest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download only the ${{ matrix.arch }}-linux image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: con-05-image-${{ matrix.arch }}-linux
+          path: ${{ env.YETI_TEST_IMAGE }}
+      - name: Extract the pinned guest
+        working-directory: ${{ env.YETI_TEST_IMAGE }}
+        run: tar -xzf guest.tar.gz
+      - name: Install QEMU and require KVM
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends git openssh-client qemu-system-x86 qemu-utils
+          test -c /dev/kvm
+          getent group kvm || sudo groupadd --system kvm
+          sudo usermod --append --groups kvm "$(id -un)"
+          echo 'SUBSYSTEM=="misc", KERNEL=="kvm", GROUP:="kvm", MODE:="0660"' |
+            sudo tee /etc/udev/rules.d/99-yeti-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --subsystem-match=misc --sysname-match=kvm --action=change --settle
+          stat -c '%A %U %G' /dev/kvm
+          test "$(stat -c '%G:%a' /dev/kvm)" = kvm:660
+          sg kvm -c 'id && test "$(id -u)" -ne 0 && : <> /dev/kvm'
+      - name: Install QEMU on Apple silicon
+        if: runner.os == 'macOS'
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qemu
+          command -v ssh-keygen
+      - name: Install native Windows QEMU
+        if: runner.os == 'Windows'
+        run: |
+          choco install qemu -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles\qemu" >> $env:GITHUB_PATH
+          $openSsh = "$env:SystemRoot\System32\OpenSSH"
+          if (!(Test-Path "$openSsh\ssh-keygen.exe") -or !(Test-Path "$openSsh\ssh.exe")) {
+            Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0
+          }
+          $openSsh >> $env:GITHUB_PATH
+      - name: Check native tools and record versions
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($IsWindows) {
+            foreach ($tool in 'ssh.exe', 'ssh-keygen.exe') {
+              if ((Get-Command $tool).Source -ne "$env:SystemRoot\System32\OpenSSH\$tool") {
+                throw "Expected native Windows OpenSSH for $tool"
+              }
+            }
+          }
+          New-Item -Type Directory -Force target | Out-Null
+          git --version | Tee-Object -FilePath target/versions.txt
+          ssh -V 2>&1 | Tee-Object -FilePath target/versions.txt -Append
+          qemu-system-${{ matrix.arch }} --version | Tee-Object -FilePath target/versions.txt -Append
+          qemu-img --version | Tee-Object -FilePath target/versions.txt -Append
+      - run: rustup toolchain install 1.87.0 --profile minimal
+      - run: rustc -vV
+      - run: cargo build --locked -p yeti-cli
+      - name: Boot and exercise the guest
+        id: lifecycle
+        timeout-minutes: 55
+        shell: pwsh
+        run: |
+          if ($IsLinux) {
+            sg kvm -c 'exec cargo test --locked --manifest-path tests/containers/Cargo.toml --test con_05 -- --nocapture'
+          } else {
+            cargo test --locked --manifest-path tests/containers/Cargo.toml --test con_05 -- --nocapture
+          }
+      - name: Stop remaining test guests after failure or cancellation
+        if: always() && (steps.lifecycle.outcome == 'failure' || steps.lifecycle.outcome == 'cancelled')
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $store = (Resolve-Path "$env:YETI_TEST_IMAGE/store.img").Path
+          foreach ($process in Get-Process -Name 'qemu-system-*') {
+            $vmPid = $process.Id
+            if ($IsWindows) {
+              $line = (Get-CimInstance Win32_Process -Filter "ProcessId=$vmPid").CommandLine
+            } else {
+              $line = /bin/ps -ww -p $vmPid -o command=
+            }
+            if ($line -and $line.Contains("qemu-system-$env:YETI_TEST_ARCH") -and
+                $line.Contains($store) -and $line.Contains('serial=yeti-data')) {
+              Stop-Process -InputObject $process -Force
+              if (!$process.WaitForExit(10000)) { throw "Test guest $vmPid did not exit" }
+            }
+          }
+      - name: Extract boot signals without keys or guest output
+        if: failure() && steps.lifecycle.outcome == 'failure'
+        shell: bash
+        run: |
+          mkdir -p target
+          signals='Kernel panic|not syncing|Out of memory|No space left|Failed to (start|mount)|Dependency failed|Timed out|yeti-volume.service|yeti-bootstrap.service|yetid.service|sshd.service|invalid accelerator|Permission denied|Could not open|Address already in use'
+          for log in target/con-05-*/home/instances/*/{serial,qemu}.log; do
+            if test -f "$log"; then
+              echo "$log"
+              grep -aEio "$signals" "$log" | tail -n 60 || true
+            fi
+          done | tee target/boot-signals.txt
+      - name: Preserve host and guest evidence
+        if: always() && steps.lifecycle.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: con-05-${{ matrix.runner }}-${{ matrix.arch }}-${{ matrix.accel }}-${{ github.run_attempt }}
+          path: |
+            target/con-05-*/events.jsonl
+            target/boot-signals.txt
+            target/versions.txt
+          if-no-files-found: warn
+          retention-days: 14

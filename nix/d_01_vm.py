@@ -163,6 +163,24 @@ def commit_as(user: str, path: str) -> str:
     return inside(user, path, "git rev-parse refs/heads/work")
 
 
+def prepare_edits(user: str, path: str) -> str:
+    inside(user, path, f"echo {user} > data")
+    tip = commit_as(user, path)
+    inside(
+        user,
+        path,
+        f"echo {user}-staged > data && git add data && printf '{user}\\000pending\\n' > data",
+    )
+    return tip
+
+
+def check_edits(user: str, path: str, tip: str, expected: bytes) -> None:
+    assert inside(user, path, "git rev-parse HEAD") == tip
+    assert inside(user, path, "git show HEAD:data") == user
+    assert inside(user, path, "git show :data") == f"{user}-staged"
+    assert base64.b64decode(inside(user, path, "base64 -w0 data"), validate=True) == expected
+
+
 def hold(unit: str, command: str, namespace: bool = False) -> None:
     prefix = "/run/current-system/sw/bin/unshare --user --map-root-user --mount --propagation private "
     machine.succeed(
@@ -440,3 +458,54 @@ with subtest("git_01_independent_retention_and_cleanup"):
         inside(user, path, f"test ! -e {alternate} && test -O . && test -O .git")
         inside(user, path, f"git fsck --full && git cat-file -e {original} && echo saved > data")
         assert commit_as(user, path) != tip
+
+with subtest("verify_01_interrupted_retention"):
+    crash = create("alice", "crash", original)
+    peer = create("bob", "peer", original)
+    crash_tip = prepare_edits("alice", crash)
+    peer_tip = prepare_edits("bob", peer)
+    previous = machine.succeed(f"ls -A {root}/saved/1001")
+    status, output = machine.execute("verify-01-interrupt", timeout=timeout)
+    assert status == codes["unavailable"], (status, output)
+    lost = json_line(output)
+    responses["remove"].validate(lost)
+    assert lost["error"] == "unavailable", lost
+    machine.wait_until_succeeds("systemctl is-failed --quiet yetid.service", timeout=timeout)
+    assert machine.succeed("systemctl show -p ExecMainStatus --value yetid.service").strip() == "9"
+
+    key = crash.split("/")[-2]
+    pending = json.loads(machine.succeed(f"cat {root}/registry/{key}.json"))
+    assert pending["phase"] == "removing" and pending["retain"] is True, pending
+    staged = machine.succeed(f"ls -A {root}/staging").strip()
+    assert re.fullmatch("save-[A-Za-z0-9]{6}", staged), staged
+    tree = f"{root}/staging/{staged}/tree"
+    machine.succeed(f"test -f {tree}/.git/objects/info/alternates")
+    assert base64.b64decode(machine.succeed(f"base64 -w0 {tree}/data")) == b"alice\0pending\n"
+    machine.fail(as_agent("alice", f"cat {crash}/data"))
+
+    start_service()
+    assert machine.succeed(f"ls -A {root}/staging").strip() == ""
+    assert machine.succeed(f"ls -A {root}/saved/1001") == previous
+    assert cli("alice", "inspect crash")["path"] == crash
+    assert cli("bob", "inspect peer")["path"] == peer
+    check_edits("alice", crash, crash_tip, b"alice\0pending\n")
+    check_edits("bob", peer, peer_tip, b"bob\0pending\n")
+    cli("alice", "remove crash", "conflict")
+    inside("alice", crash, "echo renewed >> data")
+    saved = cli("alice", "remove crash --retain")["retained_path"]
+    assert saved.startswith(f"{root}/saved/1001/crash-")
+    machine.succeed(f"test ! -e {crash}", f"test -d {source}")
+    machine.fail(as_agent("bob", f"cat {shlex.quote(saved)}/data"))
+    check_edits("bob", peer, peer_tip, b"bob\0pending\n")
+    peer_saved = cli("bob", "remove peer --retain")["retained_path"]
+    assert peer_saved.startswith(f"{root}/saved/1002/peer-")
+
+    machine.succeed(f"test ! -e {source}", f"test ! -e {peer}")
+    for directory in ("registry", "views", "layers", "staging"):
+        assert machine.succeed(f"ls -A {root}/{directory}").strip() == ""
+    assert machine.succeed(f"findmnt -Rno TARGET --mountpoint {root}").strip() == root
+    check_edits("alice", saved, crash_tip, b"alice\0pending\nrenewed\n")
+    check_edits("bob", peer_saved, peer_tip, b"bob\0pending\n")
+    for user, path in (("alice", saved), ("bob", peer_saved)):
+        assert cli(user, "list") == []
+        inside(user, path, f"test ! -e {alternate} && git fsck --full && git cat-file -e {original}")

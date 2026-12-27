@@ -12,9 +12,11 @@ Reuse one default VM per repository. Each additional named environment
 gets its own VM. Run instances of the same or different repositories
 together. Keep their writable data separate.
 
-Put all repository-local Yeti configuration under `.yeti/`. Pin the
-guest inputs there and let projects add packages. Keep machine state
-and secrets outside the repository.
+Put all repository-local Yeti configuration under `.yeti/`. Use JSON
+only, not TOML. Validate it against versioned JSON Schemas that Yeti
+maintains and publishes from this repository. Pin the guest inputs in
+these files and let projects add packages. Keep machine state and
+secrets outside the repository.
 
 Copy the selected commit into separate guest storage. Do not mount the
 host checkout for writes. Include uncommitted edits or return a commit

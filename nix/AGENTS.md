@@ -14,6 +14,8 @@ Follow the [root instructions](../AGENTS.md). Read
 - Use the NixOS test driver in `env_01_vm.py` and `d_01_vm.py`. Run
   agent commands as the specified user. Use root for setup, inspection
   and the privileged Rust tests.
+- Run the [PERF-01 comparisons](../docs/specs/storage.md#automatic-runs)
+  separately. `perf_01.nix` uses `perf_01_vm.py` for each trial.
 - Run `nix flake check --no-update-lock-file -L` on a Linux KVM builder.
   Expect the workspace and the VM checks to pass. Record any check
   that you cannot run.

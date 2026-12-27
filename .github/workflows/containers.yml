@@ -3,7 +3,8 @@ name: Yeti Containers
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['**']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,6 +16,11 @@ concurrency:
 jobs:
   image:
     name: Build ${{ matrix.arch }}-linux guest
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && !github.event.deleted &&
+       (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[container-check]')))
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +59,7 @@ jobs:
   con_05:
     name: ${{ matrix.runner }} / ${{ matrix.arch }} / ${{ matrix.mode }}
     needs: image
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.image.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:

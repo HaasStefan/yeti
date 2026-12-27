@@ -121,10 +121,15 @@ The same test also passed locally on macOS Arm64 with QEMU 11.2.0,
 HVF hardware acceleration and the same `aarch64-linux` image.
 These results do not verify WHPX or other host and guest combinations.
 
-For each [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
-run, check `events.jsonl` for the host, CPU architecture, image, QEMU
-accelerator, guest boot IDs and final result. A build or simulated guest
-is not runtime evidence.
+The [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
+runs on pull requests, pushes to `main` and manual requests. To test
+another branch before a pull request, include `[container-check]` in
+the message of the last commit you push. Other branch pushes skip both
+the image builds and the native tests.
+
+Check `events.jsonl` for the host, CPU architecture, image, QEMU
+accelerator, guest boot IDs and final result. A build or simulated
+guest is not runtime evidence.
 
 1. Boot each guest. Commit independently in two worktrees. Restart and
    rebuild. Recover both commits and unsaved edits. Test refusal of
@@ -133,3 +138,12 @@ is not runtime evidence.
    export to new and existing branches. Check unrelated host edits.
 3. Reuse `default`. Run another name and another repository concurrently.
    Check isolation, resource limits and failures for missing prerequisites.
+4. Check `task_02_dashboard` on each host. Open the [Task dashboard](task-insights.md)
+   on loopback and read the empty run history. Expect HTTP 403 for a
+   foreign origin. Reject a missing worktree and a port in use. Check
+   that the agent owns the guest socket directory and its mode is `0700`.
+   Close the client and check that the socket disappears. Reopen the
+   dashboard and stop the VM. Check that the client exits.
+
+The earlier results do not cover the dashboard bridge. Its native
+verification is pending.

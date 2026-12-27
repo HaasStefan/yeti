@@ -22,6 +22,7 @@ shipped. **Research** means the experiment has no result yet.
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | PERF-01 | [Large repository benchmarks](specs/storage.md) | Automation implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
+| CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
 
 Read ENV-01 through CLI-01 in order to follow one workspace from a Git
 commit to a command. The research questions do not change the contracts.

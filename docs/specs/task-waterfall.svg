@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="534" viewBox="0 0 760 534" role="img" aria-labelledby="title desc">
+  <title id="title">Run 42 waterfall, design mockup</title>
+  <desc id="desc">Hypothetical 12-second run. Prepare replays a cached result. Compile and lint start together at one second. Compile retries at 3.5 seconds and finishes at six. Bundle runs until eight, then test runs until twelve. CPU and memory share the same time scale.</desc>
+  <defs>
+    <pattern id="retry" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <rect width="7" height="7" fill="#303030"/>
+      <path d="M0 0V7" stroke="#888" stroke-width="3"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="758" height="532" rx="16" fill="#121212" stroke="#494949" stroke-width="2"/>
+  <g font-family="system-ui, sans-serif" fill="#f5f5f5" font-size="17">
+    <text x="24" y="38" font-size="22" font-weight="650">Run 42</text>
+    <text x="122" y="38">Waterfall</text>
+    <text x="734" y="37" text-anchor="end" font-size="16" fill="#bdbdbd">Design mockup · Sample data</text>
+    <path d="M2 57H758" stroke="#393939"/>
+    <g fill="#1b1b1b">
+      <path d="M2 92H758V132H2ZM2 172H758V212H2ZM2 252H758V292H2Z"/>
+    </g>
+    <path d="M182 92V430M314 92V430M446 92V430M578 92V430M710 92V430M2 292H758M2 361H758M2 430H758" fill="none" stroke="#414141"/>
+    <g fill="#bdbdbd" font-size="16">
+      <text x="24" y="81">Task</text>
+      <g text-anchor="middle">
+        <text x="182" y="81">0 s</text>
+        <text x="314" y="81">3 s</text>
+        <text x="446" y="81">6 s</text>
+        <text x="578" y="81">9 s</text>
+        <text x="710" y="81">12 s</text>
+      </g>
+    </g>
+    <g font-family="ui-monospace, monospace">
+      <text x="24" y="118">prepare</text>
+      <text x="24" y="158" font-weight="700">compile</text>
+      <text x="24" y="198">lint</text>
+      <text x="24" y="238">bundle</text>
+      <text x="24" y="278">test</text>
+    </g>
+    <path d="M3 136V168" stroke="#a7dbff" stroke-width="4"/>
+    <rect x="182" y="102" width="44" height="20" rx="4" fill="none" stroke="#ccc" stroke-width="2"/>
+    <text x="238" y="118" font-size="16" fill="#ccc">Cache replay</text>
+    <rect x="226" y="141" width="88" height="22" rx="4" fill="url(#retry)"/>
+    <rect x="336" y="139" width="110" height="26" rx="5" fill="#242424" stroke="#a7dbff" stroke-width="3"/>
+    <text x="391" y="158" font-size="16" text-anchor="middle" font-weight="600">Retry 1</text>
+    <g fill="#c7c7c7">
+      <rect x="226" y="182" width="132" height="20" rx="4"/>
+      <rect x="446" y="222" width="88" height="20" rx="4"/>
+      <rect x="534" y="262" width="176" height="20" rx="4"/>
+    </g>
+    <path d="M336 166V430M446 166V430" fill="none" stroke="#a7dbff" stroke-dasharray="4 5" stroke-width="1.5"/>
+    <text x="24" y="322" font-weight="600">CPU</text>
+    <text x="24" y="343" fill="#bdbdbd" font-size="15">Cores in use</text>
+    <text x="24" y="391" font-weight="600">Memory</text>
+    <text x="24" y="412" fill="#bdbdbd" font-size="15">GiB in use</text>
+    <g fill="#bdbdbd" font-size="14" text-anchor="end">
+      <text x="168" y="311">4</text>
+      <text x="168" y="355">0</text>
+      <text x="168" y="380">2</text>
+      <text x="168" y="424">0</text>
+    </g>
+    <path d="M182 304H710M182 350H710M182 373H710M182 419H710" stroke="#363636"/>
+    <g fill="none" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M182 350L193 347 215 348 226 345 232 323 248 316 259 322 281 311 303 315 314 338 330 337 336 315 347 308 358 323 369 320 391 326 413 319 435 327 446 343 457 333 479 334 501 339 523 336 534 343 545 320 567 313 578 318 600 310 622 316 644 325 666 318 688 329 699 333 710 350" stroke="#a7dbff"/>
+      <path d="M182 419L193 417 215 416 226 415 237 410 259 402 281 398 303 393 314 412 330 411 336 405 347 397 358 402 380 395 402 391 424 387 435 386 446 417 457 412 479 407 501 405 523 404 534 416 545 411 567 407 589 399 611 396 633 398 655 393 677 390 699 388 710 419" stroke="#e4e4e4"/>
+    </g>
+    <rect x="18" y="445" width="724" height="72" rx="8" fill="#202020" stroke="#414141"/>
+    <text x="34" y="473" font-weight="650">compile · Attempt 2</text>
+    <text x="722" y="473" text-anchor="end">3.5 s to 6 s · 2.5 s elapsed</text>
+    <text x="34" y="500" fill="#ccc" font-size="16">Retry after memory limit · Peak 1.4 GiB · Succeeded</text>
+    <text x="722" y="500" text-anchor="end" font-size="16" text-decoration="underline">Graph</text>
+    <text x="645" y="500" text-anchor="end" font-size="16" text-decoration="underline">Log</text>
+  </g>
+</svg>

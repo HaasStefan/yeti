@@ -76,21 +76,34 @@ through `lint`. Reverse **From** and **To**. Expect no path.
 
 ## Graph queries
 
-Only the Rust CLI server traverses the graph. The browser renders
-results without first downloading all dependencies. Send request ID,
-run ID, snapshot version, selected task, direction, optional **From**
-and **To**, hop count, filters and page limit.
+Only the Rust CLI server traverses the graph. The browser renders small
+pages. Send a request ID, page limit and either a full query or a stable
+view ID with a page cursor.
 
-Build forward and reverse adjacency indexes for each snapshot. They
-list each task's immediate neighbors. Keep the snapshot and event
-position fixed across pages. Process each hop in parallel on a bounded
-pool of Rust threads. Visit each task once per direction. Keep all
-matching edges. Bound queued work and memory. Reserve CPU for builds.
+- A query specifies run ID, snapshot version, event sequence, selected
+  task, direction, **From** and **To** if set, hop limit and filters.
+  Include separate sets of expanded and collapsed (task ID, direction)
+  pairs. Resolve **latest** once. Freeze the entire query for the view.
+- Return request ID, view ID, snapshot version, resolved sequence, nodes,
+  edges and the next cursor or end of results. An optional previous view
+  ID requests only additions, updates and removals. Name that base in
+  the reply. Apply changes only to that complete view.
+- Bind cursors to the frozen query and delta base. Start a new view on
+  any change. Reject mismatched or expired references and request a
+  fresh query. Cancel obsolete requests by ID and ignore late replies.
 
-Return small pages or changes since the previous view. Sort nodes by ID
-and edges by source and destination ID before pagination. Echo request
-ID and version. Cancel obsolete queries by ID. Ignore stale replies.
-If the snapshot is unavailable, request a reload.
+Index immediate neighbors in both directions per snapshot. Process one
+hop at a time on a bounded pool of Rust threads. Visit each task once
+per direction. Bound queued work and memory. Reserve CPU for builds.
+
+With both anchors, find shortest hop counts forward from **From** and
+backward from **To**. For each edge, add the forward count at its source,
+one hop and the backward count at its destination. Keep every edge with
+both counts and a total within the limit. Do not enumerate paths.
+
+Apply branch visibility and filters across the full result, not per
+page. Merge and deduplicate before pagination. Sort nodes by ID and
+edges by source then destination ID, independent of thread order.
 
 ## Clear local cache
 
@@ -107,6 +120,10 @@ separate explicit request to delete history. Never delete an active run.
   exposed secrets. Navigate both views with the keyboard.
 - Clear during cache replay. Force one deletion to fail. Check the byte
   count, retry and verify that replay and history still work.
+- Page run 42 one edge at a time. Collapse `compile` downstream with
+  the `lint` branch on another page. Reject the old cursor for the new
+  view. Expect only the `compile` to `bundle` edge to disappear. Keep
+  `bundle` and `test` exactly once.
 - Test a graph of 100,000 tasks with a chain of 10,000 and a layer
   20,000 tasks wide. Compare all pages with a serial traversal. Require
   identical nodes, edges and order across thread counts.

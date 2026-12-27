@@ -99,6 +99,10 @@ record a failed terminal query as file access. Do not mount a terminal
 or accept unknown device requests. Record successful byte-count queries
 on workspace files as metadata checks.
 
+Permit `mincore` to query page residency in the caller's own address
+space. This advisory query does not change files or replace observation
+of file opens. Shared file mappings remain unsupported.
+
 Return normalized [observations](task-runtime.md#records) relative to
 `/workspace`. Count successful read opens as inputs, even without a later
 read. Include metadata probes, absent paths, enumeration, creation,

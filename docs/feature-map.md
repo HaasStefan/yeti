@@ -1,10 +1,11 @@
 # Yeti feature map
 
-Release goal: a working Yeti stack for NixOS ([#14](https://github.com/HaasStefan/yeti/issues/14)).
-**In progress** means work has started. **Implemented** means the code
-exists. See [Code and checks](#code-and-checks) for the tests that ran.
-**Verified** means the specified checks passed, not that the feature
-shipped. **Research** means the experiment has no result yet.
+Yeti Worktrees runs on [NixOS](getting-started.md).
+**TASK-01 and TASK-02 are blocked** until both [Worktrees (#14)](https://github.com/HaasStefan/yeti/issues/14)
+and [Containers (#20)](https://github.com/HaasStefan/yeti/issues/20) are complete.
+
+**Implemented** means the code exists. **Verified** means the specified
+checks passed. Neither status confirms a release.
 
 | ID | Specification | State | Issue |
 | --- | --- | --- | --- |
@@ -19,30 +20,28 @@ shipped. **Research** means the experiment has no result yet.
 | CLI-01 | [Command line](specs/cli.md) | Implemented | [#8](https://github.com/HaasStefan/yeti/issues/8) |
 | AX-01 | [Offline discovery](specs/cli.md#ax-01-offline-discovery) | Implemented | [#25](https://github.com/HaasStefan/yeti/issues/25) |
 | VERIFY-01 | [Removal safety and crash recovery](specs/verification.md) | Implemented | [#26](https://github.com/HaasStefan/yeti/issues/26) |
-| OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | PERF-01 | [Large repository benchmarks](specs/storage.md) | Implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
+| OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
 | CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
-
-Read ENV-01 through CLI-01 in order to follow one workspace from a Git
-commit to a command. The research questions do not change the contracts.
+| TASK-01 | [Yeti Task](specs/task.md) | **Blocked** | [#19](https://github.com/HaasStefan/yeti/issues/19) |
+| TASK-02 | [Run history and task graph inspector](specs/task-insights.md) | **Blocked** | [#28](https://github.com/HaasStefan/yeti/issues/28) |
+| CI-01 | [Yeti CI: remote cache and distributed execution](specs/task.md#distributed-execution) | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
 
-The [factory run for `46c8008`](https://github.com/HaasStefan/yeti/actions/runs/52116534939)
-passed the pinned build and the unit and integration tests. The service
-virtual machine ([d_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.nix))
-passed all 12 subtests in [d_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py),
-including four privileged OverlayFS checks.
+The [factory run for `10576e0`](https://github.com/HaasStefan/yeti/actions/runs/52121447361)
+passed the build, Rust tests and both virtual machine (VM) checks.
+The [service VM](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.nix)
+passed all 14 [subtests](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py).
+The table lists these after the Rust suites for WT-01 through VERIFY-01.
 
-The PERF-01 source build, [PR smoke test](https://github.com/HaasStefan/yeti/actions/runs/52117388566)
-and [factory checks](https://github.com/HaasStefan/yeti/actions/runs/52117388421)
-passed. The [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
+PERF-01 runs separately. The [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
 produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use).
 
 | ID | Code | Checks |
 | --- | --- | --- |
-| FACT-01 | [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
+| FACT-01 | [flake.nix](https://github.com/HaasStefan/yeti/blob/main/flake.nix) · [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
 | DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) | [Manual checks](specs/brand.md#manual-checks) passed in both themes |
 | DOCS-02 | [Roadmap](roadmap.md) · [docs_02_roadmap.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_02_roadmap.css) | [Roadmap checks](specs/brand.md#roadmap-checks) passed in both themes |
 | ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) · [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) | [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py) · `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
@@ -50,9 +49,9 @@ produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use)
 | WT-02 | [wt_02_overlay](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/src/wt_02_overlay.rs) · [kernel](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/src/wt_02_overlay/kernel.rs) | [wt_02_overlay](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/tests/wt_02_overlay.rs) · `wt_02_overlay_privileged` |
 | GIT-01 | [git_01_private](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/src/git_01_private.rs) | [git_01_private](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/tests/git_01_private.rs) · `git_01_private_commits`, `git_01_independent_retention_and_cleanup` |
 | D-01 | [d_01_service.nix](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_service.nix) · [d_01_service](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_service.rs) · [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/src/d_01_protocol.rs) | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/tests/d_01_protocol.rs) · `d_01_service_start`, `d_01_concurrent_create`, `d_01_private_tmp_unmount` |
-| D-01 | [d_01_registry](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_registry.rs) · [d_01_retention](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_retention.rs) · [d_01_cleanup](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_cleanup.rs) | [d_01_recovery](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/d_01_recovery.rs) · `d_01_busy_file_and_clean_removal`, `d_01_failed_retention`, `d_01_disk_full_retention_retry`, `d_01_private_bind_restart` |
+| D-01 | [d_01_registry](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_registry.rs) · [d_01_retention](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_retention.rs) · [recovery](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_service/recovery.rs) · [d_01_cleanup](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_cleanup.rs) | [d_01_recovery](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/d_01_recovery.rs) · `d_01_busy_file_and_clean_removal`, `d_01_failed_retention`, `d_01_disk_full_retention_retry`, `d_01_private_bind_restart` |
 | CLI-01 | [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/cli_01_client.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/cli_01_commands.rs) · `cli_01_invalid_and_denied` |
-| AX-01 | [ax_01_schema](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/ax_01_schema.rs) | [ax_01_offline_discovery](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/cli_01_commands.rs) · `ax_01_invalid_discovery_is_local` · [d_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) · `ax_01_schema` |
-| VERIFY-01 | [verify_01_removal.rs](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/verify_01_removal.rs) | [Rust model](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/verify_01_removal.rs) · `verify_01_removal_fixed_point`, `verify_01_detects_discarding_changes` · [d_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) · [verify_01_interrupt.py](https://github.com/HaasStefan/yeti/blob/main/nix/verify_01_interrupt.py) · `verify_01_interrupted_retention` |
-| PERF-01 | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/perf_01.rs) · [report.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/report.rs) | [perf_01 tests](https://github.com/HaasStefan/yeti/blob/main/benchmarks/tests/perf_01.rs) · `perf_01_linked_worktrees`, `perf_01_full_source`, `perf_01_rejects_incomplete_release` |
-| PERF-01 | [perf_01.nix](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01.nix) · [perf_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01_vm.py) | [benchmarks.yml](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/benchmarks.yml) · [Run summaries and artifacts](https://github.com/HaasStefan/yeti/actions/workflows/benchmarks.yml) |
+| AX-01 | [ax_01_schema](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/ax_01_schema.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/cli_01_commands.rs): `ax_01_offline_discovery`, `ax_01_invalid_discovery_is_local` · [ax_01_schema](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) |
+| VERIFY-01 | [verify_01_removal](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/verify_01_removal.rs) | [verify_01_removal](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/verify_01_removal.rs): `verify_01_removal_fixed_point`, `verify_01_detects_discarding_changes` · [verify_01_interrupted_retention](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) · [verify_01_interrupt.py](https://github.com/HaasStefan/yeti/blob/main/nix/verify_01_interrupt.py) |
+| PERF-01 | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/perf_01.rs) · [disk.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/disk.rs) · [report.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/report.rs) | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/tests/perf_01.rs): `perf_01_linked_worktrees`, `perf_01_full_source`, `perf_01_rejects_incomplete_release` |
+| PERF-01 | [perf_01.nix](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01.nix) · [benchmarks.yml](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/benchmarks.yml) | [perf_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01_vm.py) · `perf_01_smoke`, `perf_01_full` · [Reports](https://github.com/HaasStefan/yeti/actions/workflows/benchmarks.yml) |

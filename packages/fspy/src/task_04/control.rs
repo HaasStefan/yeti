@@ -124,6 +124,26 @@ mod tests {
     }
 
     #[test]
+    fn task_04_control_failure_excludes_raw_error_and_retains_stop_status() {
+        use super::super::{Failure, trace::Reason};
+        let mut failure = Failure {
+            code: "fspy_ready",
+            stopped: true,
+        };
+        let error = anyhow::anyhow!("task arguments and private paths");
+        assert_eq!(
+            failure.reply(&error),
+            json!({"version":2,"code":"fspy_ready","stopped":true})
+        );
+        failure.stopped = false;
+        let error = error.context(Reason("fspy_operand_syscall_16".into()));
+        assert_eq!(
+            failure.reply(&error),
+            json!({"version":2,"code":"fspy_operand_syscall_16","stopped":false})
+        );
+    }
+
+    #[test]
     fn task_04_only_framed_requests_cancel_on_write_closure() -> Result<()> {
         let (client, service) = UnixStream::pair()?;
         serde_json::to_writer(&client, &request(1))?;

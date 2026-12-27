@@ -146,6 +146,10 @@ impl Group {
         self.0.join("cgroup.kill")
     }
 
+    pub fn confirm_stop(&self) -> bool {
+        self.1.get() && self.stop().is_ok()
+    }
+
     pub fn stop(&self) -> Result<()> {
         if self.1.get() {
             fs::write(self.kill_file(), "1").context("cannot stop task cgroup")?;

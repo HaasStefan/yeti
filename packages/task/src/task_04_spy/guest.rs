@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 
 use super::evidence::{Reply, Snapshot};
-use super::{Batch, Execution, Task};
+use super::{Batch, Execution, ObserverFailure, Task};
 
 fn view(root: &Path) -> Result<(PathBuf, String)> {
     ensure!(
@@ -48,11 +48,20 @@ pub(super) fn execute_cancellable(
     memory_mib: u64,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Option<Execution>> {
-    let (root, view) = view(root)?;
-    let Some(before) = Snapshot::capture_until(&root, cancelled)? else {
+    let (root, view) = view(root).map_err(|_| ObserverFailure::new("fspy_view", true))?;
+    let Some(before) = Snapshot::capture_until(&root, cancelled)
+        .map_err(|_| ObserverFailure::new("fspy_snapshot", true))?
+    else {
         return Ok(None);
     };
-    Batch { root, view, before }.request(task, cpu, memory_mib, Some(cancelled))
+    Batch { root, view, before }
+        .request(task, cpu, memory_mib, Some(cancelled))
+        .map_err(|error| {
+            error
+                .downcast::<ObserverFailure>()
+                .unwrap_or_else(|_| ObserverFailure::new("fspy_transport", false))
+                .into()
+        })
 }
 
 fn wait_for_reply(stream: &UnixStream, cancelled: &dyn Fn() -> bool) -> Result<bool> {
@@ -85,19 +94,19 @@ impl Batch {
             .context("unexpected task cancellation")
     }
 
-    fn request(
+    fn prepare(
         &self,
         task: &Task,
         cpu: u32,
         memory_mib: u64,
-        cancelled: Option<&dyn Fn() -> bool>,
-    ) -> Result<Option<Execution>> {
+        version: u32,
+    ) -> Result<(UnixStream, Vec<u8>)> {
         let bytes = serde_json::to_vec(&json!({
-            "version": if cancelled.is_some() {2} else {1}, "view": self.view, "command": task.command, "cwd": task.cwd,
+            "version": version, "view": self.view, "command": task.command, "cwd": task.cwd,
             "env": task.env, "cpu": cpu, "memory_mib": memory_mib,
         }))?;
         ensure!(bytes.len() <= 256 * 1024, "TASK-04 command exceeds 256 KiB");
-        let mut stream = UnixStream::connect("/run/yeti/fspy.sock")
+        let stream = UnixStream::connect("/run/yeti/fspy.sock")
             .context("TASK-04 unavailable; check yeti-fspyd in the guest")?;
         let mut peer = libc::ucred {
             pid: 0,
@@ -118,6 +127,22 @@ impl Batch {
                 && peer.uid == 0,
             "TASK-04 refused untrusted guest service"
         );
+        Ok((stream, bytes))
+    }
+
+    fn request(
+        &self,
+        task: &Task,
+        cpu: u32,
+        memory_mib: u64,
+        cancelled: Option<&dyn Fn() -> bool>,
+    ) -> Result<Option<Execution>> {
+        let (mut stream, bytes) = if cancelled.is_some() {
+            self.prepare(task, cpu, memory_mib, 2)
+                .map_err(|_| ObserverFailure::new("fspy_preflight", true))?
+        } else {
+            self.prepare(task, cpu, memory_mib, 1)?
+        };
         let stop_requested = if let Some(cancelled) = cancelled {
             if cancelled() {
                 return Ok(None);
@@ -139,7 +164,25 @@ impl Batch {
         ensure!(reply.len() <= 16 * 1024 * 1024, "oversize TASK-04 reply");
         let reply: Reply = serde_json::from_slice(&reply)
             .context("incomplete TASK-04 reply; check yeti-fspyd and rerun")?;
-        let result = self.before.complete(&self.root, reply, stop_requested)?;
+        let completed = cancelled.is_some()
+            && matches!(
+                reply,
+                Reply::Success {
+                    version: 1,
+                    confirmed: 1..,
+                    ..
+                }
+            );
+        let result = self
+            .before
+            .complete(&self.root, reply, stop_requested)
+            .map_err(|error| {
+                if completed {
+                    ObserverFailure::new("fspy_evidence", true).into()
+                } else {
+                    error
+                }
+            })?;
         if result.is_some() && cancelled.is_some_and(|check| check()) {
             return Ok(None);
         }

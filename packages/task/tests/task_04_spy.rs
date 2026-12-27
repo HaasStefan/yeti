@@ -78,6 +78,48 @@ fn task_04_observes_guest_descendants() -> anyhow::Result<()> {
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires a disposable Yeti guest view, cgroup v2 and the real Aya probe"]
+fn task_04_cancellable_receipt_checks_regular_files_and_pipes() -> anyhow::Result<()> {
+    use std::fs;
+    use yeti_task::model::Access;
+
+    let root = disposable_view()?;
+    let dir = root.join("task_04_receipt");
+    fs::create_dir(&dir)?;
+    for file in ["payload", "carried"] {
+        fs::write(dir.join(file), vec![0_u8; 160 * 1024])?;
+    }
+    for letter in ["a", "b", "c", "d", "e"] {
+        fs::write(dir.join(format!("line-{letter}")), letter)?;
+    }
+    let mut task = command(
+        "set -eu; test ! -t 0; test ! -t 1; cmp payload carried; cat line-a line-b line-c line-d line-e > receipt",
+    );
+    task.cwd = "task_04_receipt".into();
+    let result = execute_cancellable(&root, &task, 1, 128, &|| false)?.unwrap();
+    assert_eq!(result.exit_code, 0);
+    assert_eq!(fs::read(dir.join("receipt"))?, b"abcde");
+    for file in [
+        "payload", "carried", "line-a", "line-b", "line-c", "line-d", "line-e",
+    ] {
+        assert!(
+            result
+                .observations
+                .iter()
+                .any(|op| op.path == format!("task_04_receipt/{file}") && op.kind == Access::Read)
+        );
+    }
+    assert!(
+        result
+            .observations
+            .iter()
+            .any(|op| op.path == "task_04_receipt/receipt" && op.kind == Access::Write)
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a disposable Yeti guest view, cgroup v2 and the real Aya probe"]
 fn task_04_cancel_waits_for_guest_descendants() -> anyhow::Result<()> {
     use std::fs;
     use std::time::Duration;

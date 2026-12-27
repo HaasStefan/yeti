@@ -130,24 +130,66 @@ impl Request {
     }
 }
 
+struct Failure {
+    code: &'static str,
+    stopped: bool,
+}
+
+impl Failure {
+    fn reply(&self, error: &anyhow::Error) -> Value {
+        let code = error
+            .downcast_ref::<trace::Reason>()
+            .map_or(self.code, |reason| reason.0.as_str());
+        json!({"version":2, "code":code, "stopped":self.stopped})
+    }
+}
+
 fn run(stream: &UnixStream, base: &Path) -> Result<Option<Value>> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
     let (request, control) = control::receive(stream)?;
+    let mut failure = Failure {
+        code: "fspy_request",
+        stopped: true,
+    };
+    let result = observe(&request, control, base, &mut failure);
+    match result {
+        Err(error) if request.version == 2 => Ok(Some(failure.reply(&error))),
+        other => other,
+    }
+}
+
+fn observe(
+    request: &Request,
+    control: control::Control<'_>,
+    base: &Path,
+    failure: &mut Failure,
+) -> Result<Option<Value>> {
     request.validate()?;
+    failure.code = "fspy_ready";
     let root = request.ready().context("select an owned ready view")?;
     if control.stopped()? {
         return Ok(None);
     }
-    let group = limits::Group::new(base, &request).context("cannot enforce task cgroup")?;
+    failure.code = "fspy_limits";
+    let group = limits::Group::new(base, request).context("cannot enforce task cgroup")?;
+    failure.code = "fspy_isolate";
     guest::isolate(&root).context("cannot isolate workspace")?;
+    failure.code = "fspy_ready";
     request.ready().context("workspace no longer ready")?;
+    failure.code = "fspy_attach";
     let audit = audit::Audit::attach(group.id()?).context("cannot attach required Aya probe")?;
     if control.stopped()? {
         return Ok(None);
     }
-    let child = guest::start(&request)?;
-    let result = trace::run(child, &group, audit, &request, control)?;
+    failure.code = "fspy_launch";
+    let child = guest::start(request)?;
+    failure.code = "fspy_observe";
+    failure.stopped = false;
+    let result = trace::run(child, &group, audit, request, control);
+    failure.stopped = result.is_ok() || group.confirm_stop();
+    let result = result?;
+    failure.code = "fspy_ready";
     request.ready().context("workspace no longer ready")?;
     Ok(result)
 }
@@ -156,7 +198,17 @@ fn handle(mut stream: UnixStream, base: &Path) -> Result<()> {
     let reply = match run(&stream, base) {
         Ok(Some(value)) => value,
         Ok(None) => json!({"version":2,"stopped":true}),
-        Err(error) => json!({"version":1, "error":error.to_string()}),
+        Err(error) => {
+            let message = if error.is::<trace::Reason>() {
+                error
+                    .chain()
+                    .nth(1)
+                    .map_or_else(|| error.to_string(), |source| source.to_string())
+            } else {
+                error.to_string()
+            };
+            json!({"version":1, "error":message})
+        }
     };
     let data = serde_json::to_vec(&reply)?;
     ensure!(data.len() <= 16 * 1024 * 1024, "fspy reply exceeds limit");

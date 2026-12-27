@@ -59,6 +59,14 @@ worker must still discard its result after revocation. A lost reply
 or unverified exit does not prove that capacity is free. Discard the
 attempt view and never publish its partial writes.
 
+For a failed cancellable request, return a bounded `fspy_` reason code
+and a separate stop confirmation. A syscall reason can include the
+syscall number and an error number. Never include paths, arguments,
+environment values or task output in these codes. Confirm a stop only
+before launch or after verifying that the attempt cgroup is empty.
+A confirmed failure still cannot publish outputs. Treat unknown codes,
+malformed replies and transport failures after submission as unconfirmed.
+
 ## Evidence
 
 Use Linux child tracing from the first command through the last descendant.

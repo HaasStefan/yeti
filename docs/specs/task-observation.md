@@ -117,9 +117,9 @@ and 8 MiB of combined names. Exceeding a limit stops the run.
 
 ## Guest checks
 
-The [KVM job at `ca8c283`](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759)
+The [KVM job on test merge `ebb47dc`](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
 passed `task_04_aya_observations` with the real Aya probe. All three
-[guest tests](https://github.com/HaasStefan/yeti/blob/ca8c28356193f30b6f3a76051212956d4aa01fa6/packages/task/tests/task_04_spy.rs)
+[guest tests](https://github.com/HaasStefan/yeti/blob/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb/packages/task/tests/task_04_spy.rs)
 passed: descendant access, concurrent writers and
 `task_04_samples_running_guest_cgroup`. The VM rejected a second user.
 `task_04_incomplete_observation` stopped the build with an invalid probe.

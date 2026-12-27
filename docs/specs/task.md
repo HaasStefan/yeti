@@ -5,8 +5,9 @@
 This specification defines the local engine. See the [Task guide](../task.md)
 for commands and the [v1 interface](task-runtime.md) for settings and
 records. The [scheduler and guest checks](../feature-map.md#yeti-task)
-passed at `ca8c283`. They cover the bounded scheduler model and pinned
-fixtures, not every acceptance case below. [Yeti CI](ci.md) is separate.
+passed on test merge `ebb47dc`. They cover the bounded scheduler model,
+pinned fixtures and [Yeti's repository checks](factory.md#fact-02-repository-checks),
+not every acceptance case below. [Yeti CI](ci.md) is separate.
 
 Run the Rust build engine and its local cache only in the Linux
 guest of a [repository environment](containers.md#repository-environments).
@@ -244,8 +245,8 @@ of a serial run. Require the same minimum finish time as the search.
 Check tie order on repeated runs. This does not prove optimality for
 unknown durations or changing resource use.
 
-The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257462)
-passed at `ca8c283`. They visited 2,524,365 safety
+The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533006)
+passed on test merge `ebb47dc`. They visited 2,524,365 safety
 states and compared 2,237,129 schedules with the independent optimum.
 These results cover the scheduler, not guest execution or the engine's
 batch timing.

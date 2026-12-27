@@ -83,7 +83,7 @@ Use the test machine only. It provides the `demo` repository, an empty
 
 ## Guest results
 
-The [KVM job at `ca8c283`](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759)
+The [KVM job on test merge `ebb47dc`](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
 passed all six cases in `task_07_polyglot`. The results apply to the
 five pinned samples above. The compiler retry was manual, not an
 automatic retry under memory pressure.

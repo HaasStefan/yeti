@@ -69,6 +69,9 @@ yeti exec check -- yeti task run show
 ```
 
 With unchanged inputs, expect two hits and a separate `lines.txt` in `check`.
+Yeti's [own repository checks](specs/factory.md#repository-check-results)
+used the same two-worktree pattern. Editing a Rust source file reran
+`rust:fmt` but reused `dashboard:test`.
 
 ## Inspect a run
 
@@ -150,9 +153,9 @@ values on each scale, not budget limits.
 
 - **Guest** shows the whole VM, including idle time and cache replay.
   Readings start about 150 ms apart. Longer runs use wider intervals.
-  If sampling stops, check `data.warnings` or the
-  `guestResourceUnavailable` event in `inspect`. The
-  [guest checks](feature-map.md#yeti-task) predate this series.
+  The [cache-only check](specs/task-insights.md#guest-results) recorded
+  guest use without command samples. If sampling stops, check `data.warnings`
+  or the `guestResourceUnavailable` event in `inspect`.
 - **Tasks** shows visible commands in older runs. Known idle time
   shows zero task use. Missing readings during execution are unavailable.
   Per-attempt measurements appear after the command ends. A replay

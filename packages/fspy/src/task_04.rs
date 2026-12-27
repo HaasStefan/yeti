@@ -174,7 +174,7 @@ fn observe(
     failure.code = "fspy_limits";
     let group = limits::Group::new(base, request).context("cannot enforce task cgroup")?;
     failure.code = "fspy_isolate";
-    guest::isolate(&root).context("cannot isolate workspace")?;
+    let _pin = guest::isolate(&root).context("cannot isolate workspace")?;
     failure.code = "fspy_ready";
     request.ready().context("workspace no longer ready")?;
     failure.code = "fspy_attach";

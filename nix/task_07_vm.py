@@ -250,6 +250,59 @@ with subtest("task_04_aya_observations"):
     inside(raw, inspect)
     inside(raw, "cmp inventory/item receipt && test ! -e obsolete")
 
+with subtest("task_04_unrelated_view_retirement"):
+    active, unused = worktree("observer-active"), worktree("observer-unused")
+    assert active != unused
+    for view in (active, unused):
+        assert not inside(view, "git status --porcelain")
+    hold = r"""
+    export default ({ graph, task }) => graph([
+      task({id: "hold", cpu: 1, memoryMiB: 128, command: ["bash", "-ec", `
+        released=no
+        trap 'released=yes' USR1
+        echo "$$" > started
+        while test "$released" = no && (( SECONDS < 45 )); do :; done
+        test "$released" = yes
+        cat README > finished
+      `]})
+    ])
+    """
+    inside(
+        active,
+        """mkdir .yeti; echo '{"version":1,"project":"observer-retirement"}' > .yeti/task.json; """
+        f"printf %s {shlex.quote(hold)} > .yeti/tasks.ts",
+    )
+    machine.succeed(
+        "systemd-run --unit=observer-hold --uid=alice --gid=alice --property=RuntimeMaxSec=60 "
+        f"--working-directory={active} --setenv=PATH=/run/current-system/sw/bin "
+        "/bin/sh -c 'exec yeti task run hold > /home/alice/observer-hold.json'"
+    )
+    ready_timeout = datetime.timedelta(seconds=20)
+    machine.wait_until_succeeds(agent("test -s started", active), timeout=ready_timeout)
+    pid = inside(active, "cat started").strip()
+    assert pid.isdecimal() and int(pid) > 1, pid
+    observing = f"grep -Eq '^0::/system.slice/yeti-fspyd[.]service/task-[0-9]+$' /proc/{pid}/cgroup"
+    machine.succeed(observing)
+    try:
+        removed = machine.succeed(
+            agent("yeti remove observer-unused"), timeout=datetime.timedelta(seconds=10)
+        )
+        assert json.loads(removed) == {
+            "ok": True,
+            "data": {"name": "observer-unused", "retained_path": None},
+        }, removed
+        machine.succeed(f"test ! -e {unused}", observing)
+        inside(active, "test ! -e finished")
+        assert json.loads(inside("/", "yeti inspect observer-active"))["data"]["state"] == "ready"
+    finally:
+        inside("/", f"kill -USR1 {pid}")
+    machine.wait_until_succeeds("test -s /home/alice/observer-hold.json", timeout=ready_timeout)
+    observed = json.loads(inside("/", "cat /home/alice/observer-hold.json"))
+    assert observed["ok"] and observed["data"]["state"] == "succeeded", observed
+    (attempt,) = observed["data"]["attempts"]
+    assert attempt["cache"] == "miss" and attempt["exitCode"] == 0 and attempt["peakKiB"] > 0
+    inside(active, "cmp README finished")
+
 with subtest("task_03_typescript_graph"):
     for path in (first, second):
         inside(

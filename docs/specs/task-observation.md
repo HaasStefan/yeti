@@ -25,6 +25,15 @@ Pass only explicit task variables in addition to these. Do not log their
 values. Enforce CPU and memory maxima in a fresh Linux control group
 (cgroup) before releasing the child.
 
+Pin the selected ready overlay in the service namespace for the life
+of the request. After creating a distinct private mount namespace,
+verify that mount changes cannot propagate to the service. Release
+only the inherited copies of other worktree overlays and their lower
+mounts. Verify that none remain and that `/workspace` identifies the
+pinned overlay. Stop before execution on any mismatch. Do not remove
+mounts or files in the service namespace. An unrelated task must not
+delay [worktree removal](overlay.md) until its command exits.
+
 For `tgkill`, check the stopped caller's Linux thread group and target
 membership. Permit signals only within that group. Do not permit
 `kill`, `tkill` or signals to other processes.
@@ -181,6 +190,12 @@ can still finish. The CI-01 cancellation checks are not covered by
 the earlier KVM result.
 
 ### Additional acceptance cases
+
+In [task_04_unrelated_view_retirement](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py),
+create two ready views before starting a long task in the first view.
+Remove the unused second view while the task runs. Expect immediate
+retirement without recovery and a successful read from the first view.
+This regression needs separate guest verification.
 
 Check a second user and an unrelated process. Neither can contribute
 events. Remove the probe, deny attachment and exceed observation bounds

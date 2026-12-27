@@ -167,3 +167,8 @@ used the live guest daemon.
   covers `ci_01_identity`, `ci_01_placement`, `ci_01_authorization`,
   `ci_01_worker_loss`, `ci_01_cancellation`, `ci_01_transfer` and
   `ci_01_cache_sync`. [Guest checks](specs/ci.md#guest-checks) are pending.
+- The separate Task VM regression
+  [task_04_unrelated_view_retirement](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py)
+  checks that an observed task does not block removal of an unused view.
+  This [TASK-04 check](specs/task-observation.md#additional-acceptance-cases)
+  is pending KVM verification.

@@ -3,11 +3,10 @@ import { subcommands, yetiDark, yetiLight } from './docs_01_syntax.mts'
 
 const site = 'https://haasstefan.github.io/yeti'
 const summary =
-  'Hermetic, fast and deterministic environments for coding agents. Yeti Worktrees and Yeti Containers run today.'
+  'Hermetic, fast and deterministic environments for coding agents. Your worktrees, builds and CI in one system.'
 
 const primaryLinks = [
   { text: 'Getting started', link: '/getting-started' },
-  { text: 'Roadmap', link: '/roadmap' },
   { text: 'Command line', link: '/specs/cli' }
 ]
 
@@ -49,6 +48,7 @@ export default defineConfig({
     },
     sidebar: [
       ...primaryLinks,
+      { text: 'Roadmap', link: '/roadmap' },
       { text: 'Yeti Containers setup', link: '/containers' },
       {
         text: 'Specifications',

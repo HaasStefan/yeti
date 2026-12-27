@@ -52,8 +52,9 @@ Below 32 px, use the small mark. It has one deep cut on each side, not two.
 
 ## Voice
 
-Say what a part does for an engineer, then say if it runs today. Use
-short sentences. Do not present a planned part as available.
+Say what a part does for an engineer. Use short sentences. The home page
+describes the complete system. On all other pages, say if a part runs
+today and do not present a planned part as available.
 
 > Your agents deserve a better engineering system
 

@@ -16,7 +16,8 @@ information instead of adding general tutorials.
 
 Write in ASD-STE100 style. Define a technical term at first use. Give
 each example an expected result. Label proposed commands and untested
-claims. Do not use em dashes. Keep `AGENTS.md` out of site navigation.
+claims, except on the home page, which describes the complete system.
+Do not use em dashes. Keep `AGENTS.md` out of site navigation.
 
 Follow [DOCS-01](specs/brand.md) for site changes and
 [DOCS-02](specs/brand.md#docs-02-roadmap) for the roadmap. Take logo

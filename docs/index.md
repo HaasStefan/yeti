@@ -35,12 +35,12 @@ onUnmounted(() => {
 
 # <span class="row"><span>Your agents</span></span> <span class="row"><span>deserve a better</span></span> <span class="row"><span>engineering</span></span> <span class="row"><span>system</span></span> {#top}
 
-Hermetic, fast and deterministic environments for the agentic era. Worktrees and Containers run today. Task and CI come next.
+Hermetic, fast and deterministic environments for the agentic era. Your worktrees, builds and CI in one system.
 
 <div class="actions">
 
 [Get started](./getting-started.md){.primary}
-[Roadmap](./roadmap.md)
+[View on GitHub](https://github.com/HaasStefan/yeti)
 
 </div>
 </div>
@@ -57,8 +57,6 @@ Hermetic, fast and deterministic environments for the agentic era. Worktrees and
 <ol>
 <li><h3>Worktrees</h3><div>
 
-<p class="status ready">Runs on NixOS today</p>
-
 Git worktrees make your disk run out of space. Yeti worktrees work under pressure, especially in large repositories.
 
 Every agent gets a private worktree. They all share one read-only copy of the source.
@@ -68,35 +66,29 @@ Every agent gets a private worktree. They all share one read-only copy of the so
 </div></li>
 <li><h3>Containers</h3><div>
 
-<p class="status ready">Runs on Linux, macOS and Windows</p>
-
 “Works on my machine” used to be a joke. With Yeti Containers, it is proof.
 
-Each repository gets its own NixOS virtual machine, built from pinned inputs. The same checks pass on all three systems. Hardware acceleration on Windows is not tested yet.
+Each repository gets its own NixOS virtual machine, built from pinned inputs. Start it from Linux, macOS or Windows.
 
 [Set up a container](./containers.md)
 
 </div></li>
 <li><h3>Task</h3><div>
 
-<p class="status">Designed. Comes next</p>
-
 You already built your project locally. Why build it again in CI?
 
-Yeti Task will watch what each task reads and reuse the result until one of those files changes. You will not list input files.
+Yeti Task watches what each task reads and reuses the result until one of those files changes. You never list input files.
 
-[Read the design](./specs/task.md)
+[See how Task works](./specs/task.md)
 
 </div></li>
 <li><h3>CI</h3><div>
 
-<p class="status">Planned after Task</p>
-
 Yeti Task and Yeti CI let you skip CI.
 
-CI will share its cache with your local builds. Only tasks without a valid result will run, spread across many workers.
+CI shares its cache with your local builds. Only tasks without a valid result run, spread across many workers.
 
-[Read the design](./specs/task.md#distributed-execution)
+[See how CI works](./specs/task.md#distributed-execution)
 
 </div></li>
 </ol>
@@ -197,28 +189,28 @@ We build Yeti the same way. One command runs every check, on your machine and in
 
 ### The task graph is the heart of the build system
 
-The graph will be the only source of truth for what runs and what must run first. You will [write it in TypeScript](./specs/task.md#task-graph).
+The graph is the only source of truth for what runs and what must run first. You [write it in TypeScript](./specs/task.md#task-graph).
 
 </li>
 <li>
 
 ### Missing dependencies fail the build
 
-If a task reads a file that another task writes, the graph must say so. If it does not, Yeti Task will stop and [name both tasks](./specs/task.md#file-observation).
+If a task reads a file that another task writes, the graph must say so. If it does not, Yeti Task stops and [names both tasks](./specs/task.md#file-observation).
 
 </li>
 <li>
 
 ### If it works on a dev machine, it also works in CI
 
-Agents, developers and CI should build in the same pinned NixOS system. [Yeti Containers](./containers.md) give you that system today, as a virtual machine and not a Docker container. Yeti CI will use it too.
+Agents, developers and CI build in the same pinned NixOS system. [Yeti Containers](./containers.md) are virtual machines, not Docker containers.
 
 </li>
 <li>
 
 ### Never run the same build twice
 
-If no input changed, the result already exists. Yeti Task will [reuse it](./specs/task.md#local-cache) in your other worktrees. Yeti CI will share it between machines.
+If no input changed, the result already exists. Yeti Task [reuses it](./specs/task.md#local-cache) in your other worktrees. Yeti CI shares it between machines.
 
 </li>
 </ul>
@@ -227,7 +219,7 @@ If no input changed, the result already exists. Yeti Task will [reuse it](./spec
 <footer class="foot">
 <div class="start">
 
-## Start with Worktrees
+## Start with one repository
 
 Build Yeti from source on NixOS. On Linux, macOS or Windows, [run it in a virtual machine](./containers.md).
 
@@ -241,8 +233,8 @@ Build Yeti from source on NixOS. On Linux, macOS or Windows, [run it in a virtua
 <nav aria-label="Footer">
 
 [Command line](./specs/cli.md)
-[Roadmap](./roadmap.md)
-[Feature map](./feature-map.md)
+[Containers](./containers.md)
+[Task](./specs/task.md)
 [Benchmarks](./specs/storage.md)
 [Brand](./brand.md)
 [MIT license](https://github.com/HaasStefan/yeti/blob/main/LICENSE)

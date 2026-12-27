@@ -30,17 +30,20 @@ tool. On the [home page](../index.md), show these sections in this order:
 
 1. The headline and the mark as a 3D model.
 2. One paragraph that says what Yeti brings together.
-3. Worktrees, Containers, Task and CI. State which parts run today and
-   which parts are designed or planned.
+3. Worktrees, Containers, Task and CI.
 4. The disk space that Yeti saves, as a bar chart of the
    [measured disk use](storage.md#measured-disk-use). Draw all bars to one
    scale. Include the result for one worktree, where Yeti uses more disk
    than Git.
 5. Two commands with their real one-line replies.
 6. The opinions of Yeti: the task graph is the heart of the build, missing
-   dependencies fail the build, local work and CI use the same environment
-   and no build runs twice. Say which of these are not built yet.
+   dependencies fail the build, work that passes on a dev machine also
+   passes in CI and no build runs twice.
 7. A footer with the logo and links to the guides.
+
+Describe the complete system in the present tense. Do not show progress,
+status or plans on this page. Keep them in the [roadmap](../roadmap.md)
+and the [feature map](../feature-map.md).
 
 Show the 3D model only in the first section. Keep it clear of the
 headline and keep both buttons on the first screen. Turn it when the reader

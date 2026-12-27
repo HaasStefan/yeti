@@ -12,7 +12,7 @@ for node in (base, extended):
     node.wait_for_unit("yeti-data.service")
     print(node.succeed("uname -r", "git --version", "mount --version"))
     node.succeed(
-        "findmnt -n -t ext4 -O rw --mountpoint /var/lib/yeti",
+        "findmnt -n -t ext4 -O rw,nodev,nosuid --mountpoint /var/lib/yeti",
         "findmnt -n -o PROPAGATION --mountpoint /var/lib/yeti | grep -x private",
         "grep -w overlay /proc/filesystems",
     )

@@ -32,6 +32,10 @@ in
     device = "/dev/disk/by-id/virtio-yeti-data";
     fsType = "ext4";
     autoFormat = true;
+    options = [
+      "nodev"
+      "nosuid"
+    ];
   };
 
   systemd.services.yeti-data = {

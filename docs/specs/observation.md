@@ -1,6 +1,6 @@
 # OBS-01: Optional eBPF observation
 
-[Feature map](../feature-map.md) · Research
+[Feature map](../feature-map.md) · Research · [#1](https://github.com/HaasStefan/yeti/issues/1)
 
 Can a diagnostic tell an operator which process tried to write to the
 base? eBPF lets a program observe selected kernel events. It does not
@@ -8,7 +8,10 @@ seal the [source](source.md). The base must stay protected without it.
 
 ## Experiment
 
-In the [test VM](environment.md), try a Rust eBPF program on the
+Use [Aya](https://github.com/aya-rs/aya) for the Rust eBPF observer.
+Use `aya` for the userspace loader and `aya-ebpf` for the kernel program.
+
+In the [test VM](environment.md), attach the program to the
 `syscalls:sys_enter_openat` and `syscalls:sys_exit_openat` tracepoints.
 Check for `CONFIG_BPF`, `CONFIG_BPF_SYSCALL`, `CONFIG_FTRACE_SYSCALLS`
 and both events. Use a privileged test loader, not the agent. Record

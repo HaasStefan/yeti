@@ -10,7 +10,10 @@ The first release targets NixOS on `x86_64-linux`. Do not use Docker.
 
 Use one root Nix flake as the build entry point. Commit `flake.lock` to
 pin Nixpkgs, the source of the Rust tools and machine packages. Use one
-Cargo workspace. Commit `Cargo.lock` to fix the Rust dependency versions.
+Cargo workspace. Keep the Rust crates in `packages/cli`, `packages/daemon`,
+`packages/protocol` and `packages/worktree`. Use relative paths in the
+root `Cargo.toml`. Include `packages/` in the Nix build inputs.
+Commit `Cargo.lock` to fix the Rust dependency versions.
 Reject missing or stale locks. Change pins only in a reviewed update.
 
 Use an `x86_64-linux` host with hardware virtualization. Install Git and

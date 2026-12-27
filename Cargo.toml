@@ -1,5 +1,5 @@
 [workspace]
-members = ["yeti/cli", "yeti/daemon", "yeti/protocol", "yeti/worktree"]
+members = ["packages/cli", "packages/daemon", "packages/protocol", "packages/worktree"]
 resolver = "3"
 
 [workspace.package]
@@ -11,5 +11,5 @@ license = "MIT"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-yeti-protocol = { path = "yeti/protocol" }
-yeti-worktree = { path = "yeti/worktree" }
+yeti-protocol = { path = "packages/protocol" }
+yeti-worktree = { path = "packages/worktree" }

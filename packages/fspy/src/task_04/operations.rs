@@ -65,9 +65,29 @@ pub(super) const WATCH: &[i64] = &[
     SYS_chmod,
 ];
 
+pub(super) fn check_tgkill(caller: i32, args: [u64; 6]) -> Result<()> {
+    let group = i32::try_from(args[0])?;
+    let target = i32::try_from(args[1])?;
+    ensure!(
+        caller > 0 && group > 0 && target > 0,
+        "invalid thread identity"
+    );
+    let status = fs::read(format!("/proc/{caller}/status"))?;
+    let tgid = status
+        .split(|&b| b == b'\n')
+        .find_map(|line| line.strip_prefix(b"Tgid:"))
+        .context("missing caller thread group")?;
+    ensure!(
+        std::str::from_utf8(tgid)?.trim().parse::<i32>()? == group
+            && Path::new(&format!("/proc/{group}/task/{target}")).is_dir(),
+        "unsupported cross-process signal"
+    );
+    Ok(())
+}
+
 pub(super) fn permit(nr: i64, a: [u64; 6]) -> Result<()> {
     match nr {
-        SYS_socket | SYS_socketpair => {
+        SYS_socketpair => {
             ensure!(a[0] as i32 == AF_UNIX, "unsupported network access")
         }
         SYS_clone => ensure!(
@@ -86,8 +106,7 @@ pub(super) fn permit(nr: i64, a: [u64; 6]) -> Result<()> {
             a[3] as i32 & MAP_ANONYMOUS != 0 || a[3] as i32 & MAP_SHARED == 0,
             "unsupported shared file mapping"
         ),
-        SYS_clone3
-        | SYS_brk
+        SYS_brk
         | SYS_mprotect
         | SYS_munmap
         | SYS_mremap
@@ -448,6 +467,22 @@ fn is_readlink(nr: i64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_04_signals_stay_in_the_callers_thread_group() -> Result<()> {
+        let caller = unsafe { syscall(SYS_gettid) } as i32;
+        let group = u64::from(std::process::id());
+        let args = |tgid, tid| [tgid, tid, SIGUSR1 as u64, 0, 0, 0];
+        check_tgkill(caller, args(group, caller as u64))?;
+        check_tgkill(caller, args(group, group))?;
+        assert!(check_tgkill(caller, args(group + 1, caller as u64)).is_err());
+        assert!(check_tgkill(caller, args(group, i32::MAX as u64)).is_err());
+        assert!(check_tgkill(caller, args(group, 0)).is_err());
+        for nr in [SYS_kill, SYS_tkill, SYS_tgkill, SYS_pidfd_send_signal] {
+            assert!(permit(nr, args(group, caller as u64)).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn task_04_shell_identity_queries_cannot_change_credentials() -> Result<()> {

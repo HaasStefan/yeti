@@ -7,9 +7,9 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use super::audit::Audit;
-use super::guest::Child;
+use super::guest::{Child, denied_errno};
 use super::limits::Group;
-use super::operations::{Operation, WATCH, permit};
+use super::operations::{Operation, WATCH, check_tgkill, permit};
 use super::{Request, check};
 
 #[repr(C)]
@@ -23,9 +23,14 @@ struct Syscall {
     fields: [u64; 8],
 }
 
+enum Pending {
+    File(Operation),
+    Denied(i32),
+}
+
 #[derive(Default)]
 struct Record {
-    pending: BTreeMap<i32, Operation>,
+    pending: BTreeMap<i32, Pending>,
     operations: Vec<(String, &'static str)>,
     path_bytes: usize,
     confirmed: u64,
@@ -53,15 +58,24 @@ impl Record {
             1 if bytes >= 80 => {
                 ensure!(!self.pending.contains_key(&pid), "unpaired syscall entry");
                 let args = info.fields[1..7].try_into()?;
-                if WATCH.contains(&value) {
+                if let Some(errno) = denied_errno(value) {
+                    self.pending.insert(pid, Pending::Denied(errno));
+                } else if value == libc::SYS_tgkill {
+                    check_tgkill(pid, args)?;
+                } else if WATCH.contains(&value) {
                     self.pending
-                        .insert(pid, Operation::begin(pid, value, args)?);
+                        .insert(pid, Pending::File(Operation::begin(pid, value, args)?));
                 } else {
                     permit(value, args)?;
                 }
             }
-            2 if bytes >= 33 => {
-                if let Some(call) = self.pending.remove(&pid) {
+            2 if bytes >= 33 => match self.pending.remove(&pid) {
+                None => (),
+                Some(Pending::Denied(errno)) => ensure!(
+                    value == -i64::from(errno),
+                    "missing kernel denial for unavailable task facility"
+                ),
+                Some(Pending::File(call)) => {
                     audit.confirm(pid, call.nr, value)?;
                     self.confirmed += 1;
                     self.ran |= pid == main && call.nr == libc::SYS_execve && value == 0;
@@ -75,7 +89,7 @@ impl Record {
                         "TASK-04 path budget exceeded"
                     );
                 }
-            }
+            },
             _ => bail!("missing syscall data"),
         }
         Ok(())

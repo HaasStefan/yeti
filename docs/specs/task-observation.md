@@ -25,6 +25,17 @@ Pass only explicit task variables in addition to these. Do not log their
 values. Enforce CPU and memory maxima in a fresh Linux control group
 (cgroup) before releasing the child.
 
+For `tgkill`, check the stopped caller's Linux thread group and target
+membership. Permit signals only within that group. Do not permit
+`kill`, `tkill` or signals to other processes.
+
+Install a kernel syscall filter before execution. Return `ENOSYS` for
+`clone3` and the three `io_uring` operations. Return `EAFNOSUPPORT` for
+socket creation and `ENETUNREACH` for `connect`. Verify each denial.
+Programs can fall back to observed synchronous file calls. A private
+Unix socket pair can carry data between a task and its descendants.
+It cannot connect to another process or service.
+
 ## Evidence
 
 Use Linux child tracing from the first command through the last descendant.
@@ -80,6 +91,12 @@ on `raw_syscalls`. This is not a general-purpose debugger. The service
 does not accept a tracing target. It records no syscall arguments in
 the probe. The child cannot open the service socket. It has no `/proc`
 mount. Tools that require it can fail.
+
+Set `PATH` to `/run/current-system/sw/bin`. The polyglot guest needs
+`node`, `rustc` and `cc` there. The Nix compiler wrapper executes the
+compiler in `/nix/store`. The pinned Rust compiler can locate its sysroot
+from its driver library. Do not mount guest process files to provide
+`/proc/self/exe`.
 
 Use regular files and directories. Do not use links, device operations,
 shared file mappings, `io_uring` or directory moves with untracked

@@ -76,45 +76,50 @@ fn pipe() -> Result<(File, File)> {
     Ok(unsafe { (File::from_raw_fd(pair[0]), File::from_raw_fd(pair[1])) })
 }
 
+const UNAVAILABLE: &[(i64, i32)] = &[
+    (libc::SYS_clone3, libc::ENOSYS),
+    (libc::SYS_io_uring_setup, libc::ENOSYS),
+    (libc::SYS_io_uring_enter, libc::ENOSYS),
+    (libc::SYS_io_uring_register, libc::ENOSYS),
+    (libc::SYS_socket, libc::EAFNOSUPPORT),
+    (libc::SYS_connect, libc::ENETUNREACH),
+];
+
+pub(super) fn denied_errno(nr: i64) -> Option<i32> {
+    UNAVAILABLE
+        .iter()
+        .find_map(|&(call, errno)| (nr == call).then_some(errno))
+}
+
 fn restrict_calls() -> Result<()> {
-    let mut rules = [
-        libc::sock_filter {
-            code: 0x20,
-            jt: 0,
-            jf: 0,
-            k: 0,
-        },
-        libc::sock_filter {
-            code: 0x15,
-            jt: 0,
-            jf: 1,
-            k: libc::SYS_clone3 as u32,
-        },
-        libc::sock_filter {
-            code: 0x06,
-            jt: 0,
-            jf: 0,
-            k: libc::SECCOMP_RET_ERRNO | libc::ENOSYS as u32,
-        },
-        libc::sock_filter {
-            code: 0x15,
-            jt: 0,
-            jf: 1,
-            k: libc::SYS_socket as u32,
-        },
-        libc::sock_filter {
-            code: 0x06,
-            jt: 0,
-            jf: 0,
-            k: libc::SECCOMP_RET_ERRNO | libc::EAFNOSUPPORT as u32,
-        },
-        libc::sock_filter {
-            code: 0x06,
-            jt: 0,
-            jf: 0,
-            k: libc::SECCOMP_RET_ALLOW,
-        },
-    ];
+    let instruction = |code: u32, jf, k| libc::sock_filter {
+        code: code as u16,
+        jt: 0,
+        jf,
+        k,
+    };
+    let mut rules = vec![instruction(
+        libc::BPF_LD | libc::BPF_W | libc::BPF_ABS,
+        0,
+        0,
+    )];
+    for &(call, errno) in UNAVAILABLE {
+        rules.push(instruction(
+            libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+            1,
+            call as u32,
+        ));
+        rules.push(instruction(
+            libc::BPF_RET | libc::BPF_K,
+            0,
+            libc::SECCOMP_RET_ERRNO | errno as u32,
+        ));
+    }
+    rules.push(instruction(
+        libc::BPF_RET | libc::BPF_K,
+        0,
+        libc::SECCOMP_RET_ALLOW,
+    ));
     let filter = libc::sock_fprog {
         len: rules.len() as u16,
         filter: rules.as_mut_ptr(),
@@ -184,4 +189,34 @@ pub(super) fn start(request: &Request) -> Result<Child> {
         stdout,
         stderr,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_04_kernel_denies_runtime_probes_before_synchronous_fallback() -> Result<()> {
+        std::thread::spawn(|| -> Result<()> {
+            check(unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) })?;
+            restrict_calls()?;
+            for (call, expected) in [
+                (libc::SYS_io_uring_setup, libc::ENOSYS),
+                (libc::SYS_io_uring_enter, libc::ENOSYS),
+                (libc::SYS_io_uring_register, libc::ENOSYS),
+                (libc::SYS_socket, libc::EAFNOSUPPORT),
+                (libc::SYS_connect, libc::ENETUNREACH),
+            ] {
+                let result = unsafe { libc::syscall(call, -1_i64, 0, 0, 0, 0, 0) };
+                let errno = std::io::Error::last_os_error().raw_os_error();
+                assert_eq!(result, -1);
+                assert_eq!(errno, Some(expected));
+                assert_eq!(denied_errno(call), errno);
+            }
+            assert!(fs::read("/dev/null")?.is_empty());
+            Ok(())
+        })
+        .join()
+        .unwrap()
+    }
 }

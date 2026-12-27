@@ -1,0 +1,92 @@
+name: Large repository benchmarks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-01-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  perf_01:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      PROFILE: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          enable_kvm: true
+      - name: Check the revision and KVM device
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::error::PERF-01 requires read and write access to /dev/kvm."
+            exit 1
+          fi
+          nix --version
+          nix flake metadata --no-update-lock-file
+          df -h .
+      - name: Run and validate the comparison
+        shell: bash
+        run: |
+          nix build --no-update-lock-file -L ".#perf_01_$PROFILE" --out-link perf-result \
+            2>&1 | tee perf-01.log
+          mkdir report
+          cp -R perf-result/records perf-result/summary.json report/
+          jq -e --arg rev "$GITHUB_SHA" --arg profile "$PROFILE" '
+            .conditions.revision == $rev and .conditions.profile == $profile and
+            (.groups | length) == (if $profile == "full" then 6 else 2 end)
+          ' report/summary.json
+      - name: Publish raw records and summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: perf-01-${{ env.PROFILE }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: report/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Compare measurements
+        run: |
+          {
+            echo "## PERF-01 ($PROFILE) at $GITHUB_SHA"
+            echo
+            jq -r '
+              def range_text($unit):
+                [.median, .min, .max] | map((. / $unit * 100 | round) / 100) |
+                "\(.[0]) [\(.[1]), \(.[2])]";
+              "Fixture: \(.conditions.modules) modules, \(.conditions.binary_bytes) binary bytes, commit \(.conditions.commit).",
+              "",
+              "Median [min, max]. Times include operation + filesystem flush. Disk changes are relative to the original repository.",
+              "",
+              "| Method | Live | Created MiB | Built MiB | Peak total MiB | Residual MiB | Create s | Build s | Cleanup s |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+              (.groups | sort_by(.count, .method)[] |
+                .metrics as $m |
+                [.method, .count,
+                 ($m["create.delta_bytes"] | range_text(1048576)),
+                 ($m["build.delta_bytes"] | range_text(1048576)),
+                 ($m.peak_bytes | range_text(1048576)),
+                 ($m["cleanup.delta_bytes"] | range_text(1048576)),
+                 ($m["create.total_ns"] | range_text(1000000000)),
+                 ($m["build.total_ns"] | range_text(1000000000)),
+                 ($m["cleanup.total_ns"] | range_text(1000000000))]
+                | "| " + join(" | ") + " |")
+            ' report/summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve failed VM logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: perf-01-logs-${{ github.sha }}-${{ github.run_attempt }}
+          path: perf-01.log
+          if-no-files-found: ignore
+          retention-days: 7

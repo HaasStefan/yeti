@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {colorKey, layout, metrics, parseFilters, recordEvents, term, ticks, utilization, visibleTask, workerRows} from "../app.js"
+import {clipInterval, cursorSample, layout, metrics, parseFilters, recordEvents, retryBounds, retryConnector, taskColor, term, ticks, timeRange, utilization, visibleTask, workerRows} from "../app.js"
 
 test("task_02_filters preserve IDs, missing fields and quoted NFC metadata", () => {
   const filters = parseFilters('web:test name:"Bu\\\"ild UI" package:? tag:ci labels.owner:Jose\u0301 state:failed cache:miss')
@@ -19,12 +19,13 @@ test("task_02_filters preserve IDs, missing fields and quoted NFC metadata", () 
   assert.throws(() => parseFilters("kind:"))
 })
 
-test("task_02_colors normalize sets and preserve distinct groups across runs", () => {
-  const task = {name: "É", tags: ["ci", "É"], labels: {}}
-  const other = {name: "E\u0301", tags: ["E\u0301", "ci", "ci"]}
-  for (const key of ["name", "tag"]) assert.deepEqual(colorKey(task, key), colorKey(other, key))
-  assert.notEqual(colorKey(task, "name").color, colorKey({name: "é"}, "name").color)
-  assert.equal(colorKey(task, "labels.constructor").color, colorKey({tags: []}, "tag").color)
+test("task_02_colors use kind only and normalize custom kinds across runs", () => {
+  const common = ["lint", "build", "test", "e2e"].map(kind => taskColor({kind}))
+  assert.equal(new Set(common).size, 4)
+  assert.equal(taskColor({kind: "É", name: "first"}), taskColor({kind: "E\u0301", name: "second"}))
+  assert.equal(taskColor({kind: null, name: "lint"}), taskColor({name: "build"}))
+  assert(!common.includes(taskColor({})))
+  assert.match(taskColor({kind: "constructor"}), /^#[\da-f]{6}$/)
 })
 
 test("task_02_history ignores duplicate events and leaves interrupted spans open", () => {
@@ -126,8 +127,41 @@ test("task_02_workers retain server lanes across filtered pages and select attem
   assert.deepEqual(rows.map(row => row.worker), [1, 2, 3, 4])
   assert.deepEqual(rows[2].entries.map(({node, span}) => [node.id, span.attempt]), [["lint:3", 1], ["lint:4", 2], ["restore", 1]])
   assert.deepEqual(workerRows([lint[0]])[0], {worker: 3, entries: [{node: lint[0], span: retry, index: 1}]})
-  assert.equal(new Set(lint.map(node => colorKey(node, "kind", true).color)).size, 1)
-  const manual = {name: "Manual"}
-  assert.deepEqual(colorKey(manual, "kind", true), colorKey(manual, "name"))
-  assert.equal(colorKey(manual, "kind").label, "Missing")
+  assert.equal(new Set(lint.map(taskColor)).size, 1)
+})
+
+test("task_02_cursor interpolates memory, uses interval CPU and distinguishes zero from a gap", () => {
+  const {segments} = usage(task([point(10, 0, 0), point(110, 0, 0), point(210, 150, 4096)]),
+    task([point(300, 0, 1024), point(400, 10, 1024)]))
+  assert.deepEqual(cursorSample(segments, 40), {cores: 0, memoryMiB: 0})
+  assert.deepEqual(cursorSample(segments, 110), {cores: 1.5, memoryMiB: 0})
+  assert.deepEqual(cursorSample(segments, 135), {cores: 1.5, memoryMiB: 1})
+  assert.deepEqual(cursorSample(segments, 210), {cores: 1.5, memoryMiB: 4})
+  for (const time of [0, 250, 401]) assert.equal(cursorSample(segments, time), null)
+})
+
+test("task_02_time_range normalizes reverse drags, keeps pan width and clips intervals", () => {
+  const range = timeRange(100, 80, 60)
+  assert.deepEqual(range, {start: 60, end: 80})
+  assert.deepEqual(timeRange(100, 90, 110), {start: 80, end: 100})
+  assert.deepEqual(timeRange(100, -5, 15), {start: 0, end: 20})
+  assert.deepEqual(timeRange(100, 100, 100), {start: 99, end: 100})
+  assert.deepEqual(clipInterval(40, 70, range), {left: 0, right: .5})
+  assert.deepEqual(clipInterval(75, 95, range), {left: .75, right: 1})
+  assert.equal(clipInterval(0, 60, range), null)
+  assert.equal(clipInterval(80, 81, range), null)
+})
+
+test("task_02_retry_connector bends between adjacent and cross-lane attempts only when both are visible", () => {
+  for (const boundary of [0, 50, 100]) {
+    const [end, start] = retryBounds(boundary, boundary, 100)
+    assert(end >= 3 && start <= 97 && start > end)
+  }
+  assert.deepEqual(retryBounds(30, 70, 100), [30, 70])
+  const end = {x: 30, y: 14}
+  const same = retryConnector(end, {x: 42, y: 14})
+  assert.match(same, /^M30 14 C\d+ (?!14 )\d+ .*42 14$/)
+  assert.match(retryConnector(end, {x: 30, y: 79}), /^M30 14 C\d+ 14 \d+ 79 30 79$/)
+  assert.equal(retryConnector(null, end), null)
+  assert.equal(retryConnector(end, null), null)
 })

@@ -117,6 +117,7 @@ fn check_asset(mut stream: impl Read, mime: &str, expected: &[u8]) -> Result<()>
     let headers = std::str::from_utf8(&response[..end])?.to_lowercase();
     assert!(headers.starts_with("http/1.1 200 "));
     assert!(headers.contains(&format!("content-type: {mime}")));
+    assert!(headers.contains("script-src 'self';"));
     assert!(headers.contains("font-src 'self';"));
     assert!(headers.contains("img-src 'self';"));
     assert!(headers.contains("cross-origin-resource-policy: same-origin"));
@@ -129,6 +130,11 @@ fn task_02_offline_brand_assets() -> Result<()> {
     let dir = tempdir_in(".")?;
     let server = Dashboard::start(dir.path(), 1)?;
     for (path, mime, local) in [
+        (
+            "/theme.js",
+            "text/javascript; charset=utf-8",
+            "web/theme.js",
+        ),
         (
             "/favicon.svg",
             "image/svg+xml",

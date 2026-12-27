@@ -196,6 +196,10 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
             "text/css; charset=utf-8",
             include_str!("../web/style.css").as_bytes(),
         ),
+        "/theme.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../web/theme.js"),
+        ),
         "/app.js" => (
             "text/javascript; charset=utf-8",
             include_str!("../web/app.js").as_bytes(),

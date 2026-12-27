@@ -9,8 +9,9 @@ const replay = span => span.cache === "hit"
 const elapsed = span => span.endMs == null ? null : span.endMs - span.startMs
 const runTime = run => run.finishedMs == null ? null : run.finishedMs - run.startedMs
 const date = run => new Date(run.startedMs).toLocaleString("en-GB", {dateStyle: "medium", timeStyle: "medium"})
-const colors = ["#425f9c", "#3c7192", "#136b96", "#107974", "#00696f", "#5c58b9",
-  "#516784", "#4c6475", "#326887", "#276db1", "#005f99", "#4a43c9"]
+const typeColors = {lint: "#007f75", build: "#7140e8", test: "#1064e4", e2e: "#af2a9d", check: "#0978a5", setup: "#5651bf"}
+const customColors = ["#3361dd", "#0078ae", "#0473c8", "#00815f", "#007e78", "#7342ed",
+  "#9b3ac8", "#4c64ca", "#2172b8", "#0074b3", "#1067eb", "#653cde"]
 const tags = node => [...new Set(node.tags.map(tag => tag.normalize()))].sort()
 const quote = text => /[\s"\\?]/.test(text) ? JSON.stringify(text) : text
 
@@ -54,22 +55,13 @@ export function parseFilters(text) {
   return terms
 }
 
-export function colorKey(node, field, worker = false) {
-  if (worker && field === "kind" && !node.kind) return colorKey(node, "name")
-  if (field === "off") return {label: "Color off", color: "#565b61"}
-  let value
-  if (field === "tag") {
-    const set = tags(node)
-    if (set.length) value = set
-  } else if (field.startsWith("labels.")) {
-    const key = field.slice(7)
-    if (Object.hasOwn(node.labels, key)) value = node.labels[key]
-  } else value = node[field]
-  if (value == null) return {label: missing, color: "#767a80"}
-  const key = JSON.stringify([field, value]).normalize()
+export function taskColor(node) {
+  const key = node.kind?.normalize()
+  if (!key) return "#606978"
+  if (Object.hasOwn(typeColors, key)) return typeColors[key]
   let hash = 2166136261
   for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619)
-  return {label: Array.isArray(value) ? value.join(", ") : value.normalize(), color: colors[((hash ^ (hash >>> 16)) >>> 0) % colors.length]}
+  return customColors[((hash ^ (hash >>> 16)) >>> 0) % customColors.length]
 }
 
 export function metrics(attempts) {
@@ -152,7 +144,7 @@ function empty(heading, ...body) {
   return el("div", "empty", el("h2", "", heading), ...body)
 }
 function accent(element, node) {
-  element.style.setProperty("--accent", colorKey(node, $("color").value, mode === "workers").color)
+  element.style.setProperty("--accent", taskColor(node))
   return element
 }
 
@@ -187,8 +179,8 @@ const fresh = () => ({index: 0, cursors: [null], left: 0, top: 0, zoom: 1, limit
 const views = {waterfall: fresh(), graph: fresh()}
 let mode = "waterfall"
 let timelineMode = "waterfall"
-const grouping = {waterfall: "name", workers: "kind"}
-const paletteKey = () => mode === "workers" ? "workers" : "waterfall"
+let timeWindow, cursorMs
+let runExtent = 0
 let filters = []
 let branches = {expanded: [], collapsed: []}
 let scope = {}
@@ -238,7 +230,7 @@ function setInspector(open) {
 }
 
 function clearView() {
-  for (const id of ["canvas", "page", "connections", "patterns", "key", "scope"]) $(id).replaceChildren()
+  for (const id of ["canvas", "page", "connections", "patterns", "scope"]) $(id).replaceChildren()
   setInspector(false)
   $("workerTip").hidden = true
 }
@@ -250,6 +242,8 @@ function switchRun(id) {
   clearTimeout(pollTimer)
   session = new AbortController()
   detail = selected = attempt = undefined
+  timeWindow = cursorMs = undefined
+  runExtent = 0
   minimized = false
   events = {sequence: 0, time: 0, tasks: new Map()}
   labelKeys = new Set()
@@ -258,7 +252,8 @@ function switchRun(id) {
   resetScope()
   if (mode === "graph") $("direction").value = "all"
   clearView()
-  closeLogs()
+  logRequest?.abort()
+  logRequest = null
   closeCompare()
   message("notice", "")
   $("dashboard").hidden = true
@@ -286,7 +281,9 @@ async function poll(id, signal) {
       const changed = detail?.sequence !== latest.sequence || detail?.run.state !== latest.run.state
       detail = latest
       updateRun()
-      if (!request && (!current().page || (changed && !current().page.next && !current().index))) loadPage()
+      if (mode === "logs") {
+        if (!logRequest) openLogs()
+      } else if (!request && (!current().page || (changed && !current().page.next && !current().index))) loadPage()
       const previousSequence = events.sequence
       while (events.sequence < latest.sequence) {
         const page = await api(`${runURL(id)}/events?after=${events.sequence}&limit=500`, null, signal)
@@ -319,7 +316,10 @@ function refresh() {
   session = new AbortController()
   $("refresh").dataset.state = "connecting"
   poll(detail?.run.id, session.signal)
-  if (detail) resetPage()
+  if (detail) {
+    if (mode === "logs") $("logRefresh")?.click()
+    else resetPage()
+  }
 }
 
 export function visibleTask(nodes, activeId, previousId) {
@@ -331,7 +331,6 @@ function restoreSelection(view) {
   const visible = visibleTask(view.page.nodes, selected?.id, view.selection)
   if (selected?.id !== visible?.id) {
     attempt = visible && visible.id === view.selection ? view.attempt : undefined
-    closeLogs()
   }
   selected = visible
   if (comparing && comparing.task !== selected?.id) compareWith(comparing.run)
@@ -393,16 +392,21 @@ function savePosition() {
   current().top = $("canvas").scrollTop
 }
 
-function showMode(next) {
+function showMode(next, focus) {
   if (next !== mode) {
-    current().selection = selected?.id
-    current().attempt = attempt
-    savePosition()
+    if (mode === "logs") {
+      logRequest?.abort()
+      logRequest = null
+    } else {
+      current().selection = selected?.id
+      current().attempt = attempt
+      savePosition()
+    }
     request?.abort()
     request = null
     $("canvas").setAttribute("aria-busy", "false")
     mode = next
-    if (mode !== "graph" && timelineMode !== mode) {
+    if (mode !== "graph" && mode !== "logs" && timelineMode !== mode) {
       timelineMode = mode
       const view = current()
       const top = view.top
@@ -410,9 +414,17 @@ function showMode(next) {
       view.otherTop = top
     }
   }
-  for (const id of ["waterfall", "workers", "graph"]) $(id).setAttribute("aria-pressed", id === mode)
+  for (const id of ["waterfall", "workers", "logs"]) $(id).setAttribute("aria-pressed", id === mode)
+  $("compare").hidden = mode === "logs"
   $("graphTools").hidden = mode !== "graph"
+  $("backTimeline").title = `Back to ${title(timelineMode)}`
+  $("backTimeline").setAttribute("aria-label", $("backTimeline").title)
   $("canvas").classList.toggle("graph", mode === "graph")
+  $("canvas").classList.toggle("logs", mode === "logs")
+  if (mode === "logs") {
+    $("canvas").setAttribute("aria-label", "Yeti Task command output")
+    return openLogs(focus)
+  }
   $("canvas").setAttribute("aria-label", mode === "graph" ? "Task graph. Drag background to pan. Use arrow keys between nodes." :
     mode === "workers" ? "Virtual worker waterfall" : "Task waterfall")
   if (mode === "graph" && !Object.keys(scope).length) scopeFromInputs()
@@ -429,7 +441,6 @@ function select(node, number) {
   const opening = $("inspector").hidden
   minimized = false
   if (!changed && number == null) number = attempt
-  if (changed || activeSpan()?.attempt !== number) closeLogs()
   selected = node
   attempt = number
   current().selection = node.id
@@ -447,7 +458,6 @@ function revealSelection() {
 
 function closeInspector() {
   const active = $("canvas").querySelector('[aria-pressed="true"]')?.dataset.focus
-  closeLogs()
   closeCompare()
   selected = attempt = undefined
   for (const view of Object.values(views)) view.selection = view.attempt = undefined
@@ -465,6 +475,7 @@ function applyFilters(next) {
   views.graph = fresh()
   views.waterfall = fresh()
   showFilters()
+  if (mode === "logs") return openLogs({stream: $("logStream")?.value})
   loadPage()
 }
 
@@ -476,7 +487,7 @@ function showFilters() {
     chip.title = `Remove ${term(item)}`
     chips.append(chip)
   }
-  if (current().target) chips.append(button(`Located ${current().target} ×`, () => {
+  if (mode !== "logs" && current().target) chips.append(button(`Located ${current().target} ×`, () => {
     delete current().target
     resetPage()
   }, "tag"))
@@ -535,10 +546,46 @@ function toggleBranch(taskId, direction, action) {
   resetPage()
 }
 
-function interval(element, start, end, extent) {
-  element.style.left = `min(${100 * start / extent}%, 100% - 3px)`
-  element.style.width = `${100 * Math.max(0, end - start) / extent}%`
-  return element
+const clamp = (number, min, max) => Math.max(min, Math.min(number, max))
+
+export function timeRange(total, start, end) {
+  const extent = Math.max(1, total)
+  const width = clamp(Math.round(Math.abs(end - start)), 1, extent)
+  const left = clamp(Math.round(Math.min(start, end)), 0, extent - width)
+  return {start: left, end: left + width}
+}
+
+export function clipInterval(start, end, range) {
+  if (end < range.start || start > range.end || (end > start && (end === range.start || start === range.end))) return null
+  const size = range.end - range.start
+  return {left: Math.max(0, start - range.start) / size, right: Math.min(size, end - range.start) / size}
+}
+
+export function cursorSample(segments, time) {
+  let lo = 0, hi = segments.length
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (segments[mid].start <= time) lo = mid + 1
+    else hi = mid
+  }
+  const segment = segments[lo - 1]
+  if (!segment || time > segment.end) return null
+  const fraction = (time - segment.start) / (segment.end - segment.start)
+  return {cores: segment.cores, memoryMiB: segment.fromMiB + fraction * (segment.toMiB - segment.fromMiB)}
+}
+
+export function retryConnector(from, to) {
+  if (!from || !to) return null
+  const gap = to.x - from.x
+  const bend = clamp(gap / 2, 7, 24)
+  const lift = from.y === to.y ? 10 : 0
+  return `M${from.x} ${from.y} C${from.x + bend} ${from.y - lift} ${to.x - bend} ${to.y - lift} ${to.x} ${to.y}`
+}
+
+export function retryBounds(previousEnd, nextStart, width) {
+  if (nextStart - previousEnd >= 14) return [previousEnd, nextStart]
+  const middle = clamp((previousEnd + nextStart) / 2, 10, width - 10)
+  return [middle - 7, middle + 7]
 }
 
 const measured = event => event.kind === "sample" || event.kind === "resource"
@@ -617,7 +664,14 @@ function traceTrack(field, {segments, sampled, total}, extent) {
   const description = `${name} · ${sampled} of ${count(total, "attempt")} sampled · maximum ${value}`
   fixed.title = description
   const chart = svg("svg", {viewBox: "0 0 1000 100", preserveAspectRatio: "none", role: "img", "aria-label": description})
-  const x = time => +(1000 * time / extent).toFixed(3)
+  const gradient = svg("linearGradient", {id: `${field}Zones`, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: 95, y2: 11})
+  for (const [offset, level] of [[0, "low"], [.43, "mid"], [.57, "mid"], [.78, "warm"], [1, "high"]]) {
+    gradient.append(svg("stop", {offset, class: level}))
+  }
+  const defs = svg("defs", {})
+  defs.append(gradient)
+  chart.append(defs)
+  const x = time => +(1000 * time / extent).toFixed(6)
   const y = amount => +(95 - 84 * amount / (peak || 1)).toFixed(3)
   let line = "", fill = "", left
   for (const point of segments) {
@@ -632,9 +686,13 @@ function traceTrack(field, {segments, sampled, total}, extent) {
     line += part
     fill += part
   }
-  chart.append(svg("path", {class: "area", d: `${fill}V95H${left}Z`}),
-    svg("path", {class: "curve", d: line, "vector-effect": "non-scaling-stroke"}))
-  return el("div", "lane metric", fixed, el("div", `plot trace ${field}`, chart))
+  const paint = `url(#${field}Zones)`
+  chart.append(svg("path", {class: "area", d: `${fill}V95H${left}Z`, fill: paint}),
+    svg("path", {class: "curve", d: line, stroke: paint, "vector-effect": "non-scaling-stroke"}))
+  const marker = el("i", "samplePoint")
+  marker.hidden = true
+  const lane = el("div", "lane metric", fixed, el("div", `plot trace ${field}`, chart, marker))
+  return {lane, chart, marker, y, cpu}
 }
 
 export function ticks(total, width) {
@@ -658,18 +716,322 @@ export function workerRows(nodes) {
   return [...rows.values()].sort((a, b) => a.worker - b.worker)
 }
 
-function workerTip(bar, label) {
-  const tip = $("workerTip")
-  bar.removeAttribute("title")
-  bar.onmouseenter = bar.onfocus = () => {
-    tip.textContent = label
-    tip.hidden = false
-    const rect = bar.getBoundingClientRect()
-    const left = rect.left + (rect.width - tip.offsetWidth) / 2
-    tip.style.left = `${Math.max(8, Math.min(left, innerWidth - tip.offsetWidth - 8))}px`
-    tip.style.top = `${Math.max(8, rect.top - tip.offsetHeight - 3)}px`
+function slider(element, label) {
+  element.tabIndex = 0
+  element.setAttribute("role", "slider")
+  element.setAttribute("aria-label", label)
+  element.dataset.focus = label
+  return element
+}
+
+function sliderValue(element, min, max, value, text = duration(value)) {
+  element.setAttribute("aria-valuemin", min)
+  element.setAttribute("aria-valuemax", max)
+  element.setAttribute("aria-valuenow", value)
+  element.setAttribute("aria-valuetext", text)
+}
+
+function overviewChart(bars, total) {
+  const overview = svg("svg", {viewBox: "0 0 1000 30", preserveAspectRatio: "none", "aria-hidden": true})
+  const events = new Map()
+  for (const {start, end} of bars) {
+    events.set(start, (events.get(start) ?? 0) + 1)
+    events.set(end, (events.get(end) ?? 0) - 1)
   }
-  bar.onmouseleave = bar.onblur = () => { tip.hidden = true }
+  let level = 0, peak = 1
+  const points = [...events.keys()].sort((a, b) => a - b).map(time => {
+    level += events.get(time)
+    peak = Math.max(peak, level)
+    return {time, level}
+  })
+  const path = points.map(({time, level}) => `H${1000 * time / total}V${29 - level * 25 / peak}`).join("")
+  overview.append(svg("path", {d: `M0 29${path}H1000V30H0Z`}))
+  return overview
+}
+
+function timeControls(bars, total, onRange, onCursor) {
+  const overview = el("div", "overview", overviewChart(bars, total))
+  const window = slider(el("div", "timeWindow"), "Pan visible time range")
+  const start = slider(el("div", "timeHandle start"), "Range start")
+  const end = slider(el("div", "timeHandle end"), "Range end")
+  overview.append(window, start, end)
+  const control = (text, cls, label, action) => {
+    const item = button(text, action, cls)
+    item.setAttribute("aria-label", label)
+    item.title = label
+    return item
+  }
+  const range = () => timeWindow ?? {start: 0, end: total}
+  const change = (a, b) => {
+    const next = timeRange(total, a, b)
+    if (next.start === range().start && next.end === range().end) return
+    timeWindow = next.start === 0 && next.end === total ? undefined : next
+    onRange(next)
+  }
+  const scale = factor => {
+    const {start, end} = range()
+    const width = (end - start) * factor
+    const center = cursorMs != null && cursorMs >= start && cursorMs <= end ? cursorMs : (start + end) / 2
+    change(center - width / 2, center + width / 2)
+  }
+  const less = control("−", "timeOut", "Zoom time out", () => scale(2))
+  const reset = control("Reset", "timeReset", "Reset time range", () => change(0, total))
+  const more = control("+", "timeIn", "Zoom time in", () => scale(.5))
+  const tools = el("div", "timeTools", less, reset, more)
+  const row = el("div", "lane navigator", tools, overview)
+  const update = ({start: a, end: b}) => {
+    const width = b - a
+    window.style.left = `${100 * a / total}%`
+    window.style.width = `${100 * width / total}%`
+    const full = overview.clientWidth
+    const from = full * a / total, to = full * b / total
+    const startX = clamp(from - 12, 0, full - 48)
+    const endX = clamp(to - 12, startX + 24, full - 24)
+    for (const [handle, x, at] of [[start, startX, from], [end, endX, to]]) {
+      handle.style.left = `${x}px`
+      handle.style.setProperty("--grip", `${clamp(at - x - 4, 0, 16)}px`)
+    }
+    sliderValue(start, 0, b - 1, a)
+    sliderValue(end, a + 1, total, b)
+    sliderValue(window, 0, total - width, a, `${duration(a)} to ${duration(b)}`)
+    window.classList.toggle("zoomed", width < total)
+    reset.disabled = less.disabled = width === total
+    more.disabled = width <= 1
+  }
+  let drag
+  const timeAt = clientX => {
+    const rect = overview.getBoundingClientRect()
+    return clamp(Math.round((clientX - rect.left) * total / rect.width), 0, total)
+  }
+  overview.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return
+    const type = event.target === start ? "start" : event.target === end ? "end" :
+      event.target === window && timeWindow && !event.shiftKey ? "pan" : "select"
+    drag = {type, x: event.clientX, time: timeAt(event.clientX), ...range()}
+    overview.setPointerCapture(event.pointerId)
+  }
+  const move = event => {
+    if (!drag || !event.isPrimary) return
+    if (!drag.moved && Math.abs(event.clientX - drag.x) < 3) return
+    drag.moved = true
+    const time = timeAt(event.clientX)
+    const delta = time - drag.time
+    if (drag.type === "start") change(clamp(drag.start + delta, 0, drag.end - 1), drag.end)
+    else if (drag.type === "end") change(drag.start, clamp(drag.end + delta, drag.start + 1, total))
+    else if (drag.type === "pan") change(drag.start + delta, drag.end + delta)
+    else change(drag.time, time)
+  }
+  overview.onpointermove = move
+  overview.onpointerup = event => {
+    move(event)
+    if (drag && !drag.moved && !["start", "end"].includes(drag.type)) {
+      const half = (drag.end - drag.start) / 2
+      if (drag.type === "select" && timeWindow) change(drag.time - half, drag.time + half)
+      onCursor(drag.time)
+    }
+    drag = null
+  }
+  overview.onlostpointercapture = () => { drag = null }
+  overview.onkeydown = event => {
+    const {start: a, end: b} = range()
+    const step = event.shiftKey ? 1 : Math.max(1, Math.round((b - a) / 20))
+    const delta = {ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, Home: -total, End: total}[event.key]
+    if (delta == null) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.target === start) change(clamp(a + delta, 0, b - 1), b)
+    else if (event.target === end) change(a, clamp(b + delta, a + 1, total))
+    else change(a + delta, b + delta)
+  }
+  return {row, update}
+}
+
+function timeProbe(timeline, axis, bars, tracks, segments) {
+  const cursor = el("div", "timeCursor")
+  const stamp = el("code", "timeStamp")
+  const tip = $("workerTip")
+  const heading = el("strong")
+  const readout = el("code")
+  const activity = el("span")
+  const detail = el("span")
+  tip.className = "timeTip"
+  tip.replaceChildren(heading, readout, activity, detail)
+  timeline.append(cursor)
+  axis.append(stamp)
+  slider(axis, "Timeline cursor")
+  let frame, tickBounds = []
+  const dismiss = () => {
+    cancelAnimationFrame(frame)
+    tip.hidden = true
+  }
+  const label = ({node, span}) => `${node.name} ${replay(span) ? "replay" : `#${span.attempt}`}`
+  const show = (time, pointerY, hovered) => {
+    const {start, end} = range
+    const x = (time - start) / (end - start)
+    const sample = cursorSample(segments, time)
+    const active = bars.filter(item => item.start <= time && (time < item.end || item.start === item.end && time === item.start))
+    const text = duration(time)
+    const cpu = sample ? `${+sample.cores.toFixed(3)} cores` : "Unavailable"
+    const memory = sample ? `${+sample.memoryMiB.toFixed(2)} MiB` : "Unavailable"
+    heading.textContent = text
+    readout.textContent = `CPU ${cpu} · Memory ${memory}`
+    activity.textContent = active.length ? `Active: ${active.slice(0, 5).map(label).join(", ")}${active.length > 5 ? ` +${active.length - 5}` : ""}` : "No active attempts"
+    detail.textContent = hovered ? `${label(hovered)} · ${hovered.node.kind ?? missing} · ${title(hovered.span.state)} · ${duration(elapsed(hovered.span))}` : ""
+    sliderValue(axis, start, end, time, [text, readout.textContent, detail.textContent, activity.textContent].filter(Boolean).join(". "))
+    cursor.hidden = stamp.hidden = false
+    const rect = axis.getBoundingClientRect()
+    const offset = x * rect.width
+    cursor.style.left = `${axis.offsetLeft + Math.min(offset, rect.width - 1)}px`
+    stamp.textContent = text
+    const half = stamp.offsetWidth / 2
+    const center = clamp(offset, half, rect.width - half)
+    stamp.style.left = `${center}px`
+    for (const {tick, left, right} of tickBounds) {
+      tick.style.visibility = right < center - half - 4 || left > center + half + 4 ? "" : "hidden"
+    }
+    for (const track of tracks) {
+      track.marker.hidden = !sample
+      if (!sample) continue
+      track.marker.style.left = `${100 * x}%`
+      track.marker.style.top = `${track.y(track.cpu ? sample.cores : sample.memoryMiB)}%`
+    }
+    if (pointerY == null) return dismiss()
+    tip.hidden = false
+    const gap = pointerY < rect.bottom + 60 ? Math.max(42, half + 10) : 14
+    const right = rect.left + offset + gap
+    const left = right + tip.offsetWidth < innerWidth - 6 ? right : right - 2 * gap - tip.offsetWidth
+    tip.style.left = `${clamp(left, 6, innerWidth - tip.offsetWidth - 6)}px`
+    const height = tip.offsetHeight
+    let top = pointerY - height - 14
+    if (top < 6) top = pointerY + 14
+    if (top < rect.bottom && top + height > rect.top) top = rect.top > height + 12 ? rect.top - height - 6 : rect.bottom + 6
+    tip.style.top = `${clamp(top, 6, innerHeight - height - 6)}px`
+  }
+  let range
+  const update = next => {
+    range = next
+    const origin = axis.getBoundingClientRect().left
+    tickBounds = [...axis.querySelectorAll(".tick")].map(tick => {
+      const rect = tick.getBoundingClientRect()
+      return {tick, left: rect.left - origin, right: rect.right - origin}
+    })
+    cursor.style.top = `${axis.offsetHeight}px`
+    cursor.style.height = `${timeline.querySelector(".navigator").offsetTop - axis.offsetHeight}px`
+    if (cursorMs == null || cursorMs < range.start || cursorMs > range.end) {
+      cursor.hidden = stamp.hidden = true
+      for (const {tick} of tickBounds) tick.style.visibility = ""
+      for (const {marker} of tracks) marker.hidden = true
+      sliderValue(axis, range.start, range.end, range.start)
+      dismiss()
+    } else show(cursorMs)
+  }
+  const inspectTime = (time, y = axis.getBoundingClientRect().bottom, bar) => {
+    cursorMs = clamp(Math.round(time), range.start, range.end)
+    show(cursorMs, y, bar)
+  }
+  const pointer = event => {
+    const plot = event.target.closest(".plot")
+    if (!plot || event.target.closest(".navigator")) return dismiss()
+    const rect = plot.getBoundingClientRect()
+    const time = range.start + (event.clientX - rect.left) * (range.end - range.start) / rect.width
+    const target = event.target.closest(".span")
+    inspectTime(time, event.clientY, target && bars.find(item => item.bar === target))
+  }
+  timeline.onpointermove = event => {
+    cancelAnimationFrame(frame)
+    if (!event.target.closest(".plot")) return dismiss()
+    frame = requestAnimationFrame(() => {
+      if (timeline.isConnected) pointer(event)
+    })
+  }
+  timeline.onpointerdown = pointer
+  timeline.onpointerleave = event => { if (event.pointerType !== "touch") dismiss() }
+  timeline.onfocusout = dismiss
+  timeline.onfocusin = event => {
+    if (!event.target.matches(":focus-visible")) return
+    const bar = bars.find(item => item.bar === event.target)
+    if (bar) inspectTime((Math.max(range.start, bar.start) + Math.min(range.end, bar.end)) / 2, bar.bar.getBoundingClientRect().top, bar)
+    else if (event.target === axis) inspectTime(cursorMs ?? range.start)
+  }
+  axis.onkeydown = event => {
+    const step = event.shiftKey ? 1 : Math.max(1, Math.round((range.end - range.start) / 100))
+    const time = clamp(cursorMs ?? range.start, range.start, range.end)
+    const next = {ArrowLeft: time - step, ArrowRight: time + step, ArrowDown: time - step, ArrowUp: time + step, Home: range.start, End: range.end}[event.key]
+    if (next == null) return
+    event.preventDefault()
+    event.stopPropagation()
+    inspectTime(next)
+  }
+  timeline.onkeydown = event => {
+    if (event.key !== "Escape" || cursor.hidden) return
+    event.stopPropagation()
+    cursorMs = undefined
+    update(range)
+  }
+  return {update, inspectTime}
+}
+
+function paintAxis(timeline, axis, range) {
+  const width = axis.clientWidth
+  const size = range.end - range.start
+  const budget = Math.max(62, duration(range.end).length * 8 + 16)
+  const marks = ticks(size, width * 65 / budget)
+  timeline.style.setProperty("--step", `${100 * (marks[1] ?? size) / size}%`)
+  const ticksLayer = axis.firstElementChild
+  ticksLayer.replaceChildren(...marks.map(time => {
+    const tick = el("span", "tick", time + range.start ? duration(time + range.start) : "0")
+    tick.style.left = `${time / size * 100}%`
+    if (time / size > .93) tick.classList.add("last")
+    return tick
+  }))
+}
+
+function paintBars(bars, waits, links, range, width, duplicates) {
+  const positions = new Map()
+  for (const item of [...bars, ...waits]) {
+    const {bar, start, end, span, node, caption} = item
+    const visible = clipInterval(start, end, range)
+    if (!visible) {
+      if (bar.parentNode) {
+        item.placeholder = document.createTextNode("")
+        bar.replaceWith(item.placeholder)
+      }
+      continue
+    }
+    if (!bar.parentNode) item.placeholder.replaceWith(bar)
+    bar.style.left = `min(${100 * visible.left}%, 100% - 3px)`
+    bar.style.width = `${100 * (visible.right - visible.left)}%`
+    if (!span) continue
+    const pixels = width * (visible.right - visible.left)
+    if (caption) caption.textContent = mode === "workers" ?
+      (pixels >= 34 ? blockLabel(node, pixels, duplicates) : "") :
+      (pixels >= 80 ? duration(elapsed(span)) : "")
+    positions.set(span, {bar, left: visible.left * width, right: visible.right * width})
+  }
+  const pairs = []
+  for (const {span, previous} of bars) {
+    if (!previous || !failed(previous.state) || replay(span)) continue
+    const a = positions.get(previous), b = positions.get(span)
+    if (!a || !b) continue
+    const [end, start] = retryBounds(a.right, b.left, width)
+    a.right = end
+    a.left = Math.min(a.left, end - 3)
+    b.left = start
+    b.right = Math.max(b.right, start + 3)
+    for (const item of [a, b]) {
+      item.bar.style.left = `${item.left}px`
+      item.bar.style.width = `${item.right - item.left}px`
+    }
+    pairs.push({a, b})
+  }
+  const center = item => {
+    const plot = item.bar.parentElement
+    return plot.offsetTop + plot.offsetHeight / 2
+  }
+  links.replaceChildren(...pairs.map(({a, b}) => {
+    const d = retryConnector({x: a.right, y: center(a)}, {x: b.left, y: center(b)})
+    return svg("path", {d})
+  }))
 }
 
 function blockLabel(node, width, duplicates) {
@@ -685,7 +1047,8 @@ function blockLabel(node, width, duplicates) {
 
 function waterfall(nodes) {
   const timeline = el("div", "timeline")
-  const axis = el("div", "plot")
+  const axis = el("div", "plot timeAxis", el("div", "ticks"))
+  const bars = [], waits = [], tracks = []
   const patterns = new Map()
   const names = new Set(), duplicates = new Set()
   const recordsByTask = new Map()
@@ -701,16 +1064,7 @@ function waterfall(nodes) {
   }
   const total = times.reduce((max, time) => Math.max(max, time),
     limit >= detail.sequence ? runTime(detail.run) ?? events.time : 0)
-  const extent = total || 1
-  const width = $("canvas").clientWidth - (mobile() ? 0 : 204)
-  const marks = ticks(total, width)
-  timeline.style.setProperty("--step", `${100 * (marks[1] ?? extent) / extent}%`)
-  for (const time of marks) {
-    const tick = el("span", "tick", time ? duration(time) : "0")
-    tick.style.left = `${time / extent * 100}%`
-    if (time / extent > .93) tick.classList.add("last")
-    axis.append(tick)
-  }
+  const extent = runExtent = Math.max(runExtent, total, 1)
   const workers = mode === "workers"
   const rows = workers ? workerRows(nodes) : [...nodes]
     .sort((a, b) => (a.attempts[0]?.startMs ?? Infinity) - (b.attempts[0]?.startMs ?? Infinity))
@@ -743,34 +1097,35 @@ function waterfall(nodes) {
       const end = span.endMs ?? last?.elapsedMs ?? start
       const queue = records.find(event => event.kind === "queued" && (event.attempt ?? 1) === span.attempt)
       const prev = node.attempts[index - 1]
-      if (!workers && queue && queue.elapsedMs < start) {
-        const wait = interval(el("span", "queue"), queue.elapsedMs, start, extent)
-        wait.title = `Queued for ${duration(start - queue.elapsedMs)}`
+      if (!workers && !retry && queue && queue.elapsedMs < start) {
+        const wait = el("span", "queue")
+        waits.push({bar: wait, start: queue.elapsedMs, end: start})
         plot.append(wait)
         patterns.set("queueKey", "Queued")
-      } else if (!workers && prev?.endMs < start) plot.append(interval(el("span", "retryGap"), prev.endMs, start, extent))
+      }
       const style = failed(span.state) ? "failed" : replay(span) ? "replay" : span.state === "running" ? "running" : ""
       if (style) patterns.set(style, style === "replay" ? text : title(span.state))
       if (retry) patterns.set("retry", "Retry")
-      const prefix = workers ? `${node.name} · Worker ${worker} · ${node.kind || node.name} · ` : ""
+      const prefix = `${node.name} · ${workers ? `Worker ${worker} · ` : ""}${node.kind || missing} · `
       const label = `${prefix}${node.id} · ${text} · ${title(span.state)} · ${duration(elapsed(span))} · ${duration(start)} to ${span.endMs == null ? "open" : duration(end)}`
       const bar = button("", () => select(node, span.attempt), `span ${style} ${retry ? "retry" : ""}`)
       const mark = el("span", "mark")
       if (retry) mark.append(icon("restart"))
       if (style === "failed") mark.append(icon("cross"))
-      const pixels = width * (end - start) / extent
-      if (workers && pixels >= 34) mark.append(el("span", "blockName", blockLabel(node, pixels, duplicates)))
-      else if (!workers && (style === "failed" || retry) && span.endMs != null && pixels >= 80) mark.append(el("span", "", duration(elapsed(span))))
+      const caption = workers || ((style === "failed" || retry) && span.endMs != null) ? el("span", "blockName") : null
+      if (caption) mark.append(caption)
       bar.append(mark)
       choice(bar, selected?.id === node.id && activeSpan()?.attempt === span.attempt, label)
-      if (workers) workerTip(bar, label)
-      plot.append(interval(accent(bar, node), start, end, extent))
+      bar.removeAttribute("title")
+      bars.push({node, span, bar, start, end, caption, previous: prev})
+      plot.append(accent(bar, node))
     }
     timeline.append(el("div", `lane${workers ? " worker" : ""}${active ? " selected" : ""}`, fixed, plot))
   }
   const usage = utilization(nodes, node => recordsByTask.get(node))
   if (usage.segments.length) {
-    timeline.append(traceTrack("cpu", usage, extent), traceTrack("memory", usage, extent))
+    tracks.push(traceTrack("cpu", usage, extent), traceTrack("memory", usage, extent))
+    timeline.append(...tracks.map(track => track.lane))
     if (usage.sampled < usage.total) timeline.append(el("div", "resourceNote", `${usage.sampled} of ${count(usage.total, "attempt")} sampled`))
   } else if (usage.total && events.sequence >= limit) {
     const finished = nodes.flatMap(node => node.attempts).filter(span => !replay(span) && span.endMs != null)
@@ -784,7 +1139,21 @@ function waterfall(nodes) {
   }
   $("patterns").replaceChildren(...Array.from(patterns, ([cls, label]) => el("span", "row",
     cls === "retry" ? icon("restart") : el("i", `pattern ${cls}`), label)))
-  return timeline
+  const links = svg("svg", {class: "retryLink", "aria-hidden": true})
+  const probe = timeProbe(timeline, axis, bars, tracks, usage.segments)
+  const controls = timeControls(bars, extent, paint, probe.inspectTime)
+  timeline.append(links, controls.row)
+  $("canvas").replaceChildren(timeline)
+  function paint(range) {
+    paintAxis(timeline, axis, range)
+    paintBars(bars, waits, links, range, axis.clientWidth, duplicates)
+    for (const {chart} of tracks) {
+      chart.setAttribute("viewBox", `${1000 * range.start / extent} 0 ${1000 * (range.end - range.start) / extent} 100`)
+    }
+    controls.update(range)
+    probe.update(range)
+  }
+  paint(timeWindow ?? {start: 0, end: extent})
 }
 
 export function layout(nodes, available = 960, nodeHeight = 68) {
@@ -985,9 +1354,9 @@ function inspect(node) {
   const span = activeSpan()
   header.append(taskIcon(node), el("h2", "", node.name), close)
   const actions = el("div", "row", el("code", "grow", node.id),
-    button(mode === "graph" ? title(timelineMode) : "Graph", linkSelection))
+    button(mode === "graph" ? title(timelineMode) : "Dependencies", linkSelection))
   if (mobile()) actions.append(button("Compare", () => historyPicker(true)))
-  if (span) actions.append(button("Logs", () => openLogs("stdout"), "framed"))
+  if (span) actions.append(button("Logs", () => showMode("logs", {task: node.id, number: span.attempt}), "framed"))
   const result = el("div", "row result", status(span?.state ?? node.state), title(span?.state ?? node.state ?? "not executed"))
   if (span && node.attempts.length > 1) {
     const dropdown = el("select")
@@ -1004,7 +1373,7 @@ function inspect(node) {
   } else if (span && replay(span)) result.append(el("span", "push muted", "Cache replay"))
   box.append(actions, result)
   if (mode === "graph") details.append(branchTools(node))
-  else section("Dependencies", "related", branchTools(node))
+  else section("Related tasks", "related", branchTools(node))
   section("Metadata", "metadata", metadata(node))
   const stats = el("dl")
   const stat = (key, value) => stats.append(el("dt", "", key), el("dd", "", value))
@@ -1070,21 +1439,13 @@ function renderPage(view) {
   }
 }
 
-function renderColorOptions() {
-  const color = $("color")
-  const selectedKey = grouping[paletteKey()]
-  if (selectedKey.startsWith("labels.")) labelKeys.add(selectedKey.slice(7))
+function renderFilterOptions() {
   const labels = [...labelKeys].sort().map(key => `labels.${key}`)
-  color.replaceChildren()
-  for (const [key, label] of Object.entries(fields)) color.add(new Option(label, key))
-  for (const key of labels) color.add(new Option(key, key))
-  color.add(new Option("Off", "off"))
-  color.value = selectedKey
-  $("group").textContent = `by ${fields[selectedKey] ?? (selectedKey === "off" ? "None" : selectedKey)}`
   $("fields").replaceChildren(...["id", ...Object.keys(fields), ...labels].map(key => new Option(`${key}:`, `${key}:`)))
 }
 
 function render() {
+  if (mode === "logs") return
   const view = current()
   if (!view.page) return
   const {nodes, edges, empty: reason} = view.page
@@ -1094,28 +1455,20 @@ function render() {
   setInspector(selected ? !minimized || !mobile() : Boolean(comparing) && !mobile())
   $("direction").disabled = !selected || Boolean($("from").value || $("to").value)
   $("workerTip").hidden = true
-  renderColorOptions()
-  $("visual").dataset.color = $("color").value
+  renderFilterOptions()
   renderPage(view)
   showFilters()
   $("tasks").replaceChildren(...nodes.map(node => new Option(node.name, node.id)))
   $("connections").replaceChildren()
   $("patterns").replaceChildren()
-  $("key").replaceChildren()
-  const seen = new Set()
-  for (const node of nodes) {
-    const {label, color} = colorKey(node, $("color").value, mode === "workers")
-    if (seen.has(label + color)) continue
-    seen.add(label + color)
-    $("key").append(accent(el("span", "", el("i", "swatch"), label), node))
-  }
   if (reason === "no_path") {
     canvas.replaceChildren(empty("No path within depth", "Check the direction of From and To.", button("Increase depth", () => changeDepth(1))))
   } else if (reason === "no_matches" || (!nodes.length && !edges.length)) {
     canvas.replaceChildren(empty("No matching tasks", filters.length ? button("Clear filters", () => applyFilters([])) : "Select another run or change the graph query."))
   } else if (!nodes.length) {
     canvas.replaceChildren(empty("Connections across pages", ...edges.map(edge => el("code", "", `${edge.from} → ${edge.to}`))))
-  } else canvas.replaceChildren(mode === "graph" ? graph(nodes, edges) : waterfall(nodes))
+  } else if (mode === "graph") canvas.replaceChildren(graph(nodes, edges))
+  else waterfall(nodes)
   inspect(selected)
   renderComparison()
   canvas.scrollTo(left, top)
@@ -1177,39 +1530,174 @@ function renderComparison() {
   box.append(table)
 }
 
-function closeLogs() {
-  logRequest?.abort()
-  $("output").hidden = true
-  $("output").replaceChildren()
+export function logGroups(nodes, task, number) {
+  return nodes.filter(node => !task || node.id === task).flatMap(node => {
+    if (!node.attempts.length && number == null) return [{node}]
+    return node.attempts.filter(span => number == null || span.attempt === number).map(span => ({node, span}))
+  })
 }
 
-async function openLogs(stream, offset = 0) {
+export function logReader(run, signal, read = api) {
+  const slots = Array.from({length: 4}, () => Promise.resolve())
+  let next = 0
+  return (span, stream, offset = 0) => {
+    const slot = next++ % slots.length
+    const result = slots[slot].then(async () => {
+      signal.throwIfAborted()
+      const params = new URLSearchParams({task: span.taskId, attempt: span.attempt, stream, offset, limit: offset ? 65536 : 16384})
+      const page = await read(`${runURL(run)}/logs?${params}`, null, signal)
+      signal.throwIfAborted()
+      return page
+    })
+    slots[slot] = result.catch(() => {})
+    return result
+  }
+}
+
+function logBlock({node, span}, stream, read, signal, focus) {
+  const group = el("section", "logBlock")
+  const heading = el("div", "logHeading row", status(span?.state), button(node.id, focus, "logName"))
+  group.append(heading)
+  if (!span) {
+    heading.append(el("span", "muted", "No attempts recorded"))
+    return group
+  }
+  heading.append(el("span", "", replay(span) ? "Cache replay" : `Attempt ${span.attempt}`),
+    el("span", "push muted", title(span.state)))
+  const streams = stream === "both" ? ["stdout", "stderr"] : [stream]
+  const pending = el("small", "logNote", "Loading output…")
+  group.append(pending)
+  let left = streams.length
+  for (const name of streams) {
+    const output = el("pre")
+    output.setAttribute("aria-label", `${node.id} · Attempt ${span.attempt} · ${name}`)
+    const more = button(`Load more ${name}`, () => load(offset))
+    const note = el("span", "bad")
+    const line = el("div", `logLine ${name}`, el("code", "", name), el("div", "grow", output, note, more))
+    group.append(line)
+    line.hidden = more.hidden = true
+    let offset = 0
+    let firstRead = true
+    async function load(start) {
+      more.disabled = true
+      note.textContent = ""
+      try {
+        const page = await read(span, name, start)
+        if (signal.aborted) return
+        if (page.text) output.append(page.text)
+        line.hidden = !output.hasChildNodes()
+        offset = page.next
+        more.hidden = offset == null
+        more.textContent = `Load more ${name}`
+      } catch (error) {
+        if (signal.aborted) return
+        line.hidden = more.hidden = false
+        note.textContent = error.status === 404 ? "Output unavailable for this attempt." : error.message
+        more.textContent = `Retry ${name}`
+      } finally {
+        more.disabled = false
+        if (firstRead) left--
+        firstRead = false
+      }
+      if (signal.aborted || left) return
+      pending.hidden = Boolean(group.querySelector(".logLine:not([hidden])"))
+      if (pending.hidden) pending.textContent = ""
+      else {
+        pending.textContent = replay(span) ? "No saved output for this replay." :
+          span.state === "running" ? "No output yet. Refresh to check again." :
+          stream === "both" ? "No output recorded." : `No ${name} recorded.`
+      }
+    }
+    load(0)
+  }
+  return group
+}
+
+function logSelect(id, label, options, value, change) {
+  const select = el("select")
+  select.id = id
+  select.setAttribute("aria-label", label)
+  for (const [key, text] of options) select.add(new Option(text, key))
+  select.value = value ?? ""
+  select.onchange = () => change(select.value)
+  return select
+}
+
+async function openLogs({task = "", number, stream = "both", page, index = 0, cursors = [null], first, limit = 24, start = 0} = {}) {
   logRequest?.abort()
   logRequest = new AbortController()
   const {signal} = logRequest
-  const span = activeSpan()
-  attempt = span.attempt
-  const box = $("output")
-  const tab = key => choice(button(key, () => openLogs(key), ""), stream === key, `View ${key}`)
-  const header = el("div", "row", icon("terminal"), tab("stdout"), tab("stderr"), dismiss("Close logs", closeLogs))
-  const text = el("pre", "", "Loading logs…")
-  text.tabIndex = 0
-  box.hidden = false
-  box.replaceChildren(header, text)
-  text.focus({preventScroll: true})
-  text.scrollIntoView({block: "nearest"})
-  const params = new URLSearchParams({task: selected.id, attempt: span.attempt, stream, offset, limit: 16384})
+  const runId = detail.run.id
+  const refresh = () => openLogs({task, number, stream})
+  const all = () => openLogs({stream})
+  const focused = document.activeElement.closest(".logControls") && document.activeElement.id
+  clearView()
+  showFilters()
+  message("notice", "")
+  const canvas = $("canvas")
+  const body = el("div", "logBody")
+  const controls = el("div", "logControls")
+  const reload = button("Refresh", refresh, "framed")
+  reload.id = "logRefresh"
+  reload.prepend(icon("restart"))
+  controls.append(el("span", "row grow", icon("terminal"), "Loading task output…"), reload)
+  canvas.append(controls, body)
+  canvas.scrollTo(0, 0)
   try {
-    const page = await api(`${runURL(detail.run.id)}/logs?${params}`, null, signal)
+    const query = {runId, snapshotVersion: detail.snapshotVersion, sequence: "latest",
+      filters: task ? [...filters, {field: "id", value: task}] : filters}
+    page ??= await graphRequest(index ? {viewId: first.viewId, cursor: cursors[index], limit} : {query, limit}, signal)
     signal.throwIfAborted()
-    text.textContent = page.text || `No ${stream} recorded.`
-    const actions = el("div", "wrap", el("small", "", `Byte ${offset}`))
-    if (offset) actions.append(button("Start", () => openLogs(stream)))
-    if (page.next != null) actions.append(button("Next page", () => openLogs(stream, page.next)))
-    actions.append(button("Refresh", () => openLogs(stream, offset), "push link"))
-    box.append(actions)
+    first ??= page
+    const again = changes => openLogs({task, number, stream, page, index, cursors, first, limit, ...changes})
+    const node = page.nodes.find(node => node.id === task)
+    const tasks = [["", "All tasks"], ...page.nodes.map(node => [node.id, node.id])]
+    const attempts = [["", "All attempts"], ...(node?.attempts ?? []).map(span =>
+      [span.attempt, replay(span) ? `Replay ${span.attempt}` : `Attempt ${span.attempt}`])]
+    const taskSelect = logSelect("logTask", "Log task", tasks, task, value =>
+      value ? again({task: value, number: undefined}) : all())
+    const attemptSelect = logSelect("logAttempt", "Log attempt", attempts, number, value =>
+      again({number: value === "" ? undefined : Number(value)}))
+    attemptSelect.disabled = attempts.length === 1
+    const streams = [["both", "Both streams"], ["stdout", "stdout"], ["stderr", "stderr"]]
+    const streamSelect = logSelect("logStream", "Log stream", streams, stream, value => again({stream: value}))
+    controls.replaceChildren(taskSelect, attemptSelect, streamSelect, reload)
+    if (focused) $(focused)?.focus({preventScroll: true})
+    const go = i => openLogs({stream, index: i, cursors, first, limit, page: i ? undefined : first})
+    const groups = logGroups(page.nodes, task, number)
+    if (!groups.length) {
+      const reason = task ? "Attempt unavailable" : index ? "No more tasks" : "No matching tasks"
+      body.append(empty(reason, index ? button("Previous tasks", () => go(index - 1)) : task ? button("All tasks", all) :
+        filters.length ? button("Clear filters", () => applyFilters([])) : "No tasks were recorded for this run."))
+      return
+    }
+    const read = logReader(runId, signal)
+    const footer = el("div", "logFooter row")
+    body.after(footer)
+    let offset = start
+    function append() {
+      for (const entry of groups.slice(offset, offset + 12)) {
+        body.append(logBlock(entry, stream, read, signal, () => again({task: entry.node.id, number: entry.span?.attempt})))
+      }
+      offset += 12
+      footer.replaceChildren()
+      if (start) footer.append(button("Previous attempts", () => again({start: start - 24})))
+      else if (index && !task) footer.append(button("Previous tasks", () => go(index - 1)))
+      if (offset < groups.length && offset === start + 24) {
+        footer.append(button("Next attempts", () => again({start: offset}), "framed push"))
+      } else if (offset < groups.length) {
+        footer.append(button("Load more", append, "framed push"))
+      } else if (!task && page.nodes.length === limit && page.next != null) {
+        cursors[index + 1] = page.next
+        footer.append(button("Next tasks", () => go(index + 1), "framed push"))
+      }
+    }
+    append()
   } catch (error) {
-    if (!signal.aborted) text.textContent = error.message
+    if (signal.aborted) return
+    if (error.status === 413 && limit > 1) return openLogs({task, number, stream, limit: Math.floor(limit / 2)})
+    controls.replaceChildren(el("span", "grow", "Task output"), reload)
+    body.replaceChildren(empty("Could not load logs", error.message, task ? button("All tasks", all) : button("Retry", refresh)))
   }
 }
 
@@ -1335,11 +1823,8 @@ function start() {
   $("refresh").onclick = refresh
   $("waterfall").onclick = () => showMode("waterfall")
   $("workers").onclick = () => showMode("workers")
-  $("graph").onclick = () => showMode("graph")
-  $("color").onchange = () => {
-    grouping[paletteKey()] = $("color").value
-    render()
-  }
+  $("logs").onclick = () => showMode("logs")
+  $("backTimeline").onclick = () => showMode(timelineMode)
   $("terms").oninput = () => { $("clear").hidden = !filters.length && !$("terms").value }
   $("clear").onclick = () => {
     $("clear").blur()
@@ -1376,7 +1861,7 @@ function start() {
       const menu = document.querySelector(".menu[open]")
       if (menu) menu.open = false
       else if (event.target === $("terms")) $("terms").blur()
-      else if (!$("output").hidden) closeLogs()
+      else if (mode === "logs") showMode(timelineMode)
       else if (!$("inspector").hidden || selected) closeInspector()
     }
     if (event.key === "/" && !event.target.closest("input, select, dialog") && detail && !$("visual").inert) {
@@ -1394,7 +1879,7 @@ function start() {
     }
   }).observe($("canvas"))
   bindCanvas()
-  renderColorOptions()
+  renderFilterOptions()
   switchRun()
 }
 

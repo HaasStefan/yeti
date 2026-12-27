@@ -5,15 +5,17 @@ pageClass: roadmap
 
 # Roadmap
 
-Yeti Worktrees is in development. The other three projects are proposals.
+Yeti Worktrees runs on NixOS (`x86_64-linux`). The other three projects
+are proposals.
 
 1. [**Yeti Worktrees**](https://github.com/HaasStefan/yeti/issues/14)\
    Share one read-only copy of the source. Keep each agent's edits and
    Git commits private to its worktree.
 
 2. [**Yeti Containers**](https://github.com/HaasStefan/yeti/issues/20)\
-   Build reproducible environments with Nix. Let teams add their own
-   tools and package the result as a Docker image.
+   Use native clients on Windows, macOS and Linux. Run one
+   [NixOS virtual machine](./specs/containers.md) per named repository
+   environment and share it across worktrees.
 
 3. [**Yeti Task**](https://github.com/HaasStefan/yeti/issues/19)\
    Write a Rust build engine inspired by BuildXL. Reuse cached outputs

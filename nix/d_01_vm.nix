@@ -7,13 +7,18 @@
   name = "d_01_vm";
   requiredFeatures.kvm = true;
   qemu.forceAccel = true;
+  extraPythonPackages = ps: [ ps.jsonschema ];
 
-  nodes.machine = {
+  nodes.machine = { pkgs, ... }: {
     imports = [
       machine
       service
     ];
-    environment.systemPackages = [ overlayTests ];
+    environment.systemPackages = [
+      overlayTests
+      (pkgs.writers.writePython3Bin "verify-01-interrupt" { }
+        (builtins.readFile ./verify_01_interrupt.py))
+    ];
     services.yeti = {
       enable = true;
       repositories.demo = {
@@ -24,6 +29,7 @@
     systemd.services.yetid = {
       unitConfig.ConditionPathExists = "/var/lib/repos/demo/.git";
       serviceConfig.StandardError = "journal+console";
+      serviceConfig.RestartPreventExitStatus = "SIGKILL";
     };
   };
 

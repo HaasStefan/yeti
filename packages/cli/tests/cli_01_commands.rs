@@ -24,7 +24,7 @@ impl Socket {
         Self(PathBuf::from(dir).join("daemon.sock"))
     }
 
-    fn run(&self, args: &[impl AsRef<OsStr>], status: i32) -> Value {
+    fn stdout(&self, args: &[impl AsRef<OsStr>], status: i32) -> Vec<u8> {
         let output = Command::new(env!("CARGO_BIN_EXE_yeti"))
             .env("YETI_SOCKET", &self.0)
             .args(args)
@@ -37,7 +37,11 @@ impl Socket {
             std::str::from_utf8(&output.stdout).unwrap().lines().count(),
             1
         );
-        serde_json::from_slice(&output.stdout).unwrap()
+        output.stdout
+    }
+
+    fn run(&self, args: &[impl AsRef<OsStr>], status: i32) -> Value {
+        serde_json::from_slice(&self.stdout(args, status)).unwrap()
     }
 }
 
@@ -104,6 +108,7 @@ fn cli_01_sends_each_command_and_prints_success() {
 
 #[test]
 fn cli_01_preserves_daemon_errors_and_exit_status() {
+    let schema = Socket::new().run(&["schema"], 0);
     for (error, status) in [
         ("failed", 1),
         ("invalid", 2),
@@ -120,6 +125,13 @@ fn cli_01_preserves_daemon_errors_and_exit_status() {
             exchange(&["remove", "fix"], request, format!("{reply}\n"), status),
             reply
         );
+        let recovery = &schema["data"]["errors"][error];
+        assert_eq!(recovery["exit"], status);
+        assert!(!recovery["action"].as_str().unwrap().is_empty());
+        assert!(matches!(
+            recovery["retry"].as_str().unwrap(),
+            "never" | "after_inspection" | "after_release" | "after_repair"
+        ));
     }
 }
 
@@ -162,5 +174,64 @@ fn cli_01_reports_missing_service_lost_reply_and_malformed_reply() {
         let reply = exchange(&["list"], json!({"version":1,"op":"list"}), line.into(), 3);
         assert_eq!(reply["ok"], false);
         assert_eq!(reply["error"], "unavailable");
+    }
+}
+
+#[test]
+fn ax_01_offline_discovery() {
+    let socket = Socket::new();
+    let listener = UnixListener::bind(&socket.0).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let missing = Socket::new();
+    let schema = socket.stdout(&["schema"], 0);
+    assert_eq!(schema, missing.stdout(&["schema"], 0));
+    let help = socket.stdout(&["--help"], 0);
+    assert_eq!(help, missing.stdout(&["help"], 0));
+    let help: Value = serde_json::from_slice(&help).unwrap();
+    let schema: Value = serde_json::from_slice(&schema).unwrap();
+    assert_eq!(help["ok"], true);
+    assert_eq!(schema["ok"], true);
+    let catalog = &schema["data"];
+    assert_eq!(catalog["version"], 1);
+    assert_eq!(catalog["commands"].as_object().unwrap().len(), 4);
+    for op in ["create", "inspect", "list", "remove"] {
+        let command = &catalog["commands"][op];
+        let scoped = socket.run(&["schema", op], 0);
+        assert_eq!(scoped["data"]["commands"], json!({(op):command}));
+        assert_eq!(scoped["data"]["errors"], catalog["errors"]);
+        assert_eq!(command["mutates"], matches!(op, "create" | "remove"));
+        assert_eq!(command["usage"], help["data"]["commands"][op]["usage"]);
+        assert_eq!(command["example"], help["data"]["commands"][op]["example"]);
+        let example = command["example"].as_str().unwrap();
+        let args: Vec<_> = example.strip_prefix("yeti ").unwrap().split(' ').collect();
+        assert_eq!(args[0], op);
+        let reply = missing.run(&args, 3);
+        assert_eq!(reply["error"], "unavailable");
+        assert!(!reply["message"].as_str().unwrap().contains(".cli-01-"));
+    }
+    assert_eq!(
+        catalog["errors"]["unavailable"]["retry"],
+        "after_inspection"
+    );
+    assert_eq!(
+        catalog["errors"]["needs_retention"]["action"],
+        "keep_or_retain"
+    );
+    assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+}
+
+#[test]
+fn ax_01_invalid_discovery_is_local() {
+    let socket = Socket::new();
+    for args in [
+        &["schema", "unknown"][..],
+        &["schema", "inspect", "fix"],
+        &["help", "create"],
+        &["--help", "--retain"],
+    ] {
+        let reply = socket.run(args, 2);
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["error"], "invalid");
+        assert!(reply["message"].as_str().unwrap().contains("yeti help"));
     }
 }

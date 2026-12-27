@@ -1,14 +1,38 @@
 # PERF-01: Large repository benchmarks
 
-[Feature map](../feature-map.md) · In progress · [#11](https://github.com/HaasStefan/yeti/issues/11)
+[Feature map](../feature-map.md) · Implemented · [#11](https://github.com/HaasStefan/yeti/issues/11)
 
-How much disk space does each additional agent use? Git linked worktrees
-already share objects. Compare them with Yeti, not with separate clones.
-There are no verified VM results yet.
+## Measured disk use
+
+In this test of [Yeti `cab4d2f`](https://github.com/HaasStefan/yeti/commit/cab4d2fd15c0beab97bbaa7c7e9d056ae2b49c64),
+Yeti used more disk space than Git for one workspace and less for two.
+After the build, 16 workspaces needed 87.8% less additional space with Yeti.
+
+The table shows the extra space allocated above the original repository
+in mebibytes (MiB). Each value is the median of three trials.
+Each workspace changed one byte, rewrote its own 8 MiB binary and
+built a small Rust program. The
+repository had 50,003 synthetic tracked files. The build did not
+compile the 50,000 generated modules.
+
+| Workspaces | Method | After creation | After rewrite | After build |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Git worktrees | 209.1 | 209.1 | 209.6 |
+| 1 | Yeti | 214.0 | 222.0 | 222.5 |
+| 2 | Git worktrees | 418.3 | 418.3 | 419.3 |
+| 2 | Yeti | 217.9 | 233.9 | 234.9 |
+| 16 | Git worktrees | 3,346.3 | 3,346.3 | 3,354.3 |
+| 16 | Yeti | 272.6 | 400.6 | 408.6 |
+
+Yeti imported the base and Git objects once. Each rewrite added a
+private copy of the binary. At 16 workspaces, median creation time
+was 35.56 seconds for Yeti and 59.81 for Git. Median build time was
+3.93 seconds for Yeti and 3.56 for Git. These times include disk flushes.
+See the [full run and ranges](https://github.com/HaasStefan/yeti/actions/runs/52117766201).
 
 ## Automatic release check
 
-After service integration, run the full comparison in GitHub Actions
+Run the full comparison in GitHub Actions
 on each push to `main` and on manual dispatch. Require the report for
 the release commit. Run the smaller smoke check on pull requests.
 It cannot replace the release check.

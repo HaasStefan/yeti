@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 use yeti_protocol::valid_commit;
 
 use crate::d_01_registry::Record;
+use crate::verify_01_removal::pinned;
 
 pub fn check_mount(table: &str, root: &str) -> Result<()> {
     let mut entries = table
@@ -122,7 +123,7 @@ pub fn known_workspaces(root: &Path, records: &[Record]) -> Result<()> {
 }
 
 pub fn orphan(base: &Path, repo: &str, commit: &str, records: &[Record]) -> Result<bool> {
-    if records.iter().any(|r| r.repo == repo && r.commit == commit) {
+    if pinned(repo, commit, records.iter()) {
         return Ok(false);
     }
     ensure!(valid_commit(commit), "unknown base key");

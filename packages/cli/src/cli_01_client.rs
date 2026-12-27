@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 use yeti_protocol::{ErrorCode, Reply, Request, read_reply, write_request};
 
-const DEADLINE: Duration = Duration::from_secs(60);
+pub const DEADLINE: Duration = Duration::from_secs(60);
 
 fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, &'static str> {
     let arguments = arguments
@@ -27,9 +27,7 @@ fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Request, &'static 
                 retain: !flags.is_empty(),
             })
         }
-        _ => {
-            Err("Use yeti create REPO REVISION NAME, list, inspect NAME or remove NAME [--retain].")
-        }
+        _ => Err("Run yeti help for usage or yeti schema for valid inputs."),
     }
 }
 
@@ -50,7 +48,7 @@ fn with_deadline(
         Ok(Ok(reply)) => reply,
         _ => Reply::error(
             ErrorCode::Unavailable,
-            "No valid reply from the daemon. Inspect the workspace before you retry.",
+            "No valid reply. Check the service and run yeti inspect NAME before repeating a change.",
         ),
     }
 }
@@ -62,7 +60,7 @@ pub fn run(arguments: impl Iterator<Item = OsString>, socket: OsString) -> Reply
     };
     let mut bytes = Vec::new();
     if let Err(error) = write_request(&mut bytes, &request) {
-        return Reply::error(ErrorCode::Invalid, error.to_string());
+        return Reply::error(ErrorCode::Invalid, format!("{error} Check yeti schema."));
     }
     with_deadline(DEADLINE, move || {
         let mut stream = UnixStream::connect(socket)?;
@@ -71,17 +69,14 @@ pub fn run(arguments: impl Iterator<Item = OsString>, socket: OsString) -> Reply
     })
 }
 
-pub fn exit_status(reply: &Reply) -> u8 {
-    match reply {
-        Reply::Success { .. } => 0,
-        Reply::Error { error, .. } => match error {
-            ErrorCode::Failed => 1,
-            ErrorCode::Invalid => 2,
-            ErrorCode::Unavailable => 3,
-            ErrorCode::NotFound | ErrorCode::Denied => 4,
-            ErrorCode::Conflict | ErrorCode::Busy => 5,
-            ErrorCode::NeedsRetention => 6,
-        },
+pub fn error_exit(error: ErrorCode) -> u8 {
+    match error {
+        ErrorCode::Failed => 1,
+        ErrorCode::Invalid => 2,
+        ErrorCode::Unavailable => 3,
+        ErrorCode::NotFound | ErrorCode::Denied => 4,
+        ErrorCode::Conflict | ErrorCode::Busy => 5,
+        ErrorCode::NeedsRetention => 6,
     }
 }
 

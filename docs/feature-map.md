@@ -17,9 +17,12 @@ shipped. **Research** means the experiment has no result yet.
 | GIT-01 | [Private Git state](specs/git.md) | Implemented | [#6](https://github.com/HaasStefan/yeti/issues/6) |
 | D-01 | [Daemon and recovery](specs/daemon.md) | Implemented | [#9](https://github.com/HaasStefan/yeti/issues/9) |
 | CLI-01 | [Command line](specs/cli.md) | Implemented | [#8](https://github.com/HaasStefan/yeti/issues/8) |
+| AX-01 | [Offline discovery](specs/cli.md#ax-01-offline-discovery) | Implemented | [#25](https://github.com/HaasStefan/yeti/issues/25) |
+| VERIFY-01 | [Removal safety and crash recovery](specs/verification.md) | Implemented | [#26](https://github.com/HaasStefan/yeti/issues/26) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
-| PERF-01 | [Large repository benchmarks](specs/storage.md) | Automation implemented, pending pull request checks | [#11](https://github.com/HaasStefan/yeti/issues/11) |
+| PERF-01 | [Large repository benchmarks](specs/storage.md) | Implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
+| CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
 
 Read ENV-01 through CLI-01 in order to follow one workspace from a Git
 commit to a command. The research questions do not change the contracts.
@@ -31,6 +34,11 @@ passed the pinned build and the unit and integration tests. The service
 virtual machine ([d_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.nix))
 passed all 12 subtests in [d_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py),
 including four privileged OverlayFS checks.
+
+The PERF-01 source build, [PR smoke test](https://github.com/HaasStefan/yeti/actions/runs/52117388566)
+and [factory checks](https://github.com/HaasStefan/yeti/actions/runs/52117388421)
+passed. The [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
+produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use).
 
 | ID | Code | Checks |
 | --- | --- | --- |
@@ -44,5 +52,7 @@ including four privileged OverlayFS checks.
 | D-01 | [d_01_service.nix](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_service.nix) · [d_01_service](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_service.rs) · [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/src/d_01_protocol.rs) | [d_01_protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/tests/d_01_protocol.rs) · `d_01_service_start`, `d_01_concurrent_create`, `d_01_private_tmp_unmount` |
 | D-01 | [d_01_registry](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_registry.rs) · [d_01_retention](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_retention.rs) · [d_01_cleanup](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_cleanup.rs) | [d_01_recovery](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/d_01_recovery.rs) · `d_01_busy_file_and_clean_removal`, `d_01_failed_retention`, `d_01_disk_full_retention_retry`, `d_01_private_bind_restart` |
 | CLI-01 | [cli_01_client](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/cli_01_client.rs) | [cli_01_commands](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/cli_01_commands.rs) · `cli_01_invalid_and_denied` |
+| AX-01 | [ax_01_schema](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/ax_01_schema.rs) | [ax_01_offline_discovery](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/cli_01_commands.rs) · `ax_01_invalid_discovery_is_local` · [d_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) · `ax_01_schema` |
+| VERIFY-01 | [verify_01_removal.rs](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/verify_01_removal.rs) | [Rust model](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/verify_01_removal.rs) · `verify_01_removal_fixed_point`, `verify_01_detects_discarding_changes` · [d_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) · [verify_01_interrupt.py](https://github.com/HaasStefan/yeti/blob/main/nix/verify_01_interrupt.py) · `verify_01_interrupted_retention` |
 | PERF-01 | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/perf_01.rs) · [report.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/report.rs) | [perf_01 tests](https://github.com/HaasStefan/yeti/blob/main/benchmarks/tests/perf_01.rs) · `perf_01_linked_worktrees`, `perf_01_full_source`, `perf_01_rejects_incomplete_release` |
 | PERF-01 | [perf_01.nix](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01.nix) · [perf_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01_vm.py) | [benchmarks.yml](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/benchmarks.yml) · [Run summaries and artifacts](https://github.com/HaasStefan/yeti/actions/workflows/benchmarks.yml) |

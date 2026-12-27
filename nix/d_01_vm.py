@@ -1,9 +1,12 @@
+import base64
 import datetime
 import json
 import re
 import shlex
 import time
 import typing
+
+from jsonschema import Draft202012Validator
 
 
 root = "/var/lib/yeti"
@@ -12,12 +15,97 @@ timeout = datetime.timedelta(seconds=45)
 codes = {
     "failed": 1,
     "invalid": 2,
+    "unavailable": 3,
     "not_found": 4,
     "denied": 4,
     "conflict": 5,
     "busy": 5,
     "needs_retention": 6,
 }
+
+
+def json_line(output: str):
+    assert output.endswith("\n") and output.count("\n") == 1 and "\r" not in output
+    return json.loads(output)
+
+
+def validator(schema: dict):
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+def check_catalog(catalog: dict):
+    assert catalog["version"] == 1 and catalog["success_exit"] == 0
+    assert {code: item["exit"] for code, item in catalog["errors"].items()} == codes
+    requests = {
+        "create": {"repo": "demo", "revision": "main", "name": "fix"},
+        "list": {},
+        "inspect": {"name": "fix"},
+        "remove": {"name": "fix", "retain": True},
+    }
+    workspace = {
+        "name": "fix",
+        "repo": "demo",
+        "commit": "a" * 40,
+        "state": "ready",
+        "path": "/var/lib/yeti/views/id/view",
+    }
+    results = {
+        "create": workspace,
+        "list": [workspace],
+        "inspect": workspace | {"state": "recovery", "path": None, "failed_step": "mount"},
+        "remove": {"name": "fix", "retained_path": "/var/lib/yeti/saved/1001/fix-id"},
+    }
+    assert set(catalog["commands"]) == set(requests)
+    responses = {}
+    for op, fields in requests.items():
+        command = catalog["commands"][op]
+        request = validator(command["request"])
+        valid = {"version": 1, "op": op, **fields}
+        request.validate(valid)
+        for field in valid:
+            incomplete = valid.copy()
+            del incomplete[field]
+            assert not request.is_valid(incomplete), (op, field)
+        invalid = [{"version": 2}, {"version": "1"}, {"op": "unknown"}, {"uid": 1002}]
+        if op != "list":
+            invalid.extend([{"name": "../fix"}, {"name": 1}])
+        if op == "create":
+            invalid.extend([{"revision": "--help"}, {"repo": "../demo"}])
+        if op == "remove":
+            invalid.append({"retain": "true"})
+        for change in invalid:
+            assert not request.is_valid(valid | change), (op, change)
+
+        response = validator(command["response"])
+        responses[op] = response
+        success = {"ok": True, "data": results[op]}
+        response.validate(success)
+        assert not response.is_valid(success | {"unknown": True}), op
+        assert not response.is_valid({"ok": True, "data": None}), op
+        failure = {"ok": False, "error": "unavailable", "message": "Check the service."}
+        response.validate(failure)
+        for change in ({"error": "unknown"}, {"message": 3}, {"data": results[op]}):
+            assert not response.is_valid(failure | change), (op, change)
+
+    assert not responses["create"].is_valid({"ok": True, "data": results["inspect"]})
+    for change in (
+        {"state": "unknown"},
+        {"state": "recovery", "path": None},
+        {"path": None},
+        {"path": "relative"},
+        {"path": "/a/../b"},
+        {"commit": "abc"},
+        {"owner": 1001},
+    ):
+        bad_record = workspace | change
+        assert not responses["inspect"].is_valid({"ok": True, "data": bad_record}), change
+        assert not responses["list"].is_valid({"ok": True, "data": [bad_record]}), change
+    assert not responses["remove"].is_valid(
+        {"ok": True, "data": {"name": "fix", "retained_path": "relative"}}
+    )
+    return responses
 
 
 def as_agent(user: str, command: str) -> str:
@@ -32,7 +120,8 @@ def cli(user: str, args: str, error: str | None = None, retry_busy: bool = False
     deadline = time.monotonic() + 10
     while True:
         status, output = machine.execute(as_agent(user, f"yeti {args}"))
-        reply = json.loads(output)
+        reply = json_line(output)
+        responses[args.split()[0]].validate(reply)
         if not (retry_busy and status == 5 and reply.get("error") == "busy"):
             break
         assert time.monotonic() < deadline, reply
@@ -48,7 +137,8 @@ def cli(user: str, args: str, error: str | None = None, retry_busy: bool = False
 def start_service() -> None:
     machine.succeed("systemctl restart yetid.service")
     machine.wait_for_unit("yetid.service", timeout=timeout)
-    machine.wait_until_succeeds(as_agent("alice", "yeti list"), timeout=timeout)
+    output = machine.wait_until_succeeds(as_agent("alice", "yeti list"), timeout=timeout)
+    responses["list"].validate(json_line(output))
     machine.succeed(
         f"findmnt -n -o PROPAGATION --mountpoint {root} | grep -x shared",
         'pid=$(systemctl show -p MainPID --value yetid.service); '
@@ -73,6 +163,24 @@ def commit_as(user: str, path: str) -> str:
     return inside(user, path, "git rev-parse refs/heads/work")
 
 
+def prepare_edits(user: str, path: str) -> str:
+    inside(user, path, f"echo {user} > data")
+    tip = commit_as(user, path)
+    inside(
+        user,
+        path,
+        f"echo {user}-staged > data && git add data && printf '{user}\\000pending\\n' > data",
+    )
+    return tip
+
+
+def check_edits(user: str, path: str, tip: str, expected: bytes) -> None:
+    assert inside(user, path, "git rev-parse HEAD") == tip
+    assert inside(user, path, "git show HEAD:data") == user
+    assert inside(user, path, "git show :data") == f"{user}-staged"
+    assert base64.b64decode(inside(user, path, "base64 -w0 data"), validate=True) == expected
+
+
 def hold(unit: str, command: str, namespace: bool = False) -> None:
     prefix = "/run/current-system/sw/bin/unshare --user --map-root-user --mount --propagation private "
     machine.succeed(
@@ -85,6 +193,16 @@ def hold(unit: str, command: str, namespace: bool = False) -> None:
 machine.wait_for_unit("multi-user.target")
 machine.wait_for_unit("yeti-data.service")
 print(machine.succeed("uname -r", "git --version", "mount --version"))
+
+with subtest("ax_01_schema"):
+    machine.succeed("test ! -e /run/yeti/daemon.sock", as_agent("alice", 'test "$(id -u)" = 1001'))
+    command = as_agent("alice", "yeti schema") + " | base64 -w0"
+    first = base64.b64decode(machine.succeed(command), validate=True)
+    assert first == base64.b64decode(machine.succeed(command), validate=True)
+    envelope = json_line(first.decode("utf-8"))
+    assert envelope["ok"] is True
+    responses = check_catalog(envelope["data"])
+    cli("alice", "list", "unavailable")
 
 with subtest("wt_02_overlay_privileged"):
     tests = f"{root}/overlay-tests"
@@ -155,9 +273,11 @@ with subtest("d_01_concurrent_create"):
         cat reply1 reply2
         """,
     )
-    lines = machine.succeed(race, timeout=timeout).splitlines()
+    lines = machine.succeed(race, timeout=timeout).splitlines(keepends=True)
     assert len(lines) == 4, lines
-    replies = {int(lines[i]): json.loads(lines[i + 2]) for i in range(2)}
+    replies = {int(lines[i]): json_line(lines[i + 2]) for i in range(2)}
+    for raced in replies.values():
+        responses["create"].validate(raced)
     assert set(replies) == {0, 5}, replies
     assert replies[5]["ok"] is False and replies[5]["error"] == "conflict", replies
     winner = cli("alice", "inspect race")
@@ -338,3 +458,54 @@ with subtest("git_01_independent_retention_and_cleanup"):
         inside(user, path, f"test ! -e {alternate} && test -O . && test -O .git")
         inside(user, path, f"git fsck --full && git cat-file -e {original} && echo saved > data")
         assert commit_as(user, path) != tip
+
+with subtest("verify_01_interrupted_retention"):
+    crash = create("alice", "crash", original)
+    peer = create("bob", "peer", original)
+    crash_tip = prepare_edits("alice", crash)
+    peer_tip = prepare_edits("bob", peer)
+    previous = machine.succeed(f"ls -A {root}/saved/1001")
+    status, output = machine.execute("verify-01-interrupt", timeout=timeout)
+    assert status == codes["unavailable"], (status, output)
+    lost = json_line(output)
+    responses["remove"].validate(lost)
+    assert lost["error"] == "unavailable", lost
+    machine.wait_until_succeeds("systemctl is-failed --quiet yetid.service", timeout=timeout)
+    assert machine.succeed("systemctl show -p ExecMainStatus --value yetid.service").strip() == "9"
+
+    key = crash.split("/")[-2]
+    pending = json.loads(machine.succeed(f"cat {root}/registry/{key}.json"))
+    assert pending["phase"] == "removing" and pending["retain"] is True, pending
+    staged = machine.succeed(f"ls -A {root}/staging").strip()
+    assert re.fullmatch("save-[A-Za-z0-9]{6}", staged), staged
+    tree = f"{root}/staging/{staged}/tree"
+    machine.succeed(f"test -f {tree}/.git/objects/info/alternates")
+    assert base64.b64decode(machine.succeed(f"base64 -w0 {tree}/data")) == b"alice\0pending\n"
+    machine.fail(as_agent("alice", f"cat {crash}/data"))
+
+    start_service()
+    assert machine.succeed(f"ls -A {root}/staging").strip() == ""
+    assert machine.succeed(f"ls -A {root}/saved/1001") == previous
+    assert cli("alice", "inspect crash")["path"] == crash
+    assert cli("bob", "inspect peer")["path"] == peer
+    check_edits("alice", crash, crash_tip, b"alice\0pending\n")
+    check_edits("bob", peer, peer_tip, b"bob\0pending\n")
+    cli("alice", "remove crash", "conflict")
+    inside("alice", crash, "echo renewed >> data")
+    saved = cli("alice", "remove crash --retain")["retained_path"]
+    assert saved.startswith(f"{root}/saved/1001/crash-")
+    machine.succeed(f"test ! -e {crash}", f"test -d {source}")
+    machine.fail(as_agent("bob", f"cat {shlex.quote(saved)}/data"))
+    check_edits("bob", peer, peer_tip, b"bob\0pending\n")
+    peer_saved = cli("bob", "remove peer --retain")["retained_path"]
+    assert peer_saved.startswith(f"{root}/saved/1002/peer-")
+
+    machine.succeed(f"test ! -e {source}", f"test ! -e {peer}")
+    for directory in ("registry", "views", "layers", "staging"):
+        assert machine.succeed(f"ls -A {root}/{directory}").strip() == ""
+    assert machine.succeed(f"findmnt -Rno TARGET --mountpoint {root}").strip() == root
+    check_edits("alice", saved, crash_tip, b"alice\0pending\nrenewed\n")
+    check_edits("bob", peer_saved, peer_tip, b"bob\0pending\n")
+    for user, path in (("alice", saved), ("bob", peer_saved)):
+        assert cli(user, "list") == []
+        inside(user, path, f"test ! -e {alternate} && git fsck --full && git cat-file -e {original}")

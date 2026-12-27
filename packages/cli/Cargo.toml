@@ -10,7 +10,5 @@ name = "yeti"
 path = "src/main.rs"
 
 [dependencies]
-yeti-protocol.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
+yeti-protocol.workspace = true

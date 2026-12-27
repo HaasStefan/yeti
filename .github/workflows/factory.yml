@@ -1,0 +1,34 @@
+name: Software factory
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  fact_01_check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          enable_kvm: true
+      - name: Check the KVM device
+        run: |
+          if [[ ! -c /dev/kvm || ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::error::The runner needs read and write access to /dev/kvm."
+            exit 1
+          fi
+      - name: Record the inputs
+        run: |
+          git rev-parse HEAD
+          nix --version
+          nix flake metadata --no-update-lock-file
+      - name: Build and test the workspace and machines
+        run: nix flake check --no-update-lock-file -L

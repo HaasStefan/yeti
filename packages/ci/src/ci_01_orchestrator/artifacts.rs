@@ -267,9 +267,23 @@ impl<'a> Artifacts<'a> {
         Ok(())
     }
 
-    pub fn publish(&self, output: &Path) -> Result<()> {
-        let manifest = self.plan.merge(&self.outputs, |_| true)?;
-        publish(output, &self.key, &manifest, &self.blobs)
+    pub(super) fn final_view(&mut self) -> Result<(super::Merged, &Blobs)> {
+        let result = self.plan.merge(&self.outputs, |_| true)?;
+        let required: BTreeSet<_> = result
+            .manifest
+            .changes
+            .iter()
+            .filter_map(|change| change.blob.as_ref().map(|blob| &blob.sha256))
+            .collect();
+        self.blobs.retain(|digest, _| required.contains(digest));
+        Ok((result, &self.blobs))
+    }
+
+    pub fn publish(&mut self, output: &Path) -> Result<BTreeMap<String, String>> {
+        let key = self.key.clone();
+        let (result, blobs) = self.final_view()?;
+        publish(output, &key, &result.manifest, blobs)?;
+        Ok(result.owners)
     }
 
     pub async fn commit(
@@ -277,13 +291,20 @@ impl<'a> Artifacts<'a> {
         cache: &Cache,
         output: &Path,
         enabled: bool,
+        owners: &BTreeMap<String, String>,
         journal: &mut Journal<'_>,
     ) {
-        if cache
-            .publish_at(output, std::mem::take(&mut self.pending), enabled)
-            .is_err()
-        {
+        let pending = std::mem::take(&mut self.pending);
+        let saved = if enabled {
+            cache.publish_at(output, pending, true)
+        } else {
+            cache.publish_ordered_at(output, pending, owners)
+        };
+        if saved.is_err() {
             journal.warn("Local cache update failed. Check free space and project state.");
+        }
+        if !enabled {
+            return;
         }
         for manifest in &self.uploads {
             let available = collect(outputs(manifest.clone()), &self.blobs);

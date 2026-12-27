@@ -27,7 +27,7 @@ mod tests;
 const GRACE: Duration = Duration::from_secs(5);
 
 enum Job {
-    Lookup(String, u64, Result<Option<Box<Verified>>>),
+    Lookup(String, Instant, u64, Result<Option<Box<Verified>>>),
     Executed(AttemptKey, Result<Option<Box<(Completion, Blobs)>>>),
     Verified(AttemptKey, Result<Box<Verified>>),
 }
@@ -63,7 +63,6 @@ struct Pool {
     verifying: BTreeMap<AttemptKey, Reply>,
     jobs: JoinSet<Job>,
     checking: BTreeSet<String>,
-    lookups: BTreeMap<String, u64>,
     misses: BTreeSet<String>,
 }
 
@@ -159,7 +158,7 @@ impl<'a, 'b> Engine<'a, 'b> {
             if let Ok(
                 Job::Executed(_, Err(error))
                 | Job::Verified(_, Err(error))
-                | Job::Lookup(_, _, Err(error)),
+                | Job::Lookup(_, _, _, Err(error)),
             ) = job
             {
                 self.journal.retained(&error);
@@ -329,11 +328,12 @@ impl<'a, 'b> Engine<'a, 'b> {
                 if self.pool.checking.len() >= self.config.max_parallelism {
                     continue;
                 }
-                let start = self.journal.elapsed();
                 let probe = self.artifacts.verification(&id)?;
                 self.pool.checking.insert(id.clone());
                 self.pool.jobs.spawn_blocking(move || {
-                    Job::Lookup(id, start, probe.lookup().map(|hit| hit.map(Box::new)))
+                    let start = Instant::now();
+                    let result = probe.lookup().map(|hit| hit.map(Box::new));
+                    Job::Lookup(id, start, start.elapsed().as_millis() as u64, result)
                 });
             } else {
                 self.pool.misses.insert(id);
@@ -344,9 +344,7 @@ impl<'a, 'b> Engine<'a, 'b> {
 
     fn dispatch(&mut self, lease: Lease) -> Result<()> {
         let key = lease.key.clone();
-        let start = self.pool.lookups.remove(&key.task_id);
-        self.journal
-            .assigned(&lease, self.config.cache_enabled(), start)?;
+        self.journal.assigned(&lease, self.config.cache_enabled())?;
         let inputs = self.artifacts.inputs(&key.task_id)?;
         let assignment = Assignment {
             key: key.clone(),
@@ -442,7 +440,7 @@ impl<'a, 'b> Engine<'a, 'b> {
 
     fn job(&mut self, job: Job) -> Result<()> {
         match job {
-            Job::Lookup(id, start, result) => {
+            Job::Lookup(id, start, elapsed, result) => {
                 self.pool.checking.remove(&id);
                 if let Err(error) = &result {
                     self.journal.retained(error);
@@ -460,7 +458,7 @@ impl<'a, 'b> Engine<'a, 'b> {
                     self.artifacts.accept(&id, *hit, candidate)?;
                     self.scheduler.hit(&id)?;
                 } else {
-                    self.pool.lookups.insert(id.clone(), start);
+                    self.journal.miss(&id, elapsed);
                     self.pool.misses.insert(id);
                 }
             }
@@ -468,11 +466,13 @@ impl<'a, 'b> Engine<'a, 'b> {
                 if let Err(error) = &result {
                     self.journal.retained(error);
                 }
-                let outcome = result.with_context(|| {
-                    format!(
-                        "{}: local execution failed; check the guest and any retained view",
-                        key.task_id
-                    )
+                let outcome = result.map_err(|error| {
+                    let category = crate::ci_01_worker::failure_category(&error);
+                    self.journal.worker_failure(&category);
+                    error.context(format!(
+                        "{}: local execution failed ({category}); check the guest and any retained view",
+                        key.task_id,
+                    ))
                 })?;
                 if self.scheduler.stopped(&key) {
                     return Ok(());

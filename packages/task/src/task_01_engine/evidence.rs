@@ -120,6 +120,25 @@ impl<'a> Evidence<'a> {
         Ok(())
     }
 
+    fn precedes(&mut self, predecessor: &str, successor: &str) -> bool {
+        *self
+            .connected
+            .entry((predecessor.into(), successor.into()))
+            .or_insert_with(|| {
+                let mut visited = BTreeSet::new();
+                let mut stack = vec![successor];
+                while let Some(id) = stack.pop() {
+                    if id == predecessor {
+                        return true;
+                    }
+                    if visited.insert(id) {
+                        stack.extend(self.tasks[id].deps.iter().map(String::as_str));
+                    }
+                }
+                false
+            })
+    }
+
     fn check_edge(
         &mut self,
         path: &str,
@@ -128,26 +147,7 @@ impl<'a> Evidence<'a> {
         reader: &str,
         access: Access,
     ) -> Result<()> {
-        if writer == reader {
-            return Ok(());
-        }
-        let linked = self
-            .connected
-            .entry((writer.into(), reader.into()))
-            .or_insert_with(|| {
-                let mut visited = BTreeSet::new();
-                let mut stack = vec![reader];
-                while let Some(id) = stack.pop() {
-                    if id == writer {
-                        return true;
-                    }
-                    if visited.insert(id) {
-                        stack.extend(self.tasks[id].deps.iter().map(String::as_str));
-                    }
-                }
-                false
-            });
-        if !*linked {
+        if writer != reader && !self.precedes(writer, reader) {
             self.violation(
                 self.config.missing_dependency,
                 format!(
@@ -159,12 +159,20 @@ impl<'a> Evidence<'a> {
         Ok(())
     }
 
-    fn write(&mut self, id: &str, path: &str, kind: Access) -> Result<()> {
+    fn write(&mut self, id: &str, path: &str, kind: Access, require_order: bool) -> Result<()> {
+        let mut replaces_version = false;
         for (other, change) in self.writers.get(path).cloned().unwrap_or_default() {
             if other != id {
                 let mut writers = [(id, operation(Some(kind))), (&other, operation(change))];
                 writers.sort_unstable();
                 let [(a, first), (b, second)] = writers;
+                if require_order {
+                    ensure!(
+                        self.precedes(&other, id),
+                        "unordered double write at {path}: {a} ({first}) and {b} ({second}); add a dependency or assign distinct output paths"
+                    );
+                    replaces_version |= change.is_some();
+                }
                 self.violation(
                     self.config.double_write,
                     format!("double write at {path}: {a} ({first}) and {b} ({second}); assign one writer"),
@@ -182,6 +190,9 @@ impl<'a> Evidence<'a> {
             );
         }
         for (reader, access) in readers {
+            if replaces_version && self.precedes(&reader, id) {
+                continue;
+            }
             self.check_edge(path, id, Some(kind), &reader, access)?;
         }
         Ok(())
@@ -220,7 +231,12 @@ impl<'a> Evidence<'a> {
                 );
             }
         }
-        self.check_local(id, observations, verify)
+        self.record(
+            id,
+            observations,
+            self.config.double_write == Policy::Warn,
+            verify,
+        )
     }
 
     pub(super) fn check_local(
@@ -229,9 +245,19 @@ impl<'a> Evidence<'a> {
         observations: &[Observation],
         verify: impl Fn(&str, &str) -> Result<()>,
     ) -> Result<()> {
+        self.record(id, observations, false, verify)
+    }
+
+    fn record(
+        &mut self,
+        id: &str,
+        observations: &[Observation],
+        require_order: bool,
+        verify: impl Fn(&str, &str) -> Result<()>,
+    ) -> Result<()> {
         let changed = |obs: &&Observation| matches!(obs.kind, Access::Write | Access::Delete);
         for obs in observations.iter().filter(changed) {
-            self.write(id, &obs.path, obs.kind)?;
+            self.write(id, &obs.path, obs.kind, require_order)?;
         }
         for obs in observations.iter().filter(|obs| !changed(obs)) {
             let mut paths = vec![obs.path.clone()];

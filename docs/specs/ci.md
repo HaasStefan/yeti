@@ -123,6 +123,11 @@ blobs and 256 MiB per set. Transfer optional `stdout` and `stderr` in
 `Completion`, up to 1 MiB each. Redact them before saving in private
 history. Exclude both streams from summaries and cache records.
 
+Use `ci_transfer` for failed blob transfers, `ci_execution` for worker
+execution failures and `ci_stage` for staging or cleanup failures.
+Report the failure category, not raw command output. If the guest kept
+a private view, include the view name and recovery action in `action`.
+
 Bind each assignment and reply to a unique run ID, graph digest, task ID,
 attempt number (starting at 1), worker ID and lease ID. The run key also
 pins the scope, commit and tree. `Assign` carries the resolved Task v1 JSON,
@@ -163,6 +168,11 @@ first. Enforce `maxParallelism` across the run and each worker's slot limit.
 Do not pool capacity across guests for one task. Enforce each reservation
 in a Linux control group. Match the guest image, kernel, architecture,
 tools, workspace path and observer before dispatch.
+
+Keep heartbeat pressure limits while the worker holds any lease. When
+a connected worker releases its last lease, restore its capped registration
+capacity. Never restore capacity for a disconnected worker or an attempt
+whose stop is unconfirmed.
 
 Replan on completion, pressure and worker loss. Use comparable local
 history to rank the longest remaining chains first. Prefer the earliest
@@ -208,6 +218,15 @@ and verifies the complete `fspy` observations against the inputs before
 writes and the staged changes after replay. Apply the same
 [writer and dependency checks](task.md#file-observation) to hits and
 executions across all workers. Recheck earlier reads as writers appear.
+
+By default, reject two writers to the same path. With `doubleWrite`
+set to `warn`, report both writers and merge their changes only if
+dependencies order them. Use the last writer in dependency order for
+each dependent's inputs and for the final output. Never use completion
+order. If writers have no dependency order or the result cannot form a
+valid tree, stop. Report the task IDs and path. Ask the author to add
+the missing edge or assign distinct output paths.
+
 Keep accepted outputs private to the run until all checks pass. Publish
 them together under `results/RUN_ID` in the project's private state.
 Leave the initial view unchanged. On failure, cancel outstanding work
@@ -217,10 +236,11 @@ and publish nothing.
 
 Only the orchestrator accesses the
 [shared cache](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_cache.rs).
-Scope entries by repository,
-project and format version. `off` (default) keeps the cache local. Either
-Task warning policy bypasses **all** lookup and publication for the run.
-Keep writer evidence. Exclude secrets, logs, environment values, absolute
+Scope entries by repository, project and format version. `off` (default)
+keeps the cache local. If `missingDependency` or `doubleWrite` is `warn`,
+bypass all local and remote cache lookup and publication for the entire
+run, even if no warning occurs. Keep writer evidence.
+Exclude secrets, logs, environment values, absolute
 workspace paths and resource history. Share only approved outputs.
 
 - **`pull`**: Try local lookup first. On a miss, `Find(weak)` returns
@@ -251,13 +271,22 @@ On failure, exit nonzero and include `error`, `message`, `action` and
 for `failed`, 2 for `invalid`, 3 for `unavailable`, 4 for `denied` and
 5 for `busy`. Inspect an interrupted run before retrying it.
 
+For `ci_execution` and `ci_stage` failures, use only a recognized worker
+category or validated `fspy` code in `data.error.code`. Otherwise use
+`ci_run_failed`. Describe the cause in `data.error.message` without
+copying the worker payload. Never infer that a task stopped from error text.
+
 The summary contains `version`, `runId`, `state`, `snapshot`, `graphDigest`,
 `events`, `attempts`, `elapsedMs`, `criticalChainMs`, `workers`, `warnings`,
 `conditional` and `error`. Include the absolute `output` path on success
 and null on failure. For each worker report `workerId`, `activeMs`,
 `elapsedMs`, `cpuMs` and `peakKiB`. Distinguish these times from VM
-lifetimes. Measure `criticalChainMs` as the longest sum of attempt times
-along a dependency chain. Count retries, cache lookup and verification.
+lifetimes. For `criticalChainMs`, sum the measured task times along each
+dependency chain and take the longest. On a miss, count the time from
+assignment through verification for each attempt, including retries.
+Add `data.lookupMs` from the first attempt's `cache` event once. On a
+hit, the full attempt duration already includes lookup and verification.
+Do not add lookup time again. Exclude time waiting for assignment.
 
 Emit versioned JSON [events](task-runtime.md#records) in sequence order.
 Include worker and lease IDs for assigned attempts. A verified cache
@@ -306,11 +335,21 @@ Report the cache decision (`hit`, `miss` or `bypass`) and source (`local`,
   [cleanup test](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_worker/source.rs)
   `ci_01_cleanup_restores_only_unchanged_attempt_outputs` checks that
   cleanup preserves later edits.
+  [ci_01_worker_quarantine_requires_uncertain_stop](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_worker.rs)
+  distinguishes a confirmed failure before launch from an unverified
+  observer error.
 - [Orchestrator tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_orchestrator.rs):
   `ci_01_orchestrator_resolves_full_graph_before_selection`,
   `ci_01_orchestrator_transfers_only_complete_predecessors` and
   `ci_01_orchestrator_times_retry_chains` check graph identity, input
   selection and critical chain timing.
+  `ci_01_orchestrator_orders_warning_writers` checks that ordered writers
+  supply the last change in warning mode.
+- [Engine tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_orchestrator/engine/tests.rs):
+  `ci_01_orchestrator_excludes_queue_delay`,
+  `ci_01_orchestrator_keeps_final_writer_without_cache` and
+  `ci_01_orchestrator_reports_only_safe_worker_categories` check timing,
+  writer evidence and safe failure reports in the local journal.
 - [Placement tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_placement.rs):
   `ci_01_placement_critical_path_and_spare_capacity`,
   `ci_01_placement_transfer_time_and_pressure` and
@@ -318,6 +357,8 @@ Report the cache decision (`hit`, `miss` or `bypass`) and source (`local`,
   scheduling decisions separately from VM timings.
   `ci_01_placement_budget_matrix` checks repeated completions and 256
   combinations of CPU, memory, slots and parallelism.
+  `ci_01_placement_expires_pressure_only_when_idle` checks when a worker
+  can regain its full capacity.
 - [Lease tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_worker_loss.rs):
   `ci_01_worker_loss_reassignment`, `ci_01_worker_loss_revocation` and
   `ci_01_worker_loss_retry_policy` check expiry, cancellation and retries.
@@ -331,6 +372,8 @@ Report the cache decision (`hit`, `miss` or `bypass`) and source (`local`,
   `ci_01_transfer_scopes_staging_and_rejects_partial_blobs` and
   `ci_01_transfer_worker_reports_lost_input_before_execution_and_drains`
   check interrupted transfers and missing inputs.
+  `ci_01_transfer_prelaunch_failure_is_not_a_lost_worker` checks that
+  conflicting input paths return `ci_execution` with no staged output.
 - [Remote cache tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_cache_sync.rs):
   `ci_01_cache_sync_verified_replay_and_offline_local_hit`,
   `ci_01_cache_atomic_winner_and_sorted_candidates`,

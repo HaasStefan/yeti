@@ -125,6 +125,10 @@ impl Cache {
             let candidate = || -> Result<_> {
                 let strong: String = row.get(0)?;
                 let record = self.decode(&row.get::<_, String>(1)?, &row.get::<_, Vec<u8>>(2)?)?;
+                ensure!(
+                    record.superseded.is_empty(),
+                    "writer evidence is not reusable"
+                );
                 ensure!(record.weak == weak, "invalid weak fingerprint");
                 ensure!(record.strong()? == strong, "invalid strong fingerprint");
                 record.validate(&root, false)?;
@@ -179,6 +183,7 @@ impl Cache {
         {
             ensure!(
                 verified
+                    && (!publish || record.superseded.is_empty())
                     && record.project == self.project
                     && record.strong()? == strong
                     && self.root.as_ref().is_none_or(|bound| *bound == root),

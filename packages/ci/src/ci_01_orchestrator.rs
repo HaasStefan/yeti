@@ -11,7 +11,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, ensure};
 use fs2::FileExt;
 use serde_json::Value;
-use yeti_task::model::{Attempt, Graph, Run, Task};
+use yeti_task::model::{Attempt, Graph, Policy, Run, Task};
 use yeti_task::task_01_engine::{Evidence, GuestIdentity, Identities};
 use yeti_task::task_03_graph::{load_isolated, select, validate};
 use yeti_task::task_05_cache::{Blobs, Cache};
@@ -32,6 +32,12 @@ pub struct Plan {
     graph_digest: String,
     selected: Graph,
     order: Vec<String>,
+    double_write: Policy,
+}
+
+struct Merged {
+    manifest: Manifest,
+    owners: BTreeMap<String, String>,
 }
 
 impl Plan {
@@ -61,7 +67,13 @@ impl Plan {
             graph_digest: BlobRef::new(&serde_json::to_vec(graph)?).sha256,
             selected,
             order,
+            double_write: Policy::Error,
         })
+    }
+
+    pub fn with_double_write(mut self, policy: Policy) -> Self {
+        self.double_write = policy;
+        self
     }
 
     pub fn graph_digest(&self) -> &str {
@@ -80,25 +92,38 @@ impl Plan {
             .map_err(|_| anyhow::anyhow!("task {id} is not in this run"))
     }
 
-    pub fn inputs(&self, id: &str, outputs: &BTreeMap<String, Manifest>) -> Result<Manifest> {
+    fn predecessors(&self, id: &str) -> Result<BTreeSet<&String>> {
         let mut stack: Vec<_> = self.task(id)?.deps.iter().collect();
-        if stack.is_empty() {
-            return Ok(Manifest::default());
-        }
         let mut seen = BTreeSet::new();
         while let Some(dep) = stack.pop() {
             if seen.insert(dep) {
                 stack.extend(&self.task(dep)?.deps);
             }
         }
-        self.merge(outputs, |key| seen.contains(key))
+        Ok(seen)
+    }
+
+    pub fn inputs(&self, id: &str, outputs: &BTreeMap<String, Manifest>) -> Result<Manifest> {
+        let predecessors = self.predecessors(id)?;
+        if predecessors.is_empty() {
+            return Ok(Manifest::default());
+        }
+        Ok(self
+            .merge(outputs, |key| predecessors.contains(key))?
+            .manifest)
     }
 
     pub fn critical_chain_ms(&self, attempts: &[Attempt]) -> u64 {
+        self.timed_chain(attempts, &BTreeMap::new())
+    }
+
+    fn timed_chain(&self, attempts: &[Attempt], misses: &BTreeMap<String, u64>) -> u64 {
         let mut durations = BTreeMap::new();
         for attempt in attempts {
             if let Some(end) = attempt.end_ms {
-                let total = durations.entry(attempt.task_id.as_str()).or_insert(0u64);
+                let total = durations
+                    .entry(attempt.task_id.as_str())
+                    .or_insert_with(|| misses.get(&attempt.task_id).copied().unwrap_or_default());
                 *total = total.saturating_add(end.saturating_sub(attempt.start_ms));
             }
         }
@@ -121,18 +146,56 @@ impl Plan {
         &self,
         outputs: &BTreeMap<String, Manifest>,
         include: impl Fn(&String) -> bool,
-    ) -> Result<Manifest> {
-        let manifests = self
-            .order
-            .iter()
-            .filter(|id| include(id))
-            .map(|id| {
-                outputs
-                    .get(id)
-                    .with_context(|| format!("missing result for {id}"))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        combine(&manifests)
+    ) -> Result<Merged> {
+        let mut owners = BTreeMap::new();
+        let mut ordered = Vec::new();
+        for id in self.order.iter().filter(|id| include(id)) {
+            let manifest = outputs
+                .get(id)
+                .with_context(|| format!("missing result for {id}"))?;
+            manifest.validate()?;
+            let mut ancestors = None;
+            for change in &manifest.changes {
+                if let Some(prior) = owners.insert(&change.path, id) {
+                    ensure!(
+                        self.double_write == Policy::Warn,
+                        "double write at {}: {prior} and {id}; assign one writer",
+                        change.path
+                    );
+                    if ancestors.is_none() {
+                        ancestors = Some(self.predecessors(id)?);
+                    }
+                    ensure!(
+                        ancestors.as_ref().is_some_and(|deps| deps.contains(prior)),
+                        "unordered writers at {}: {prior} and {id}; declare a dependency or assign one writer",
+                        change.path
+                    );
+                }
+                ordered.push((id, change));
+            }
+        }
+        let changes = ordered
+            .into_iter()
+            .filter(|(id, change)| owners[&change.path] == *id)
+            .map(|(_, change)| change.clone())
+            .collect();
+        let manifest = combine(&[&Manifest { changes }]).map_err(|error| {
+            let writers = owners
+                .values()
+                .map(|id| id.as_str())
+                .collect::<BTreeSet<_>>();
+            anyhow::anyhow!(
+                "{error}; writers: {}; use compatible parent directories and unique output paths",
+                writers.into_iter().collect::<Vec<_>>().join(", ")
+            )
+        })?;
+        Ok(Merged {
+            manifest,
+            owners: owners
+                .into_iter()
+                .map(|(path, task)| (path.clone(), task.clone()))
+                .collect(),
+        })
     }
 }
 
@@ -203,7 +266,7 @@ pub async fn orchestrate(
         config.project == key.scope.project,
         "project changed; start with a clean checkout"
     );
-    let plan = Plan::resolved(&graph, &ci, targets)?;
+    let plan = Plan::resolved(&graph, &ci, targets)?.with_double_write(config.double_write);
     key.graph_digest.clone_from(&plan.graph_digest);
     key.validate()?;
     let keys = Identities::for_guest(&graph, &guest)?;
@@ -248,10 +311,16 @@ pub async fn orchestrate(
         );
         results.publish(&output)
     });
-    if outcome.is_ok() {
+    if let Ok(owners) = &outcome {
         results
-            .commit(&cache, &output, config.cache_enabled(), &mut journal)
+            .commit(
+                &cache,
+                &output,
+                config.cache_enabled(),
+                owners,
+                &mut journal,
+            )
             .await;
     }
-    Ok(journal.finish(&results, outcome, output))
+    Ok(journal.finish(&results, outcome.map(|_| ()), output))
 }

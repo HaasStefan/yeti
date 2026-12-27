@@ -99,6 +99,51 @@ fn ci_01_peer_evidence_rechecks_late_writers() -> Result<()> {
 }
 
 #[test]
+fn ci_01_peer_overwrites_require_dependency_order() -> Result<()> {
+    let root = tempdir_in(".")?;
+    let config = from_value(json!({"version":1,"project":"web","doubleWrite":"warn"}))?;
+    let mut graph = graph();
+    graph.tasks[3].deps.push("gen".into());
+    let mut index = Evidence::new(&config, &graph, BTreeMap::new())?;
+    let absent = observe(root.path(), "out", Access::Absent)?;
+    fs::write(root.path().join("out"), "initial")?;
+    let generated = observe(root.path(), "out", Access::Write)?;
+    index.check("gen", &[absent, generated], |_, _| unreachable!())?;
+    let mut with_sibling_reader = index.clone();
+    let read = observe(root.path(), "out", Access::Read)?;
+    with_sibling_reader.check("other", &[read], |_, _| unreachable!())?;
+    for id in ["build", "test"] {
+        let before = observe(root.path(), "out", Access::Read)?;
+        fs::write(root.path().join("out"), id)?;
+        let after = observe(root.path(), "out", Access::Write)?;
+        let observations = [before, after];
+        index.check(id, &observations, |_, _| unreachable!())?;
+        if id == "build" {
+            let error = with_sibling_reader
+                .check(id, &observations, |_, _| unreachable!())
+                .unwrap_err();
+            assert!(error.to_string().contains("missing dependency"), "{error}");
+        }
+    }
+    assert_eq!(index.warnings().len(), 3);
+    assert!(
+        index
+            .warnings()
+            .iter()
+            .all(|warning| warning.contains("double write"))
+    );
+    let write = observe(root.path(), "out", Access::Write)?;
+    let error = index
+        .check("other", &[write], |_, _| unreachable!())
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("unordered double write"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
 fn ci_01_peer_evidence_rejects_invalid_and_stale_claims_even_in_warning_mode() -> Result<()> {
     let mut config: Config = from_value(json!({"version":1,"project":"web"}))?;
     config.missing_dependency = Policy::Warn;

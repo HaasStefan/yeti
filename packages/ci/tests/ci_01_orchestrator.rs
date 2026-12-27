@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use anyhow::Result;
 use serde_json::{from_value, json};
-use yeti_ci::ci_01_contract::{Change, ChangeKind, CiConfig, Manifest};
+use yeti_ci::ci_01_contract::{BlobRef, Change, ChangeKind, CiConfig, Manifest};
 use yeti_ci::ci_01_orchestrator::Plan;
-use yeti_task::model::{Attempt, Graph};
+use yeti_task::model::{Attempt, Graph, Policy};
 
 fn graph() -> Graph {
     from_value(json!({"version":1,"tasks":[
@@ -87,6 +87,58 @@ fn ci_01_orchestrator_transfers_only_complete_predecessors() -> Result<()> {
     assert!(plan.inputs("build", &outputs).is_err());
     outputs.insert("x".into(), directory("../outside"));
     assert!(plan.inputs("build", &outputs).is_err());
+    Ok(())
+}
+
+#[test]
+fn ci_01_orchestrator_orders_warning_writers() -> Result<()> {
+    let graph: Graph = from_value(json!({"version":1,"tasks":[
+        {"id":"gen","name":"Generate","command":["gen"]},
+        {"id":"mid","name":"Check","command":["check"],"deps":["gen"]},
+        {"id":"fmt","name":"Format","command":["fmt"],"deps":["mid"]},
+        {"id":"other","name":"Verify","command":["verify"],"deps":["gen","fmt"]}
+    ]}))?;
+    let file = |bytes: &[u8]| Manifest {
+        changes: vec![Change {
+            path: "out".into(),
+            kind: ChangeKind::File,
+            mode: 0o644,
+            blob: Some(BlobRef::new(bytes)),
+        }],
+    };
+    let mut outputs = BTreeMap::from([
+        ("fmt".into(), file(b"formatted")),
+        ("mid".into(), Manifest::default()),
+        ("gen".into(), file(b"generated")),
+    ]);
+    let strict = Plan::resolve(graph.clone(), &settings(), &[])?;
+    assert!(
+        strict
+            .inputs("other", &outputs)
+            .unwrap_err()
+            .to_string()
+            .contains("double write at out")
+    );
+    let warn = strict.with_double_write(Policy::Warn);
+    assert_eq!(warn.inputs("fmt", &outputs)?, file(b"generated"));
+    assert_eq!(warn.inputs("other", &outputs)?, file(b"formatted"));
+    let mut competing = graph;
+    competing.tasks[2].deps.clear();
+    let unordered = Plan::resolve(competing, &settings(), &[])?.with_double_write(Policy::Warn);
+    assert!(
+        unordered
+            .inputs("other", &outputs)
+            .unwrap_err()
+            .to_string()
+            .contains("declare a dependency")
+    );
+    outputs.insert("mid".into(), directory("out/child"));
+    assert!(
+        warn.inputs("other", &outputs)
+            .unwrap_err()
+            .to_string()
+            .contains("compatible parent")
+    );
     Ok(())
 }
 

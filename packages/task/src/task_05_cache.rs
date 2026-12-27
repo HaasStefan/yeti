@@ -76,6 +76,8 @@ struct Record {
     inputs: Vec<Observation>,
     final_listings: Vec<Observation>,
     outputs: BTreeMap<String, Node>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    superseded: BTreeSet<String>,
     ignore_paths: BTreeSet<String>,
 }
 
@@ -140,8 +142,9 @@ impl Record {
 
     fn affected(&self, input: &Observation) -> bool {
         self.outputs.contains_key(&input.path)
+            || self.superseded.contains(&input.path)
             || (input.kind == Access::Enumerate
-                && self.outputs.keys().any(|path| {
+                && self.outputs.keys().chain(&self.superseded).any(|path| {
                     path.rsplit_once('/').map_or(".", |(parent, _)| parent) == input.path
                 }))
     }
@@ -229,6 +232,7 @@ impl Cache {
             inputs: Vec::new(),
             final_listings: Vec::new(),
             outputs: BTreeMap::new(),
+            superseded: BTreeSet::new(),
             ignore_paths,
         };
         let mut changes = BTreeMap::new();

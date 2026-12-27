@@ -177,6 +177,7 @@ impl Manifest {
             final_listings: self.final_listings.clone(),
             ignore_paths: self.ignore_paths.iter().cloned().collect(),
             outputs: BTreeMap::new(),
+            superseded: BTreeSet::new(),
         };
         exclusions(&record.ignore_paths)?;
         ensure!(
@@ -492,6 +493,47 @@ impl Hit {
 }
 
 impl Cache {
+    pub fn publish_ordered_at(
+        &self,
+        root: &Path,
+        mut entries: Vec<Pending>,
+        owners: &BTreeMap<String, String>,
+    ) -> Result<()> {
+        self.view(root)?;
+        let workspace = Workspace::open(root)?;
+        let mut claimed = BTreeSet::new();
+        for entry in &mut entries {
+            let record = &mut entry.record;
+            for path in record.outputs.keys() {
+                let owner = owners
+                    .get(path)
+                    .with_context(|| format!("missing final CI writer: {path}"))?;
+                if owner == &record.task {
+                    claimed.insert(path.clone());
+                } else {
+                    record.superseded.insert(path.clone());
+                }
+            }
+            record
+                .outputs
+                .retain(|path, _| !record.superseded.contains(path));
+            record
+                .final_listings
+                .retain(|listing| !record.superseded.contains(&listing.path));
+            let parents: BTreeSet<_> = record.superseded.iter().map(|p| split(p).0).collect();
+            for listing in &mut record.final_listings {
+                if parents.contains(listing.path.as_str()) {
+                    *listing = workspace.observe(&listing.path, Access::Enumerate, false)?;
+                }
+            }
+        }
+        ensure!(
+            claimed.len() == owners.len(),
+            "unknown final CI writer or output"
+        );
+        self.publish_at(root, entries, false)
+    }
+
     pub fn publish_at(
         &self,
         root: &Path,

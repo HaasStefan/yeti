@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
@@ -291,5 +292,56 @@ fn ci_01_publishes_only_verified_final_views() -> Result<()> {
             .writers()?
             .is_empty()
     );
+    Ok(())
+}
+
+#[test]
+fn ci_01_ordered_warnings_keep_only_final_writer_evidence() -> Result<()> {
+    let state = tempdir_in(".")?;
+    let result = workspace()?;
+    let root = result.path();
+    let cache = Cache::open(state.path(), "web")?;
+    let stage = || -> Result<Vec<Pending>> {
+        let first = workspace()?;
+        let source = first.path();
+        let mut inputs = vec![
+            observe(source, "source", Access::Read)?,
+            observe(source, "old", Access::Read)?,
+            observe(source, ".", Access::Enumerate)?,
+        ];
+        fs::write(source.join("old"), "generated")?;
+        fs::write(source.join("unchanged"), "other")?;
+        for path in ["old", "unchanged"] {
+            inputs.push(observe(source, path, Access::Write)?);
+        }
+        let generated = cache.stage(source, "first", "generator", &inputs)?;
+        let before = observe(source, "old", Access::Read)?;
+        fs::remove_file(source.join("old"))?;
+        let delete = observe(source, "old", Access::Delete)?;
+        let last = cache.stage(source, "last", "cleanup", &[before, delete])?;
+        Ok(vec![last, generated])
+    };
+    let mut owners = BTreeMap::from([
+        ("old".to_owned(), "cleanup".to_owned()),
+        ("unchanged".to_owned(), "generator".to_owned()),
+    ]);
+    fs::write(root.join("unchanged"), "other")?;
+    assert!(cache.publish_ordered_at(root, stage()?, &owners).is_err());
+    fs::remove_file(root.join("old"))?;
+    owners.insert("old".into(), "unobserved".into());
+    assert!(cache.publish_ordered_at(root, stage()?, &owners).is_err());
+    let view = Cache::open_for(state.path(), "web", root)?;
+    assert!(view.writers()?.is_empty());
+    owners.insert("old".into(), "cleanup".into());
+    cache.publish_ordered_at(root, stage()?, &owners)?;
+    assert_eq!(view.writers()?, owners);
+    view.verify_writer(root, "old", "last")?;
+    view.verify_writer(root, "unchanged", "first")?;
+    assert_eq!(view.inventory(0, 10)?["entryCount"], 0);
+    fs::write(root.join("unexpected"), "new listing member")?;
+    assert!(view.verify_writer(root, "unchanged", "first").is_err());
+    fs::remove_file(root.join("unexpected"))?;
+    fs::write(root.join("source"), "edited")?;
+    assert!(view.verify_writer(root, "unchanged", "first").is_err());
     Ok(())
 }

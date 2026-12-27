@@ -43,6 +43,8 @@ pub(super) struct Journal<'a> {
     warnings: BTreeSet<String>,
     active: BTreeMap<AttemptKey, Attempt>,
     workers: BTreeMap<String, Usage>,
+    misses: BTreeMap<String, u64>,
+    failure_code: Option<String>,
 }
 
 impl<'a> Journal<'a> {
@@ -54,6 +56,8 @@ impl<'a> Journal<'a> {
             warnings: BTreeSet::new(),
             active: BTreeMap::new(),
             workers: BTreeMap::new(),
+            misses: BTreeMap::new(),
+            failure_code: None,
         }
     }
 
@@ -68,6 +72,12 @@ impl<'a> Journal<'a> {
     pub fn retained(&mut self, error: &anyhow::Error) {
         if let Some(view) = error.downcast_ref::<crate::ci_01_worker::RetainedView>() {
             self.warnings.insert(view.to_string());
+        }
+    }
+
+    pub fn worker_failure(&mut self, category: &str) {
+        if crate::ci_01_worker::safe_category(category) {
+            self.failure_code = Some(category.to_owned());
         }
     }
 
@@ -144,7 +154,8 @@ impl<'a> Journal<'a> {
         }
     }
 
-    pub fn hit(&self, id: &str, source: &str, start_ms: u64, strong: &str) -> Result<()> {
+    pub fn hit(&self, id: &str, source: &str, start: Instant, strong: &str) -> Result<()> {
+        let start_ms = start.saturating_duration_since(self.clock).as_millis() as u64;
         let mut attempt = self.attempt(id, 1, "hit", start_ms);
         attempt.state = "succeeded".into();
         attempt.end_ms = Some(self.elapsed());
@@ -163,11 +174,15 @@ impl<'a> Journal<'a> {
         )
     }
 
-    pub fn assigned(&mut self, lease: &Lease, enabled: bool, lookup: Option<u64>) -> Result<()> {
+    pub fn miss(&mut self, id: &str, elapsed: u64) {
+        self.misses.insert(id.into(), elapsed);
+    }
+
+    pub fn assigned(&mut self, lease: &Lease, enabled: bool) -> Result<()> {
         let key = &lease.key;
         let decision = if enabled { "miss" } else { "bypass" };
         let now = self.elapsed();
-        let attempt = self.attempt(&key.task_id, key.attempt, decision, lookup.unwrap_or(now));
+        let attempt = self.attempt(&key.task_id, key.attempt, decision, now);
         let worker = self
             .workers
             .get_mut(&key.worker_id)
@@ -179,7 +194,17 @@ impl<'a> Journal<'a> {
         self.store.record(&attempt)?;
         self.active.insert(key.clone(), attempt);
         self.event(key, "assigned", json!(lease.reservation))?;
-        self.event(key, "cache", json!({"decision":decision,"source":null}))
+        let lookup_ms = self
+            .misses
+            .get(&key.task_id)
+            .filter(|_| key.attempt == 1)
+            .copied()
+            .unwrap_or_default();
+        self.event(
+            key,
+            "cache",
+            json!({"decision":decision,"source":null,"lookupMs":lookup_ms}),
+        )
     }
 
     pub fn completed(
@@ -201,16 +226,21 @@ impl<'a> Journal<'a> {
         .into();
         if let Some(reply) = result {
             if let Some(error) = &reply.error {
-                if error.code == "ci_stage"
-                    && error
+                if matches!(error.code.as_str(), "ci_stage" | "ci_execution") {
+                    self.worker_failure(&error.message);
+                    if let Some(category) = &self.failure_code {
+                        attempt.reason = Some(category.clone());
+                    }
+                    if error
                         .action
                         .strip_prefix("inspect retained private view ci-")
                         .is_some_and(|name| {
                             name.len() == 32 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
                         })
-                {
-                    self.warnings
-                        .insert(format!("{}: {}", key.worker_id, error.action));
+                    {
+                        self.warnings
+                            .insert(format!("{}: {}", key.worker_id, error.action));
+                    }
                 }
             }
             attempt.exit_code = Some(reply.exit_code);
@@ -259,7 +289,7 @@ impl<'a> Journal<'a> {
             self.warn(warning);
         }
         let error = outcome.err().map(|cause| Diagnostic {
-            code: "ci_run_failed".into(),
+            code: self.failure_code.take().unwrap_or_else(|| "ci_run_failed".into()),
             message: redact(&self.run.graph, &cause.to_string()),
             action: "Check the failed task, worker capacity and guest settings. Retry from a clean commit.".into(),
         });
@@ -299,7 +329,7 @@ impl<'a> Journal<'a> {
             .filter(|task| results.keys.conditional.contains(&task.id))
             .map(|task| &task.id)
             .collect();
-        let chain = results.plan.critical_chain_ms(&attempts);
+        let chain = results.plan.timed_chain(&attempts, &self.misses);
         let attempts: Vec<_> = attempts
             .into_iter()
             .map(|attempt| {

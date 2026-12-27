@@ -137,7 +137,12 @@ fn execute(arguments: &[OsString]) -> Result<Value, Failure> {
         }
         ("stop", []) => Action::Stop,
         ("start", []) => Action::Start,
-        ("rebuild", []) => Action::Rebuild { image },
+        ("rebuild", []) => {
+            let repo = root()?;
+            let config = con_03_config::read(&repo)?;
+            return yeti_containers::manage(&repo, name, Action::Rebuild { image, config })
+                .map_err(Failure::host);
+        }
         ("destroy", []) => Action::Destroy,
         _ => {
             let exchange = con_04_exchange::parse(op, args)?;

@@ -17,7 +17,7 @@ pub const COMMANDS: [(&str, &str, &str); 10] = [
     (
         "rebuild",
         "yeti rebuild [--name NAME] [--image DIR]",
-        "yeti rebuild --name review",
+        "yeti rebuild --name review --image /trusted/image",
     ),
     (
         "destroy",
@@ -47,7 +47,7 @@ pub const COMMANDS: [(&str, &str, &str); 10] = [
 ];
 
 pub fn commands() -> Map<String, Value> {
-    COMMANDS
+    let mut commands: Map<String, Value> = COMMANDS
         .iter()
         .map(|&(op, usage, example)| {
             (
@@ -55,7 +55,14 @@ pub fn commands() -> Map<String, Value> {
                 json!({"usage":usage, "example":example, "mutates":op != "containers"}),
             )
         })
-        .collect()
+        .collect();
+    commands["start"]["description"] = json!(
+        "Start with the recorded image and settings. Ignore YETI_IMAGE_DIR and .yeti/container.json."
+    );
+    commands["rebuild"]["description"] = json!(
+        "Read .yeti/container.json again. Apply cpus, memoryMiB and packages with a matching image. Keep diskGiB unchanged. Do not import Git changes."
+    );
+    commands
 }
 
 pub fn defaults() -> Value {
@@ -136,7 +143,7 @@ fn request(op: &str) -> Value {
     }
     if matches!(op, "up" | "rebuild") {
         fields["image"] = json!({"type":"string", "minLength":1, "not":{"pattern":r"^-|\u0000"},
-            "description":"Trusted image directory outside the checkout. Set YETI_IMAGE_DIR to supply a default."});
+            "description":"Trusted image directory outside the checkout. If omitted, use YETI_IMAGE_DIR, then the recorded path if available."});
     }
     if op == "up" {
         fields["accel"] = json!({"enum":ACCELERATORS, "default":"auto"});
@@ -224,6 +231,9 @@ pub fn catalog() -> Value {
     let mut commands = commands();
     for (op, command) in &mut commands {
         command["request"] = request(op);
+        if let Some(description) = command.get("description").cloned() {
+            command["request"]["description"] = description;
+        }
         command["response"] = response(op, &errors);
     }
     json!({

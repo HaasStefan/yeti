@@ -36,6 +36,17 @@ fn con_03_offline_catalog() {
         assert_eq!(cmd["request"]["properties"]["op"]["const"], op);
         assert_eq!(cmd["response"]["oneOf"].as_array().unwrap().len(), 2);
     }
+    for op in ["start", "rebuild"] {
+        let request = &catalog["commands"][op]["request"];
+        assert_eq!(
+            request["description"],
+            help["data"]["commands"][op]["description"]
+        );
+        assert_eq!(
+            request["properties"].get("image").is_some(),
+            op == "rebuild"
+        );
+    }
     assert_eq!(
         fixture.run(&["schema"], 0)["data"]["commands"]
             .as_object()
@@ -92,11 +103,34 @@ fn con_03_config_before_host_changes() {
 }
 
 #[test]
+fn con_03_rebuild_validates_current_settings_but_start_uses_saved_settings() {
+    let fixture = Fixture::new();
+    let dir = fixture.repo.join(".yeti");
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("container.json");
+    fs::write(&config, r#"{"version":1,"memoryMiB":128}"#).unwrap();
+    let args = ["rebuild", "--name", "review", "--image", "replacement"];
+    let failure = fixture.run(&args, 2);
+    assert_eq!(failure["error"], "invalid");
+    assert!(failure["message"].as_str().unwrap().contains("memoryMiB"));
+    assert!(!fixture.home.exists());
+    let start = fixture.run(&["start", "--name", "review"], 4);
+    assert_eq!(start["error"], "not_found");
+    fs::write(
+        &config,
+        r#"{"version":1,"cpus":4,"memoryMiB":4096,"packages":["jq"]}"#,
+    )
+    .unwrap();
+    assert_eq!(fixture.run(&args, 4)["error"], "not_found");
+}
+
+#[test]
 fn con_03_lifecycle_without_image() {
     let fixture = Fixture::new();
     for args in [
         &["containers", "--name", "other"][..],
         &["start", "--name", "../bad"],
+        &["start", "--image", "other"],
         &["stop", "--name", "x", "--name", "x"],
         &["up", "--accel", "other"],
         &["up", "--image", "--include-dirty"],

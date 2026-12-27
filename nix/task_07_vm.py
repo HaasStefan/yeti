@@ -43,13 +43,12 @@ def run(path: str, decision: str, flags: str = "") -> str:
     return result["runId"]
 
 
-def repository_check(path: str, phase: str, formatting: str, dashboard: str) -> str:
+def repository_check(path: str, phase: str, expected: dict[str, str]) -> str:
     result = task(path, "run")
     assert result["state"] == "succeeded" and not result["warnings"], result
     attempts = result["attempts"]
     decisions = {a["taskId"]: a["cache"] for a in attempts}
-    expected = {"rust:fmt": formatting, "dashboard:test": dashboard}
-    assert len(attempts) == 2 and decisions == expected, attempts
+    assert len(attempts) == len(expected) and decisions == expected, attempts
     for attempt in attempts:
         assert attempt["state"] == "succeeded" and attempt["attempt"] == 1, attempt
         if attempt["cache"] == "hit":
@@ -430,33 +429,52 @@ with subtest("fact_02_yeti_self_test"):
     for view in (original, edited):
         assert inside(view, "git rev-parse HEAD").strip() == snapshot
         assert not inside(view, status)
+    metadata = json.loads(inside(original, "cargo metadata --offline --locked --no-deps --format-version=1"))
+    expected_checks = {
+        f"rust:fmt:{p['name']}": (p["name"], "lint")
+        for p in metadata["packages"]
+        if any({"lib", "bin"}.intersection(t["kind"]) for t in p["targets"])
+    }
+    affected = "rust:fmt:yeti-task"
+    assert {affected, "rust:fmt:yeti-ci"} <= expected_checks.keys(), expected_checks
+    expected_checks["dashboard:test"] = ("yeti-task", "test")
     checks = task(original, "graph")["tasks"]
-    assert {t["id"]: t["kind"] for t in checks} == {"rust:fmt": "lint", "dashboard:test": "test"}
+    assert {t["id"]: (t["package"], t["kind"]) for t in checks} == expected_checks, checks
+    assert all(not t["deps"] for t in checks), checks
     assert not task(original, "history")["runs"]
-    initial = repository_check(original, "cold", "miss", "miss")
-    logs = task(original, f"logs {initial}")["logs"]
+    initial = repository_check(original, "cold", dict.fromkeys(expected_checks, "miss"))
+    logs = task(original, f"logs {initial} --limit 100")["logs"]
     tap = next(log["stdout"] for log in logs if log["taskId"] == "dashboard:test")
-    for case in ("task_02_workers", "task_02_log_groups", "task_02_theme"):
+    for case in (
+        "task_02_activity",
+        "task_02_workers",
+        "task_02_log_groups",
+        "task_02_theme",
+        "task_08_cache_view",
+        "wt_03_inventory",
+    ):
         assert re.search(rf"^ok \d+ - {case}\b", tap, re.MULTILINE), case
-    replay_id = repository_check(edited, "second worktree", "hit", "hit")
-    replay_logs = task(edited, f"logs {replay_id}")["logs"]
-    assert len(replay_logs) == 2 and not any(log["stdout"] or log["stderr"] for log in replay_logs)
+    hits = dict.fromkeys(expected_checks, "hit")
+    replay_id = repository_check(edited, "second worktree", hits)
+    replay_logs = task(edited, f"logs {replay_id} --limit 100")["logs"]
+    assert len(replay_logs) == len(hits) and {log["taskId"] for log in replay_logs} == hits.keys()
+    assert not any(log["stdout"] or log["stderr"] for log in replay_logs)
     rust = "packages/task/src/lib.rs"
     inside(edited, f"printf '\\npub fn fact_02_probe() {{}}\\n' >> {rust}")
-    repository_check(edited, "valid edit", "miss", "hit")
+    repository_check(edited, "valid edit", hits | {affected: "miss"})
     inside(edited, f"git restore -- {rust}; printf '\\npub fn fact_02_probe( ){{}}\\n' >> {rust}")
     rejected = task(edited, "run", "failed")
-    assert "rust:fmt" in rejected["message"], rejected
+    assert affected in rejected["message"], rejected
     failed_run = task(edited, "history --limit 1")["runs"][0]
     assert failed_run["state"] == "failed" and failed_run["revision"] == snapshot, failed_run
     failed_id = failed_run["id"]
     attempts = task(edited, f"inspect {failed_id}")["attempts"]
-    (failure,) = [a for a in attempts if a["taskId"] == "rust:fmt"]
+    (failure,) = [a for a in attempts if a["taskId"] == affected]
     assert failure["state"] == "failed" and failure["cache"] == "miss" and failure["exitCode"] == 1
-    logs = task(edited, f"logs {failed_id}")["logs"]
-    diff = next(log for log in logs if log["taskId"] == "rust:fmt")
+    logs = task(edited, f"logs {failed_id} --limit 100")["logs"]
+    diff = next(log for log in logs if log["taskId"] == affected)
     assert re.search(rf"Diff in .*{re.escape(rust)}:", diff["stdout"] + diff["stderr"])
-    print(f"FACT-02 expected rust:fmt failure: {rust} exit=1 run={failed_id}")
+    print(f"FACT-02 expected {affected} failure: {rust} exit=1 run={failed_id}")
     assert inside(edited, status).strip() == f"M {rust}"
     assert not inside(original, status)
     assert inside(original, "git rev-parse HEAD").strip() == snapshot

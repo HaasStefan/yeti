@@ -31,7 +31,8 @@ Follow the [root instructions](../AGENTS.md). Read
   use the Git flake source in `task_07_vm.nix`. Keep the checkout
   revision separate from the new guest commit. Check the
   `fact_02_yeti_self_test` log in `.#task_07_vm` for the cold run,
-  replay, selective rerun and expected formatting failure.
+  replay, selective rerun and expected formatting failure. Compare
+  the package checks with `cargo metadata --no-deps --offline --locked --format-version=1`.
 - Run `nix build --no-update-lock-file --no-link -L .#ci_01_vm` for
   [CI-01](../docs/specs/factory.md#ci-01-distributed-guest-checks).
   Check the identity inputs in `ci_01_guest.nix` and the guest roles

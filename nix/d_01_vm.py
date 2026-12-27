@@ -133,6 +133,79 @@ with subtest("cli_01_invalid_and_denied"):
     cli("alice", "create other main wrong", "denied")
     assert cli("alice", "list") == []
 
+with subtest("d_01_concurrent_create"):
+    race = as_agent(
+        "alice",
+        """
+        cd /home/alice
+        mkfifo gate1 gate2
+        trap 'rm -f gate1 gate2 reply1 reply2' EXIT
+        (read -r start <gate1; exec yeti create demo main race) >reply1 &
+        first=$!
+        (read -r start <gate2; exec yeti create demo main race) >reply2 &
+        second=$!
+        exec 3>gate1 4>gate2
+        echo go >&3
+        echo go >&4
+        for child in "$first" "$second"; do
+            status=0
+            wait "$child" || status=$?
+            echo "$status"
+        done
+        cat reply1 reply2
+        """,
+    )
+    lines = machine.succeed(race, timeout=timeout).splitlines()
+    assert len(lines) == 4, lines
+    replies = {int(lines[i]): json.loads(lines[i + 2]) for i in range(2)}
+    assert set(replies) == {0, 5}, replies
+    assert replies[5]["ok"] is False and replies[5]["error"] == "conflict", replies
+    winner = cli("alice", "inspect race")
+    assert replies[0] == {"ok": True, "data": winner}
+    assert winner["state"] == "ready" and winner["commit"] == original, winner
+    assert winner["name"] == "race" and winner["repo"] == "demo", winner
+    assert cli("alice", "list") == [winner]
+    assert inside("alice", winner["path"], "git status --porcelain") == ""
+    assert cli("alice", "remove race") == {"name": "race", "retained_path": None}
+    assert cli("alice", "list") == []
+
+with subtest("d_01_disk_full_retention_retry"):
+    disk = "/dev/disk/by-id/virtio-yeti-data"
+    machine.succeed(
+        f'test "$(findmnt -n -t ext4 -o SOURCE --mountpoint {root})" -ef {disk}',
+        f'test "$(blockdev --getsize64 {disk})" -eq 1073741824',
+    )
+    full = create("alice", "full", original)
+    inside(
+        "alice",
+        full,
+        "echo edited > data && dd if=/dev/zero of=payload bs=1M count=64 conv=fsync status=none",
+    )
+    before = inside("alice", full, "sha256sum data payload")
+    free, size = map(int, machine.succeed(f"stat -f -c '%f %S' {root}").split())
+    reserve = free * size - 32 * 1024**2
+    assert 0 < reserve < 1024**3, reserve
+    ballast = f"{root}/retention-reserve"
+    try:
+        machine.succeed(f"fallocate -l {reserve} {ballast}")
+        cli("alice", "remove full --retain", "failed")
+        machine.wait_until_succeeds(
+            "journalctl -b -u yetid.service --no-pager -o cat | grep -F 'os error 28'",
+            timeout=timeout,
+        )
+    finally:
+        machine.succeed(f"rm -f {ballast}", f"sync -f {root}")
+    assert cli("alice", "inspect full")["path"] == full
+    assert inside("alice", full, "sha256sum data payload") == before
+    assert machine.succeed(f"ls -A {root}/saved/1001").strip() == ""
+    assert machine.succeed(f"ls -A {root}/staging").strip() == ""
+    recovered = cli("alice", "remove full --retain")["retained_path"]
+    assert recovered.startswith(f"{root}/saved/1001/full-")
+    assert inside("alice", recovered, "sha256sum data payload") == before
+    inside("alice", recovered, "rm payload")
+    machine.succeed(f"test ! -e {full}")
+    assert cli("alice", "list") == []
+
 with subtest("wt_01_shared_commit"):
     alice = create("alice", "same", original)
     assert cli("bob", "list") == []

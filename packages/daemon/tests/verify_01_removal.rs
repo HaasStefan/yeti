@@ -38,6 +38,7 @@ impl Workspace {
                 name: "task".into(),
                 repo: "demo".into(),
                 commit: "a".repeat(40),
+                created_ms: None,
                 phase: Phase::Ready,
                 baseline: Some("b".repeat(64)),
                 retain: false,

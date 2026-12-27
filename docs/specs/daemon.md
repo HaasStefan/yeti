@@ -81,9 +81,10 @@ Use three additional version 1 operations on the local socket. They
 do not change the CLI catalog or the workspace record in CLI replies.
 `active` is the stable registry ID of the dashboard's ready view, not
 its name. IDs use the workspace name syntax. Under the service lock,
-look up this ID for the peer UID. Require Ready and a current grant for
-its repository. Otherwise return `denied`. Keep the lock for the whole
-operation. Never accept a path, repository or owner in these requests.
+look up this ID for the peer UID. Require Ready, a verified live view
+and a current repository grant. Otherwise return `denied`. Keep the lock
+for the whole operation. Never accept a path, repository or owner in
+these requests.
 
 | Operation | Fields | Success data |
 | --- | --- | --- |
@@ -105,9 +106,10 @@ private `.git`) and `work` below the record's layers. For shared bytes,
 use `tree` and `objects` once per distinct pinned base in the list.
 Exclude aliases, lower mounts, merged views, retained copies and service
 metadata. Never follow links or cross mounts. These are live estimates,
-not a guarantee of space reclaimed. Bound the walk by depth, entry count
-and elapsed time. If a walk fails or exceeds a limit, return null for
-the affected measurement, not a partial sum.
+not a guarantee of space reclaimed. Limit a request to 250,000 entries
+and a depth of 128 below each root. Stop starting new entries after one
+second. If a walk fails or exceeds a limit, return null for the affected
+measurement, not a partial sum.
 
 For removal, match the target name in the same user and repository.
 Return `not_found` for a missing or foreign target. Require the exact
@@ -223,6 +225,12 @@ Expect the tests to reject malformed records and retention downgrades.
 Check that a second record keeps the base pinned. Read the retained
 index and history after deletion of the original test store. These tests
 do not mount a view.
+
+Run `cargo test --locked -p yeti-protocol -p yeti-cli`. For WT-03, check
+the frame scope, timestamp round trip, missing legacy time and stale
+removal identity. On Linux, check sparse files, hard links, symbolic
+links and partial storage failures. Use the
+[guest checks](task-project.md#acceptance-checks) for live views.
 
 ## VM checks
 

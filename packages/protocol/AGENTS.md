@@ -15,3 +15,7 @@ Run `cargo test --locked -p yeti-protocol -p yeti-cli`. Test the bytes
 from a peer as well as requests from the CLI. Include incomplete lines,
 unknown fields and invalid replies. Check both ends before you change
 the protocol version.
+
+Check [WT-03](../../docs/specs/daemon.md#wt-03-dashboard-worktrees) in
+`tests/wt_03_worktrees.rs`. Compare the dashboard frames with the
+unchanged CLI catalog and the [project API](../../docs/specs/task-api.md#worktrees).

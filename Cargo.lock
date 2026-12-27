@@ -638,6 +638,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "libc",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -682,6 +683,7 @@ dependencies = [
  "tempfile",
  "tiny_http",
  "unicode-normalization",
+ "yeti-protocol",
 ]
 
 [[package]]

@@ -1,18 +1,19 @@
 # FACT-01: Software factory
 
-[Feature map](../feature-map.md) · In progress · [#15](https://github.com/HaasStefan/yeti/issues/15)
+[Feature map](../feature-map.md) · Implemented · [#15](https://github.com/HaasStefan/yeti/issues/15)
 
 The software factory builds and tests Yeti from the same inputs locally
-and in GitHub Actions. These are acceptance criteria, not test results.
+and in GitHub Actions. The [runtime build and tests](https://github.com/HaasStefan/yeti/actions/runs/52116534939)
+passed at `46c8008`. This run did not measure performance.
 The first release targets NixOS on `x86_64-linux`. Do not use Docker.
 
 ## Inputs and checks
 
 Use one root Nix flake as the build entry point. Commit `flake.lock` to
 pin Nixpkgs, the source of the Rust tools and machine packages. Use one
-Cargo workspace. Keep the Rust crates in `packages/cli`, `packages/daemon`,
-`packages/protocol` and `packages/worktree`. Use relative paths in the
-root `Cargo.toml`. Include `packages/` in the Nix build inputs.
+Cargo workspace. Keep the runtime crates in `packages/` and the
+`yeti-bench` runner in `benchmarks/`. Use relative paths in the root
+`Cargo.toml`. Include both directories in the Nix build inputs.
 Commit `Cargo.lock` to fix the Rust dependency versions.
 Reject missing or stale locks. Change pins only in a reviewed update.
 
@@ -39,7 +40,8 @@ Expect exit status zero only if all of these checks pass:
    Treat each warning as an error.
 3. Run `cargo test --locked --workspace` for unit and integration tests.
 4. Build the whole workspace from the locked inputs. Install the
-   command-line interface (CLI) and daemon in the Yeti package.
+   command-line interface (CLI) and daemon in the Yeti package. Keep
+   `yeti-bench` in a separate output.
 5. Boot the [ENV-01 virtual machines](environment.md) (VMs) with Linux
    Kernel-based Virtual Machine (KVM). Use the packaged CLI. Verify that
    only the extended machine has the extra tool.
@@ -64,15 +66,36 @@ to check their results.
 
 ## GitHub Actions and failures
 
-Run the same checks on each pull request and each push to `main`.
-Give pull requests read-only repository access. Require a Linux runner
-with KVM access for the VM test. Fail if the builder cannot use
-`/dev/kvm`. Do not skip the test or use software emulation.
+The [factory workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml)
+runs the same checks on each pull request and each push to `main`.
+The factory and benchmark jobs use `ubuntu-24.04` runners with
+read-only repository access. Fail if the builder cannot use `/dev/kvm`.
+Do not skip the test or use software emulation.
 
 Record the commit, input revisions, command, tool versions and failed
 step. Keep the VM and service logs. On failure, inspect the first failed
 step. Restore the reviewed locks, correct the prerequisite or fix the
 code. Run the full check again.
+
+## Benchmark reports
+
+The separate [benchmark workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/benchmarks.yml)
+compares Git linked worktrees with Yeti. Pull requests run a small
+smoke check. Each push to `main` and each manual run starts the full
+[PERF-01 comparison](storage.md): three trials per method with 1, 2 and
+16 live workspaces. The smoke check cannot replace a full run.
+
+To run a comparison, use a clean Git checkout on a KVM builder.
+Run `nix build --no-update-lock-file -L .#perf_01_smoke` for two records
+or `nix build --no-update-lock-file -L .#perf_01_full` for 18. The Nix
+driver starts a fresh VM with a new ext4 disk for each record. `yeti-bench`
+checks the records and writes `result/summary.json`.
+
+For each push to `main`, open the [Actions run](https://github.com/HaasStefan/yeti/actions/workflows/benchmarks.yml)
+for that commit. Read the job summary. After validation, download
+`perf-01-full-<commit>-<attempt>` for `records/` and `summary.json`.
+Actions keeps the report for 30 days. If the comparison fails, check
+the job log and the `perf-01-logs-*` artifact, when available.
 
 ## Release decision
 
@@ -84,10 +107,9 @@ removal, restart, recovery, retention and cleanup.
 
 Follow the public guide from a clean checkout through service startup
 and a CLI request. Record the result and the machine extension steps.
-After service integration, run the full [large repository benchmark](storage.md)
-automatically on `main`. Compare Git with Yeti. Require the report for
-the release commit before release. Do not require the full run on every
-pull request. The service VM does not run the benchmark.
+Keep the full benchmark report for the release commit. Check that
+`conditions.revision` matches that commit and `conditions.profile` is
+`full`. Reject missing or invalid results. Do not require a speedup.
 
 Report remaining research separately. Do not require
 [eBPF observation](observation.md) or

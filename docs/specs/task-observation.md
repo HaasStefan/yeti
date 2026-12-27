@@ -42,6 +42,13 @@ or `EXDEV`, it copied no bytes. Keep the observed opens. Do not infer a
 read or write from that failed copy. Observe any fallback reads and
 writes normally. Reject other errors for a workspace copy.
 
+Shells and Node.js can query terminal attributes on standard streams
+and redirected files. Check the Linux 32-bit `ioctl` request number and
+the kernel result. Accept `ENOTTY` for known terminal queries. Do not
+record a failed terminal query as file access. Do not mount a terminal
+or accept unknown device requests. Record successful byte-count queries
+on workspace files as metadata checks.
+
 Return normalized [observations](task-runtime.md#records) relative to
 `/workspace`. Count successful read opens as inputs, even without a later
 read. Include metadata probes, absent paths, enumeration, creation,

@@ -10,6 +10,7 @@ use super::JAIL;
 
 pub(super) const WATCH: &[i64] = &[
     SYS_execve,
+    SYS_ioctl,
     SYS_openat,
     SYS_newfstatat,
     SYS_statx,
@@ -69,13 +70,6 @@ pub(super) fn permit(nr: i64, a: [u64; 6]) -> Result<()> {
         SYS_socket | SYS_socketpair => {
             ensure!(a[0] as i32 == AF_UNIX, "unsupported network access")
         }
-        SYS_ioctl => ensure!(
-            matches!(
-                a[1] as c_ulong,
-                TCGETS | TIOCGWINSZ | TIOCGPGRP | FIONREAD | FIONBIO | FIOCLEX | FIONCLEX
-            ),
-            "unsupported device operation"
-        ),
         SYS_clone => ensure!(
             a[0] & (CLONE_UNTRACED
                 | CLONE_NEWUSER
@@ -268,9 +262,34 @@ pub(super) struct Operation {
     pub nr: i64,
     paths: Vec<(String, &'static str)>,
     opened: Option<String>,
+    terminal_query: bool,
 }
 
 impl Operation {
+    fn ioctl(request: u64, path: Option<String>) -> Result<Self> {
+        let request = c_ulong::from(request as u32);
+        let mut paths = Vec::new();
+        let terminal_query = match request {
+            TCGETS | TCGETS2 | TCGETA | TIOCGWINSZ | TIOCGPGRP | TIOCGSID | TIOCGETD | TIOCGPTN => {
+                true
+            }
+            FIONBIO | FIOCLEX | FIONCLEX => false,
+            FIONREAD => {
+                if let Some(path) = path {
+                    paths.push((path, "metadata"));
+                }
+                false
+            }
+            _ => bail!("unsupported device operation {request:#x}"),
+        };
+        Ok(Self {
+            nr: SYS_ioctl,
+            paths,
+            opened: None,
+            terminal_query,
+        })
+    }
+
     pub fn begin(pid: i32, nr: i64, a: [u64; 6]) -> Result<Self> {
         let at = |fd: i32, addr: u64| -> Result<Option<String>> {
             let name = if addr == 0 {
@@ -311,6 +330,7 @@ impl Operation {
             Ok(())
         };
         match nr {
+            SYS_ioctl => return Self::ioctl(a[1], fd(0)?),
             SYS_execve => add(path()?, "read"),
             SYS_openat => open(relative()?, a[2] as i32)?,
             SYS_newfstatat | SYS_statx | SYS_faccessat | SYS_faccessat2 | SYS_readlinkat => {
@@ -356,7 +376,12 @@ impl Operation {
             }
             _ => bail!("unclassified file operation"),
         }
-        Ok(Self { nr, paths, opened })
+        Ok(Self {
+            nr,
+            paths,
+            opened,
+            terminal_query: false,
+        })
     }
 
     pub fn finish(
@@ -365,7 +390,12 @@ impl Operation {
         ret: i64,
         events: &mut Vec<(String, &'static str)>,
     ) -> Result<()> {
-        if ret >= 0 {
+        if self.terminal_query {
+            ensure!(
+                ret == -i64::from(ENOTTY),
+                "unexpected terminal query outcome {ret}"
+            );
+        } else if ret >= 0 {
             if let Some(path) = self.opened {
                 ensure!(
                     normalize(&descriptor(pid, ret as i32)?)? == Some(path),
@@ -418,6 +448,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn task_04_shell_terminal_queries_on_non_terminals() -> Result<()> {
+        let mut events = Vec::new();
+        for request in [
+            TCGETS,
+            TCGETS2,
+            TIOCGWINSZ,
+            TIOCGPGRP,
+            TCGETS2 | 0xffff_ffff_0000_0000,
+        ] {
+            for path in [None, Some("redirected".into())] {
+                Operation::ioctl(request, path)?.finish(0, -i64::from(ENOTTY), &mut events)?;
+            }
+        }
+        assert!(events.is_empty());
+        assert!(
+            Operation::ioctl(TCGETS2, None)?
+                .finish(0, 0, &mut events)
+                .is_err()
+        );
+        assert!(Operation::ioctl(TCSETS, None).is_err());
+        assert!(Operation::ioctl(FICLONE, Some("artifact".into())).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn task_04_node_stream_controls_are_not_workspace_writes() -> Result<()> {
+        let mut events = Vec::new();
+        for request in [FIONBIO, FIOCLEX, FIONCLEX, FIONREAD] {
+            Operation::ioctl(request, None)?.finish(0, 0, &mut events)?;
+        }
+        assert!(events.is_empty());
+        Operation::ioctl(FIONREAD, Some("input".into()))?.finish(0, 0, &mut events)?;
+        assert_eq!(events, [("input".into(), "metadata")]);
+        Ok(())
+    }
+
+    #[test]
     fn task_04_two_path_copy_ebadf_preserves_append_fallback() -> Result<()> {
         let source = ("stamp".to_owned(), "read");
         let destination = ("artifact".to_owned(), "write");
@@ -425,6 +492,7 @@ mod tests {
             nr,
             paths,
             opened: None,
+            terminal_query: false,
         };
         let copy = || {
             call(
@@ -456,6 +524,7 @@ mod tests {
             nr: SYS_newfstatat,
             paths: vec![("input".into(), "metadata")],
             opened: None,
+            terminal_query: false,
         };
         let mut events = Vec::new();
         assert!(check().finish(0, -i64::from(EACCES), &mut events).is_err());

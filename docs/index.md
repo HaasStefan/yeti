@@ -195,16 +195,30 @@ We build Yeti the same way. One command runs every check, on your machine and in
 <ul>
 <li>
 
-### Virtual machines, not Docker
+### The task graph is the heart of the build system
 
-Yeti Containers are virtual machines. Each repository runs in a real NixOS system with its own kernel. [Nix pins](./specs/containers.md#con-02-boot-image) what is in it.
+The graph will be the only source of truth for what runs and what must run first. You will [write it in TypeScript](./specs/task.md#task-graph).
 
 </li>
 <li>
 
-### A missing dependency fails the build
+### Missing dependencies fail the build
 
-So do two tasks that write the same file. Yeti Task will stop and [name both](./specs/task.md#file-observation).
+If a task reads a file that another task writes, the graph must say so. If it does not, Yeti Task will stop and [name both tasks](./specs/task.md#file-observation).
+
+</li>
+<li>
+
+### Local and CI are one environment
+
+Agents, developers and CI should build in the same pinned NixOS system. [Yeti Containers](./containers.md) give you that system today, as a virtual machine and not a Docker container. Yeti CI will use it too.
+
+</li>
+<li>
+
+### Never run the same build twice
+
+If no input changed, the result already exists. Yeti Task will [reuse it](./specs/task.md#local-cache) in your other worktrees. Yeti CI will share it between machines.
 
 </li>
 </ul>

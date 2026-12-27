@@ -37,7 +37,9 @@ tool. On the [home page](../index.md), show these sections in this order:
    scale. Include the result for one worktree, where Yeti uses more disk
    than Git.
 5. Two commands with their real one-line replies.
-6. The decisions that Yeti makes for the user.
+6. The opinions of Yeti: the task graph is the heart of the build, missing
+   dependencies fail the build, local work and CI use the same environment
+   and no build runs twice. Say which of these are not built yet.
 7. A footer with the logo and links to the guides.
 
 Show the 3D model only in the first section. Keep it clear of the

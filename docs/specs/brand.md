@@ -64,10 +64,11 @@ For an unknown address, show the number 404 frozen in a block of ice.
 Use a separate image for each theme. Below it, say that the page was not
 found and link to the home page and the user guide.
 
-Only [Task dashboard](task-insights.md#run-dashboard) mockups and charts
-can use other colors to distinguish task names or metadata categories.
-Use the same color for each category in the waterfall and task graph.
-Pair each color with a label or pattern.
+## Task data
+
+In the [Task dashboard](task-insights.md#run-dashboard) and charts,
+reserve category colors for task data. Use the same color for a category
+across views. Pair each color with a label or pattern.
 
 ## Manual checks
 
@@ -89,9 +90,9 @@ themes on a phone and a desktop.
    Expect the frozen 404 image that matches the theme. Select each link.
 6. Check the [feature map](../feature-map.md), code samples, navigation
    and search results. Expect neutral surfaces and readable text.
-7. Compare the waterfall and [task graph](task-insights.md#graph-inspector).
-   Check that each task has the same color in both views for the same
-   grouping. Read both views in grayscale. Expect to identify each task.
+7. Open the [local dashboard](../task.md#open-the-dashboard) on wide and
+   narrow screens. Check the same run in the timeline and graph. Expect
+   consistent category colors and readable tasks and outcomes in grayscale.
 8. Move the pointer over links and buttons. Use Tab to move between
    controls. Check for visible hover and focus indicators. If a check
    fails, correct the style or image and repeat the checks.

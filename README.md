@@ -14,7 +14,7 @@ software factory. It has four parts:
 | --- | --- | --- |
 | [Worktrees](docs/specs/cli.md) | Gives each agent a private Git worktree. All worktrees share one read-only copy of the source. | Runs on NixOS |
 | [Containers](docs/containers.md) | Runs each repository in its own NixOS virtual machine. | Runs on Linux, macOS and Windows |
-| [Task](docs/specs/task.md) | Will watch what each task reads and reuse valid results. | Designed |
+| [Task](docs/task.md) | Runs tasks in the guest and reuses results across worktrees. | In progress. Guest checks pending. |
 | [CI](docs/specs/task.md#distributed-execution) | Will share results with local builds and run tasks on many workers. | Planned |
 
 [Get started on NixOS](docs/getting-started.md) to build the Rust client

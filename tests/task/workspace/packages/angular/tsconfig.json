@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "experimentalDecorators": true, "outDir": "dist" },
+  "angularCompilerOptions": { "strictTemplates": true },
+  "files": ["product-card.ts"]
+}

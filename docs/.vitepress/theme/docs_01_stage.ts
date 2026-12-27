@@ -358,7 +358,6 @@ export function start(root: HTMLElement) {
   const read = () => {
     const h = innerHeight
     target = clamp(-hero.getBoundingClientRect().top / hero.offsetHeight)
-    hero.style.setProperty('--turn', target.toFixed(4))
     const text = scrub.getBoundingClientRect()
     scrub.style.setProperty('--p', clamp((h * 0.86 - text.top) / (h * 0.36 + text.height / 2)).toFixed(4))
     const focus = parts.map((e) => {

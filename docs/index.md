@@ -33,7 +33,7 @@ onUnmounted(() => {
 </div>
 <div class="copy">
 
-# <span class="row"><span>Your agents</span></span> <span class="row"><span>deserve a better</span></span> <span class="row"><span>engineering</span></span> <span class="row"><span>system</span></span> {#top}
+# <span class="row">Your agents</span> <span class="row">deserve a better</span> <span class="row">engineering</span> <span class="row">system</span> {#top}
 
 Hermetic, fast and deterministic environments for the agentic era. Your worktrees, builds and CI in one system.
 

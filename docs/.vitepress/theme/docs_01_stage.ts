@@ -3,7 +3,7 @@ const GRID = 384
 const EXTENT = 1.35
 const UNIT = 212
 const SOFTNESS = 1.6
-const FLAKES = 60
+const FLAKES = 34
 const WIDE = 5.62
 const TALL = 5.95
 
@@ -135,26 +135,62 @@ in vec4 seed;
 uniform vec3 uSnow;
 uniform float uRatio;
 out float vAlpha;
+flat out float vEdge, vKind;
+flat out mat2 vSpin;
+
+mat2 turn(float a) {
+  return mat2(cos(a), sin(a), -sin(a), cos(a));
+}
 
 void main() {
-  float z = seed.z;
-  float fall = uSnow.x * mix(.006, .02, z) + uSnow.y * mix(.04, .22, z);
-  float sway = sin(uSnow.x * .25 + seed.w * 40.) * .006;
+  float z = seed.z * seed.z;
+  float fall = uSnow.x * mix(.006, .016, z) + uSnow.y * mix(.04, .2, z);
+  float sway = sin(uSnow.x * .25 + seed.w * 40.) * .008;
   vec2 p = fract(vec2(seed.x + sway, seed.y - fall)) * 1.06 - .03;
+  float size = mix(9., 19., z);
+  float tilt = 1. + .22 * (.5 + .5 * sin(uSnow.x * .3 + seed.x * 30.));
   gl_Position = vec4(p * 2. - 1., 0., 1.);
-  gl_PointSize = uRatio * mix(1.5, 3.2, z);
-  vAlpha = mix(.2, .5, z) * uSnow.z;
+  gl_PointSize = uRatio * size;
+  vEdge = 1.1 / size;
+  vKind = size < 11. ? 2. : step(.5, fract(seed.w * 13.));
+  vSpin = turn(seed.w * 6.28 + uSnow.x * mix(-.12, .12, seed.x)) * mat2(1., 0., 0., tilt) * turn(seed.x * 6.28);
+  vAlpha = mix(.55, 1., z) * uSnow.z;
 }`
 
 const SNOW_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec3 uFlake;
 in float vAlpha;
+flat in float vEdge, vKind;
+flat in mat2 vSpin;
 out vec4 color;
 
+float needle(vec2 p, float x, vec2 d, float l, float w) {
+  p.x -= x;
+  float t = clamp(dot(p, d), 0., l);
+  return length(p - d * t) - w * (1. - .8 * t / l);
+}
+
 void main() {
-  float a = vAlpha * smoothstep(1., .3, length(gl_PointCoord - .5) * 2.);
-  color = vec4(uFlake * a, a);
+  const vec2 ARM = vec2(1., 0.), BRANCH = vec2(.5, .866);
+  vec2 p = vSpin * (gl_PointCoord * 2. - 1.) * 1.08;
+  float a = mod(atan(p.y, p.x) + .5236, 1.0472) - .5236;
+  vec2 q = length(p) * vec2(cos(a), abs(sin(a)));
+  float core = dot(q, vec2(.866, .5));
+  float d;
+  if (vKind < .5) {
+    d = min(needle(q, 0., ARM, .94, .075), core - .13);
+    d = min(d, needle(q, .32, BRANCH, .24, .05));
+    d = min(d, needle(q, .58, BRANCH, .3, .055));
+  } else if (vKind < 1.5) {
+    d = min(needle(q, 0., ARM, .94, .09), core - .22);
+    d = min(d, needle(q, .5, BRANCH, .34, .06));
+  } else {
+    d = min(needle(q, 0., ARM, .94, .1), core - .16);
+    d = min(d, needle(q, .52, BRANCH, .28, .07));
+  }
+  float c = vAlpha * smoothstep(vEdge, -vEdge * .4, d);
+  color = vec4(uFlake * c, c);
 }`
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -293,9 +329,9 @@ function renderer(canvas: HTMLCanvasElement) {
       gl.useProgram(snow.p)
       gl.bindVertexArray(flakes)
       gl.uniform1f(f.uRatio, ratio)
-      gl.uniform3f(f.uSnow, time, turn, mix(0.8, 0.7, night))
-      gl.uniform3f(f.uFlake, mix(0.68, 1, night), mix(0.76, 1, night), mix(0.84, 1, night))
-      gl.drawArrays(gl.POINTS, 0, FLAKES)
+      gl.uniform3f(f.uSnow, time, turn, mix(0.62, 0.5, night))
+      gl.uniform3f(f.uFlake, mix(0.77, 0.94, night), mix(0.89, 0.98, night), mix(0.97, 1, night))
+      gl.drawArrays(gl.POINTS, 0, Math.round(FLAKES * clamp((canvas.width * canvas.height) / (ratio * ratio * 1.2e6), 0.4, 1)))
     }
   }
 }

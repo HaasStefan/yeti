@@ -47,8 +47,9 @@ and the [feature map](../feature-map.md).
 
 Show the 3D model only in the first section. Keep it clear of the
 headline and keep both buttons on the first screen. Turn it when the reader
-scrolls, not when the pointer moves. Keep the snow slow and sparse.
-Do not animate the text in this section.
+scrolls, not when the pointer moves. Keep the snow slow and sparse and draw
+each flake as a small six-armed crystal. Do not animate the text in this
+section.
 Let scroll highlight the words in section 2 and the parts in section 3.
 Raise the letters of the footer logo as the reader reaches it. Keep the
 other sections still.

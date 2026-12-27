@@ -55,8 +55,9 @@ force a match.
 Give each node a human-readable name in addition to its stable task ID.
 TypeScript resolvers and the DSL can also set the package, kind, tags
 and user-defined labels (a map of string keys to string values). Use
-these fields to query and color tasks in the
-[graph inspector](task-insights.md#graph-inspector) and run timeline.
+these fields to filter tasks. Only the declared `kind` sets the
+[task color](task-insights.md#filters-and-colors). If `kind` is absent,
+use a neutral accent. Show cache replay in solid very light gray.
 
 Store normalized metadata in each run's versioned SQLite graph snapshot.
 Sort and deduplicate tags. Sort labels by key. Exclude secrets. Record
@@ -264,9 +265,10 @@ Use real JavaScript, TypeScript, Angular and React repositories and
 polyglot repositories that build both native code and JavaScript. Pin
 tools and dependencies. Run each build and its tests in the guest.
 
-- Add only the `ts` tag to `web:compile`. Filter and color by that tag
-  in both views. Expect a match only in the new run. With the same inputs
-  and resource history, expect unchanged cache keys and scheduling decisions.
+- Add only the `ts` tag to `web:compile`. Filter by that tag in both
+  waterfalls and the graph. Expect a match only in the new run. With
+  the same inputs and resource history, expect unchanged cache keys,
+  scheduling decisions and task type color.
 - Compare a clean run without cache reuse with a cold run, a repeat run
   and a second worktree at a different host mount path. With the same
   guest path, expect hits and identical bytes, modes and test results.

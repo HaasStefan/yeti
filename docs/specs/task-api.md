@@ -14,6 +14,9 @@ Use URL encoding for query values. Omit optional parameters when unset.
 
 ## Guest forwarding
 
+See the [host results](task-insights.md#host-results) for the native
+bridge checks on Linux, macOS and Windows.
+
 For a direct connection, `yeti task serve` listens on IPv4 loopback.
 For forwarding, the native client binds the host loopback port first.
 The guest bridge sets both `YETI_DASHBOARD_SOCKET` and
@@ -62,6 +65,10 @@ rows when an end time becomes known. Deltas include those changes.
 
 ## Graph
 
+The dashboard uses this endpoint for both waterfalls, matching tasks
+in **Logs** and the selected task's [Dependencies](task-insights.md#graph-inspector).
+Read command output through the [log endpoint](#history).
+
 Send a full query to `POST /api/graph`. For example:
 
 ```json
@@ -89,6 +96,9 @@ Read `{requestId,viewId,snapshotVersion,sequence,nodes,edges,next,empty}`.
 Each node has `id`, `name`, `kind`, `package`, `tags`, `labels`, `state`,
 `cache`, `attempts` (without logs), `rank` (zero-based column), `upstream`
 and `downstream` (immediate neighbor counts before filters).
+Use the snapshot's `kind` for [task colors](task-insights.md#filters-and-colors).
+Custom kinds are valid. A missing kind is neutral. `cache: "hit"`
+indicates a very light gray replay. Filters do not change this mapping.
 Each edge has `from` and `to` task IDs. The page limit
 (default 100, maximum 500) applies separately to nodes and edges. Append
 both lists in order. Edges can reference nodes on other pages. `empty`

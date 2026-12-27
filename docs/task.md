@@ -1,7 +1,7 @@
 # Yeti Task
 
 Run two tasks in a Yeti worktree and reuse the results in another.
-**In progress:** [guest checks are pending](feature-map.md#yeti-task).
+**In progress:** [guest checks are incomplete](feature-map.md#yeti-task).
 The examples show expected results.
 
 ## Define two tasks
@@ -19,8 +19,12 @@ Write the task graph in `.yeti/tasks.ts`:
 
 ```ts
 export default ({ graph, task }) => graph([
-  task({ id: "count", command: ["sh", "-ec", "wc -l < README.md > lines.txt"] }),
-  task({ id: "show", deps: ["count"], command: ["cat", "lines.txt"] })
+  task({
+    id: "count",
+    kind: "build",
+    command: ["sh", "-ec", "wc -l < README.md > lines.txt"]
+  }),
+  task({ id: "show", kind: "report", deps: ["count"], command: ["cat", "lines.txt"] })
 ])
 ```
 
@@ -92,23 +96,59 @@ yeti dashboard fix
 
 Open `data.url` in a host browser. The dashboard serves its logo and
 fonts locally. Keep the client running. Press Ctrl+C to stop it.
+The [host connection](specs/task-insights.md#host-results) passed checks
+on Linux, macOS and Windows.
+
+The [theme toggle](specs/task-insights.md#light-and-dark-themes) is
+in progress. Expect the dashboard to follow your system until you
+choose light or dark. Switching themes keeps your place. The browser
+remembers your choice for that address and port if local storage is
+available. Otherwise, the choice lasts until you reload.
 
 **Inside the NixOS guest**, `yeti task serve --port 0` in the worktree
 prints a guest-only URL. For host access, use
 [`yeti dashboard`](specs/task-api.md#guest-forwarding), not `yeti exec`.
 
-The [task graph](specs/task-insights.md#graph-inspector) shows one edge
-from `count` to `show`. Each node shows the name, state and duration
-as text, without icons. Select `show` to compare the runs. Expect a
-command in the first run and a cache replay in the second.
+The dashboard has three tabs: **Waterfall**, **Workers** and **Logs**.
+In **Waterfall**, select `show` and choose
+[**Dependencies**](specs/task-insights.md#graph-inspector). Expect one
+edge from `count` to `show`. Each node shows the name, state and duration
+as text. Choose **Back** to return to the same point in the run.
 
-Use the task waterfall to follow a task and its retries. Switch to
-[**Workers**](specs/task-insights.md#workers) to see which tasks ran
-together. Four concurrent `lint` tasks occupy four lanes with the same
-color by default. The lanes show overlap, not CPU or thread identity.
+Open [**Logs**](specs/task-insights.md#logs) for plain text output
+grouped by task and attempt. In the first run, look for the line count
+under `show` in `stdout`. A replay shows saved output or a note if
+none exists. Page through `stdout` and `stderr` separately. Choose
+**Refresh** for new output. The inspector's **Logs** action opens one attempt.
+Choose **All tasks** to return to all matching tasks.
+
+### Read the timeline
+
+The [waterfall controls](specs/task-insights.md#waterfall-controls) are
+in progress. Expect a separate bar for each attempt. A curve links a
+failed attempt to its retry. Select either bar to read its logs.
+
+The task's [declared `kind`](specs/task-insights.md#filters-and-colors)
+sets its color in both waterfalls, the graph and the inspector. Custom
+kinds such as `report` keep their color across runs. A missing kind is
+neutral. Failures and retries keep the task color. Cache replay is
+solid very light gray. Filter by `kind:build` to see only `count`.
+
+Switch to [**Workers**](specs/task-insights.md#workers) to see which
+tasks ran together. Four concurrent `lint` tasks occupy four lanes
+with the same color. A lane is not a CPU or thread.
+
+Drag across the overview to zoom. Drag an end to resize the range or
+the middle to pan. Reset to see the full run. Both waterfalls share
+the range and cursor. Use the cursor to inspect active attempts and
+chart values at the same time. Touch and keyboard controls are also
+part of the design.
 
 Below either waterfall, expect two [line charts](specs/task-insights.md#resource-charts)
 on the same time axis: CPU use in cores and current memory in MiB.
+Each line goes from gray at the bottom through green to red at the top.
+Red indicates a high value on that scale, not a budget violation.
+
 The guest samples about every 150 ms and keeps up to 256 points per
 attempt, including the start and end. Points appear **after the command
 ends**. A gap means no measurement, not zero use. A replay has no

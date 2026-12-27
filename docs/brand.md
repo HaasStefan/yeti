@@ -68,6 +68,11 @@ Use Ink and Snow for most of each page. Use Glacier for one important
 surface, for example the page footer or social card. Glacier is too light
 for text on Snow. Use Deep glacier there.
 
+In the [Task dashboard](specs/task-insights.md#filters-and-colors),
+use the same color for each declared task kind across views and runs.
+Use a neutral accent for a missing kind and solid very light gray for
+cache replay. Keep failures and retries identifiable without color.
+
 <div class="swatches">
 <div style="background: #101010; color: #fff"><strong>Ink</strong><code>#101010</code></div>
 <div style="background: #ffffff; color: #101010"><strong>Snow</strong><code>#FFFFFF</code></div>

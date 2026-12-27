@@ -4,8 +4,8 @@
 
 See the [Task guide](../task.md#inspect-a-run) and the
 [dashboard API](task-api.md). The [local HTTP measurements](task-api.md#local-http-measurements)
-cover the server. The [guest results](#guest-results) cover the dashboard
-API and worker lanes, not the host bridge or browser.
+cover the server. See the [guest results](#guest-results) for the API
+and worker lanes and the [host results](#host-results) for the bridge.
 
 ## Local service
 
@@ -54,6 +54,22 @@ Serve the official [Yeti logo and fonts](../brand.md) with the dashboard.
 Use Host Grotesk for controls and Commit Mono for code and values.
 Do not require an external asset server.
 
+### Light and dark themes
+
+Follow the system theme, including changes, until the user chooses
+light or dark. Provide a visible, keyboard-accessible theme toggle.
+Name the theme it selects. Save the choice in local browser storage
+for this origin (scheme, host and port). If storage is unavailable,
+keep the choice for the open page. Do not send it to the guest.
+
+Use the [brand colors](../brand.md#color) and the correct logo for
+each theme. Keep text, focus indicators, panels, graph nodes, logs,
+waterfall bars, cursor and chart lines legible in both themes.
+Changing the theme must not reset the run, view, filters, selection,
+scroll position, zoom range or cursor.
+
+### Measurements
+
 Sample the attempt's Linux control group (cgroup) in the guest at the
 start, about every 150 ms and at the end. Keep at most 256 points per
 attempt, including both endpoints. For longer commands, retain fewer
@@ -74,7 +90,59 @@ matched without identifying a changed path.
 Use compact waterfall rows to show when each task waited, ran, retried
 or replayed a result. Overlapping rows show concurrency, not CPU use.
 Compare duration, CPU time, peak memory, cache decisions and retries for
-the same task across runs.
+the same task across runs. Provide exactly three tabs: **Waterfall**,
+**Workers** and **Logs**. Open [Dependencies](#graph-inspector) from
+the selected task, not as a tab.
+
+### Logs
+
+Open **Logs** on the selected run. Show the commands' redacted output
+as plain text by default, not JSON or a list of events. Group output
+by task ID and attempt. Keep the current filters. The inspector's
+**Logs** action opens one attempt. **All tasks** returns to the filtered
+list. If nothing matches, do not display a previous task's output.
+
+Keep `stdout` and `stderr` separate and label each stream. Preserve
+line breaks and order within each stream. The store does not record
+the order between streams. Do not interleave their lines. Let users
+select a task, attempt and stream. For a replay, show saved output if
+available. Otherwise state that the replay has no saved output.
+
+Page through up to 24 tasks at a time. Show up to 12 groups per batch.
+Allow at most four concurrent [log reads](task-api.md#history). Start
+each stream at byte offset 0. Use its `next` for **Load more** and stop
+at `null`. On a run, task, attempt or stream change, cancel obsolete
+reads and ignore late replies. Distinguish empty output from a failed
+request. Let users refresh a running task.
+
+Keep the run, filters and selected attempt when switching tabs. Restore
+the timeline range, cursor and scroll position when the user returns.
+
+### Waterfall controls
+
+Use the same elapsed time, visible range and cursor in the task and
+[Workers](#workers) waterfalls. Keep both [resource charts](#resource-charts)
+aligned with the bars when the range or screen width changes.
+
+- Show the full run in a compact overview. Drag across it to zoom to a
+  range. Drag either end to resize the range or drag inside it to pan.
+  Keep the range within the run. Reset to show the full run.
+- Move one vertical cursor across the bars and both charts. Show elapsed
+  time, CPU use in cores and memory in MiB at that position. Identify
+  the attempt under the pointer or in focus and the attempts active at
+  that time. Show missing readings as unavailable, not zero.
+- Support mouse, touch and keyboard input. Provide visible focus and
+  accessible names for the cursor, range controls and reset. Do not
+  require hover or dragging to inspect a point or change the range.
+
+Use compact rows and vivid, distinct [task colors](#filters-and-colors)
+for command bars. Draw cache replay in solid very light gray. Give it
+a readable boundary and an accessible label that identifies the replay.
+
+Draw a separate bar for each attempt. Connect the end of a failed
+attempt to the start of its retry with a curve when both bars are
+visible, even if the retry changes worker lanes. Do not fill the gap.
+Let users select either attempt and read its own logs.
 
 ### Workers
 
@@ -91,8 +159,8 @@ the previous attempt ends. An unfinished attempt holds its lane.
 
 Show retries as separate intervals. A retry can use a different lane.
 Leave idle time blank. Do not move attempts to fill gaps when a filter
-or page hides other tasks. Keep each task identifiable by name. Color
-by task kind by default, not by lane.
+or page hides other tasks. Keep each task identifiable by name. A lane
+change must not change the task's color.
 
 ### Resource charts
 
@@ -107,39 +175,51 @@ elapsed time axis. Use the measurement times, not the arrival times.
 - **Current memory (MiB):** Divide each `memoryKiB` value by 1024.
   For example, 2048 KiB appears as 2 MiB. Do not plot `peakKiB`.
 
-Compute each attempt independently, even when attempts overlap. Never
-take a difference across tasks or retries. Leave gaps where measurements
-are missing. Do not join separate attempts or treat missing data as zero.
+Compute each attempt independently. Sum contributions only where their
+measured intervals overlap. Never take a difference across tasks or
+retries. Leave gaps where measurements are missing. Do not join separate
+attempts or treat missing data as zero.
 For older runs with only a final `sample`, show total CPU time and peak
 memory as text. Do not construct lines from these totals.
 
+Color each line with a vertical gradient: gray at the bottom of the
+chart, green near the middle and red at the top. Yellow or orange can
+bridge green and red. Color indicates height on that chart's scale,
+not a resource limit. Keep numeric values and units visible.
+
 ## Filters and colors
 
-Share filters across views. Use the run's
-[graph metadata](task.md#graph-metadata), not the current checkout.
-Default to task name in the task waterfall and graph, and to task
-kind in [Workers](#workers). Support filtering and grouping by
-package, kind, tag, a custom label, task outcome and cache decision.
-Select tasks by stable ID, not name or color.
+Use only the task type (`kind`) from the run's
+[graph snapshot](task.md#graph-metadata) for task colors. Apply the same
+mapping to both waterfalls, graph nodes and the inspector. Do not offer
+a color selector. Use distinct colors for `lint`, `build`, `test` and
+`e2e`. Assign custom kinds a deterministic color from the kind string,
+independent of run, page, order or filter. Use a neutral accent if
+`kind` is missing. Never infer it from a task name or ID.
 
-Require all filter terms. Match each tag separately. Let users select
-tasks with missing values. See the [example run](#example-run).
+The only exception is a cache hit. Show replay in solid very light gray
+and keep the declared kind in the task details. Identify failures and
+retries with text and separate attempt bars. Keep their task color.
 
-Normalize text to Unicode NFC before matching or coloring. Preserve
-case. Map each field and value to a fixed color across runs, pages and
-views. For tags, highlight a chosen tag or color by the sorted set of
-distinct tags. Identify each group, outcome and retry without relying
-on color.
+Share filters across views. Filter by ID, name, package, kind, tag,
+custom label, outcome or cache decision. Normalize text to Unicode NFC
+and preserve case. Require all terms. Match each tag separately. Let
+users select missing values. See the [example run](#example-run).
 
 Apply filters on the server before pagination. A filter change cancels
-pending requests and invalidates cursors. A color change redraws the
-same data locally. Keep the cursor, order and selection.
+pending requests and invalidates cursors. Select tasks by stable ID,
+not name or color.
 
 ## Graph inspector
 
+Select a task and choose **Dependencies** to inspect its prerequisites
+and dependents. Use the [graph API](task-api.md#graph) for traversal.
+Keep **Back** available even when no node is selected. Restore the
+previous waterfall, selection, filters, scroll position, range and cursor.
+
 Show the task name, state and duration as text in each node. Do not
-add icons, status pictograms or emoji. A subtle color accent may
-indicate the group, but must not replace the text.
+add icons, status pictograms or emoji. Use a subtle task color accent.
+Do not replace text with color.
 
 Select any task. Expand or collapse prerequisites (upstream) and
 dependents (downstream) separately. One hop crosses one edge. Increase
@@ -236,10 +316,32 @@ The API kept the same lanes on pages of one task each. Filtering to
 `lint:d` kept it on lane 4. This measures overlap, not CPU utilization.
 
 The [full job](../feature-map.md#yeti-task) failed at `task_07_polyglot`.
-Host bridge validation is pending.
+
+## Host results
+
+The [native run at `d39aaa4`](https://github.com/HaasStefan/yeti/actions/runs/52152059586)
+passed `task_02_dashboard` on Linux, macOS and Windows. The client served
+the dashboard and run history on host loopback. Requests from a different
+origin returned HTTP 403. The [host checks](containers.md#con-05-platform-verification)
+also covered shutdown. They did not test the later chart design or the
+polyglot builds.
 
 ## Acceptance checks
 
+- Change the system theme before and after using the toggle. Only the
+  first change should affect the dashboard. Reload on the same origin
+  and check the saved choice. Block storage and repeat. Expect the
+  toggle to work for the open page. Switch themes while inspecting a
+  zoomed retry. Check contrast on every panel and verify the view,
+  selection and cursor did not change.
+- Select a range in the overview. Resize it, pan and switch waterfalls.
+  Expect the cursor, bars and charts to stay aligned. Check a measured
+  point, an idle gap and an attempt with no readings. Reset to the full
+  run. Repeat with touch and keyboard on wide and narrow screens.
+- Move a retry to another worker lane. Expect two selectable bars and
+  one curved link. Hide one bar. Expect no link to an unrelated bar.
+  Switch views. Expect replay to stay very light gray and retain its
+  accessible label. Check each chart's gradient against its own scale.
 - Start four tasks of kind `lint` at the same time. In **Workers**,
   expect four distinct lanes with the same color. Filter to one task
   and page one task at a time. Expect the original lane in each case.
@@ -249,19 +351,29 @@ Host bridge validation is pending.
   until it ends. Then check both endpoints, the 256-point limit and
   the final `sample`. Do not use the last memory reading as the peak.
 - Overlap two commands and retry one. Check the [chart units](#resource-charts)
-  and alignment. Expect no line between attempts. Open an older run
+  and alignment. Expect no resource line across a gap. Open an older run
   with only summaries. Expect text values and no invented readings.
-- Check graph nodes on wide and narrow screens. Expect text only, with
-  the name, state and duration readable without color.
+- Select a task in **Workers** and open **Dependencies**. Check graph
+  nodes on wide and narrow screens. Expect text only, with the name,
+  state and duration readable without color. Choose **Back**. Expect
+  the same task, filters, range and cursor in **Workers**.
 - Disconnect during a retry. Compare the reconnected view with replay.
   Restart after a crash. Check for missing or duplicate events and
-  exposed secrets. Navigate all three views with the keyboard.
+  exposed secrets. Navigate all three tabs and **Dependencies** with
+  the keyboard.
+- Open **Logs** from a zoomed retry. Expect plain text grouped by task
+  and attempt. Check the selection, filters and separate streams.
+  Page through redacted `stderr`, then switch to `stdout`
+  before the next reply arrives. Expect only the new stream from byte
+  zero. Filter out all tasks and expect no stale output. Clear the filter
+  and return to the same timeline range and cursor.
 - Clear during cache replay. Force one deletion to fail. Check the byte
   count, retry and verify that replay and history still work.
-- Repeat the [filter example](#example-run) in all views across pages and runs.
-  Reorder and duplicate tags. Omit a label. Check stable colors and
-  the missing values. Recolor mid-page without a new query. Repeat
-  with color disabled and verify that the retry remains identifiable.
+- Repeat the [filter example](#example-run) across views, pages and runs.
+  Reorder tags and omit a label. Expect the task colors to stay the same.
+  Check a custom kind in both waterfalls, the graph and the inspector.
+  Remove its kind and expect a neutral accent. Fail a task and retry it.
+  Expect the same task color and readable outcomes without color.
 - Page run 42 one edge at a time. Collapse `compile` downstream with
   the `lint` branch on another page. Reject the old cursor for the new
   view. Expect only the `compile` to `bundle` edge to disappear. Keep

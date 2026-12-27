@@ -66,9 +66,12 @@ found and link to the home page and the user guide.
 
 ## Task data
 
-In the [Task dashboard](task-insights.md#run-dashboard) and charts,
-reserve category colors for task data. Use the same color for a category
-across views. Pair each color with a label or pattern.
+In the [Task dashboard](task-insights.md#filters-and-colors), reserve
+task colors for the declared `kind`. Keep each kind consistent across
+views and runs. Use neutral accents for missing kinds and solid very
+light gray for replay. Identify failures and retries without changing
+the task color. [Resource charts](task-insights.md#resource-charts)
+use a separate scale for each measurement.
 
 ## Manual checks
 
@@ -91,8 +94,9 @@ themes on a phone and a desktop.
 6. Check the [feature map](../feature-map.md), code samples, navigation
    and search results. Expect neutral surfaces and readable text.
 7. Open the [local dashboard](../task.md#open-the-dashboard) on wide and
-   narrow screens. Check the same run in the timeline and graph. Expect
-   consistent category colors and readable tasks and outcomes in grayscale.
+   narrow screens. Check task kinds in both waterfalls, the inspector
+   and **Dependencies**. Expect consistent colors and readable outcomes
+   in grayscale.
 8. Move the pointer over links and buttons. Use Tab to move between
    controls. Check for visible hover and focus indicators. If a check
    fails, correct the style or image and repeat the checks.

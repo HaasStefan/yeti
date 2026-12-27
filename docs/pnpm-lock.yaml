@@ -8,6 +8,12 @@ importers:
 
   .:
     devDependencies:
+      '@fontsource-variable/host-grotesk':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource/commit-mono':
+        specifier: 6.0.0
+        version: 6.0.0
       vitepress:
         specifier: 1.6.4
         version: 1.6.4(@algolia/client-search@5.68.0)(postcss@8.5.35)(search-insights@2.17.3)
@@ -270,6 +276,12 @@ packages:
     engines: {node: '>=12'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/host-grotesk@6.0.0':
+    resolution: {integrity: sha512-BIO11AJH0lXGrXncMfbYgnuOhUuu64aiYlIEyf7gTbxu7IUvg8guq1WSX+CtT53ytFTkL+JTeEEHWlKC5UdvgQ==}
+
+  '@fontsource/commit-mono@6.0.0':
+    resolution: {integrity: sha512-Df2a69CZS0NWTxty6SVwZu5a9uNYCf1zyWapTcnkCOBTE2LI6RyzClT4TPMx20QPOHsUUqGZw7jIY+VxEXIN2Q==}
 
   '@iconify-json/simple-icons@1.2.107':
     resolution: {integrity: sha512-rSewGYyWwItIp+wn9sUC6V4ILwwkOxYaVVrw3Tn/oL3R1OuQUEvgyY7Tu9B9sJCBwq2b2yogbyJ7xaxa7EFXFA==}
@@ -1036,6 +1048,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.21.5':
     optional: true
+
+  '@fontsource-variable/host-grotesk@6.0.0': {}
+
+  '@fontsource/commit-mono@6.0.0': {}
 
   '@iconify-json/simple-icons@1.2.107':
     dependencies:

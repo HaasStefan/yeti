@@ -45,7 +45,12 @@ impl Budget {
     }
 }
 
-fn reserve(task: &Task, config: &Config, history: &History, retries: u32) -> Result<Reservation> {
+pub fn reserve(
+    task: &Task,
+    config: &Config,
+    history: &History,
+    retries: u32,
+) -> Result<Reservation> {
     let id = &task.id;
     ensure!(task.weight > 0, "{id}: weight must be positive");
     let max_cpu = u128::from(config.cpu);

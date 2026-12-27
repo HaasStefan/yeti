@@ -23,8 +23,8 @@ use crate::task_04_spy::{Execution, capture};
 use crate::task_05_cache::{Cache, Pending};
 use crate::task_05_history::{Store, redact};
 use crate::task_06_schedule::{Reservation, can_retry};
-use evidence::Evidence;
-use identity::Identities;
+pub use evidence::Evidence;
+pub use identity::{GuestIdentity, Identities};
 
 type Worker<'a> = dyn Fn(&Task, u32, u64) -> Result<Execution> + Sync + 'a;
 type Capture<'a> = dyn Fn() -> Result<Box<Worker<'a>>> + 'a;
@@ -176,7 +176,7 @@ fn run_monitored(
             store: &store,
             cache,
             keys,
-            evidence: Evidence::new(config, &run.graph, prior),
+            evidence: Evidence::resolved(config, &run.graph, prior),
             pending: Vec::new(),
             done: BTreeSet::new(),
             retries: BTreeMap::new(),
@@ -326,7 +326,7 @@ impl Build<'_> {
 
     fn check(&mut self, attempt: &Attempt, observations: &[Observation]) -> Result<()> {
         self.evidence
-            .check(&attempt.task_id, observations, |path, writer| {
+            .check_local(&attempt.task_id, observations, |path, writer| {
                 let key = self
                     .keys
                     .weak

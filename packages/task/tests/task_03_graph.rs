@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use yeti_task::model::{Graph, Policy};
-use yeti_task::task_03_graph::{config, load, select, validate};
+use yeti_task::task_03_graph::{config, load, load_isolated, select, validate};
 
 fn checkout(source: &str) -> TempDir {
     let dir = tempfile::tempdir_in(".").unwrap();
@@ -178,6 +178,42 @@ fn task_03_invalid_graph() {
             .to_string()
             .contains("a -> b -> a")
     );
+}
+
+#[test]
+fn ci_01_resolver_receives_only_guest_prefixed_path() {
+    let dir = checkout(
+        r#"
+        export default ({task, graph}) => graph([task({
+          id: "build",
+          command: ["node", ...Object.keys(process.env)],
+          tags: [process.env.PATH]
+        })])
+        "#,
+    );
+    let (settings, graph) = load_isolated(dir.path()).unwrap();
+    assert_eq!(settings.project, "web-app");
+    assert_eq!(graph.tasks[0].command, ["node", "PATH"]);
+    assert_eq!(graph.tasks[0].tags, ["/run/current-system/sw/bin"]);
+}
+
+#[test]
+fn ci_01_resolver_hides_output_and_validation_diagnostics() {
+    let dir = checkout("");
+    for source in [
+        r#"console.log("private-stdout"); console.error("private-stderr"); throw Error("private-cause")"#,
+        r#"export default {version:1,tasks:[], "private-field":true}"#,
+        r#"export default {version:1,tasks:[{id:"private-id",name:"Build",command:[]}]}"#,
+        r#"export default {version:1,tasks:[{id:"build",name:"Build",command:["node"],cwd:"private-dir"}]}"#,
+    ] {
+        fs::write(dir.path().join(".yeti/tasks.ts"), source).unwrap();
+        let error = load_isolated(dir.path()).unwrap_err();
+        let detail = format!("{error:#}");
+        assert!(
+            detail.contains(".yeti/tasks.ts") && !detail.contains("private-"),
+            "{detail}"
+        );
+    }
 }
 
 #[test]

@@ -1,20 +1,22 @@
 # Yeti feature map
 
-**Planned** means the contract has no implementation yet. **Research**
-means the experiment has no result yet. None of these features has source
-code or integration tests.
+Release goal: a working Yeti stack for NixOS ([#14](https://github.com/HaasStefan/yeti/issues/14)).
+**In progress** means work has started. It does not mean the feature
+passed its tests or shipped. **Research** means the experiment has no
+result yet.
 
 | ID | Specification | State | Issue |
 | --- | --- | --- | --- |
-| ENV-01 | [NixOS machine](specs/environment.md) | Planned | [#4](https://github.com/HaasStefan/yeti/issues/4) |
-| WT-01 | [Committed source](specs/source.md) | Planned | [#5](https://github.com/HaasStefan/yeti/issues/5) |
-| WT-02 | [Writable views](specs/overlay.md) | Planned | [#3](https://github.com/HaasStefan/yeti/issues/3) |
-| GIT-01 | [Private Git state](specs/git.md) | Planned | [#6](https://github.com/HaasStefan/yeti/issues/6) |
-| D-01 | [Daemon and recovery](specs/daemon.md) | Planned | [#9](https://github.com/HaasStefan/yeti/issues/9) |
-| CLI-01 | [Command line](specs/cli.md) | Planned | [#8](https://github.com/HaasStefan/yeti/issues/8) |
+| FACT-01 | [Software factory](specs/factory.md) | In progress | [#15](https://github.com/HaasStefan/yeti/issues/15) |
+| ENV-01 | [NixOS machine](specs/environment.md) | In progress | [#4](https://github.com/HaasStefan/yeti/issues/4) |
+| WT-01 | [Committed source](specs/source.md) | In progress | [#5](https://github.com/HaasStefan/yeti/issues/5) |
+| WT-02 | [Writable views](specs/overlay.md) | In progress | [#3](https://github.com/HaasStefan/yeti/issues/3) |
+| GIT-01 | [Private Git state](specs/git.md) | In progress | [#6](https://github.com/HaasStefan/yeti/issues/6) |
+| D-01 | [Daemon and recovery](specs/daemon.md) | In progress | [#9](https://github.com/HaasStefan/yeti/issues/9) |
+| CLI-01 | [Command line](specs/cli.md) | In progress | [#8](https://github.com/HaasStefan/yeti/issues/8) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | PERF-01 | [Storage comparison](specs/storage.md) | Research | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
 
-Read the planned features in order to follow one workspace from a Git
+Read ENV-01 through CLI-01 in order to follow one workspace from a Git
 commit to a command. The research questions do not change the contracts.

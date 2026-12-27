@@ -18,6 +18,7 @@ shipped. **Research** means the experiment has no result yet.
 | D-01 | [Daemon and recovery](specs/daemon.md) | Implemented | [#9](https://github.com/HaasStefan/yeti/issues/9) |
 | CLI-01 | [Command line](specs/cli.md) | Implemented | [#8](https://github.com/HaasStefan/yeti/issues/8) |
 | AX-01 | [Offline discovery](specs/cli.md#ax-01-offline-discovery) | Implemented | [#25](https://github.com/HaasStefan/yeti/issues/25) |
+| VERIFY-01 | [Removal safety and crash recovery](specs/verification.md) | In progress | [#26](https://github.com/HaasStefan/yeti/issues/26) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | PERF-01 | [Large repository benchmarks](specs/storage.md) | Automation implemented, pending pull request checks | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |

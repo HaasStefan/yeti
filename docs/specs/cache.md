@@ -1,10 +1,47 @@
 # CACHE-01: Prebuilt outputs
 
-[Feature map](../feature-map.md) · Research · [#10](https://github.com/HaasStefan/yeti/issues/10)
+[Feature map](../feature-map.md) · Tested experiment · [#10](https://github.com/HaasStefan/yeti/issues/10)
 
 Can agents reuse prebuilt files without changing a build result? This
 experiment is separate from the [committed source](source.md) contract.
 It does not add a build engine or remote cache.
+
+## Measured results
+
+Both agents reused the executable without changing its SHA-256 digest
+or its output, `PERF-01:0`. The [single VM trial](https://github.com/HaasStefan/yeti/actions/runs/52138726357)
+passed for branch commit [a3aa495](https://github.com/HaasStefan/yeti/commit/a3aa495f8fbe7f01ca7c378218752584616c1c25).
+The [JSON artifact](https://github.com/HaasStefan/yeti/actions/runs/52138726357/artifacts/17988255549)
+uses the pull request merge commit `3c2732e`. The VM ran Linux 6.18.70
+on x86-64 with Rust 1.99.1 and Git 2.56.1.
+
+Preparing the first set took **979.12 ms**: 266.38 ms to identify the
+inputs, 687.68 ms to compile the cold control and 25.06 ms to copy and
+seal its output. With the set ready, identification, validation and
+mounting took 100.57 ms for Alice and 101.07 ms for Bob. The measured
+steps through both mounts totaled 1,180.76 ms. Later clean builds for
+the original inputs took only 156.37 to 165.38 ms in the same VM.
+The first compilation alone is not a baseline for repeated builds.
+
+The sealed set used 520 KiB. Each private view added 16 KiB, for
+552 KiB combined. This excludes the separate 512 KiB cold control.
+Changing one byte copied all 519,328 bytes into Alice's upper directory
+in 33.75 ms. Her private allocation rose to 524 KiB. The combined
+allocation reached 1,060 KiB. Her rebuild took 165.07 ms and restored
+the original digest and output. Bob's view and the sealed set did not
+change.
+
+All five candidates failed validation. Each fresh build matched its
+independent clean control in digest, program output and allocated bytes.
+Only the source edit changed the program output, to `PERF-01:1`.
+
+| Reason for rejection | Reject (ms) | Fresh build (ms) | Clean control (ms) |
+| --- | ---: | ---: | ---: |
+| Uncommitted input edit | 90.84 | 162.38 | 163.11 |
+| Optimization level 2 instead of 0 | 85.45 | 206.07 | 172.38 |
+| Clang instead of GCC as linker driver | 113.59 | 434.73 | 184.40 |
+| Damaged executable | 102.70 | 165.38 | 157.22 |
+| Missing source tree in manifest | 89.88 | 157.00 | 156.37 |
 
 ## Experiment
 
@@ -115,6 +152,9 @@ Count `prepare.allocated_bytes` once for both views. Compare each
 
 ## Decision
 
-Do not enable reuse in Yeti. A passing trial would apply only to this
-program and the tested inputs. A failed check invalidates the trial.
-Keep the log and repeat on a new VM. No VM results are recorded here yet.
+Keep reuse experimental. Do not enable it in Yeti. Reuse took less time
+than a clean build once the set existed. One trial of a small program
+does not show that the savings cover setup and copy-up for real projects.
+Before reconsidering, repeat the comparison on fresh VMs with projects
+that have dependencies. Include setup, edits and rejected sets in the
+total cost.

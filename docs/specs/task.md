@@ -37,6 +37,20 @@ root and any other visible absolute paths in the fingerprint. Never
 rewrite paths embedded in arguments, file contents or cached outputs to
 force a match.
 
+## Graph metadata
+
+Give each node a human-readable name in addition to its stable task ID.
+TypeScript resolvers and the DSL can also set the package, kind, tags
+and user-defined labels (a map of string keys to string values). Use
+these fields to query and color tasks in the
+[graph inspector](task-insights.md#graph-inspector) and waterfall.
+
+Store normalized metadata in each run's versioned SQLite graph snapshot.
+Sort and deduplicate tags. Sort labels by key. Exclude secrets. Record
+status and resource measurements separately for each attempt. Keep
+descriptions separate from commands and scheduling controls. Never use
+descriptive fields in cache keys or scheduling decisions.
+
 ## File observation
 
 Start `fspy` before the command. Use [Aya](https://github.com/aya-rs/aya)
@@ -71,7 +85,7 @@ is in warning mode, disable cache lookup and publication for the entire
 run **before** the first task, even if no violation occurs.
 
 A read alone cannot identify a writer that has never run. Check writer
-records against the current producer definition, inputs, environment
+records against the producer's execution settings, inputs, environment
 and output digests. If a suspected generated input has unknown, stale or
 incompatible records, stop even in warning mode. For example, a recorded
 output whose producer left the graph is not source. Refuse reuse, report
@@ -106,14 +120,14 @@ Use a Rust server with SQLite for local cache records and task history.
 Share results across private worktrees in the same repository environment.
 A fingerprint is a digest of task inputs. Use two phases, as in BuildXL:
 
-1. Compute a **weak fingerprint** from the task definition, dependencies,
-   tools, platform, guest root, included environment values and versioned
-   [exception policy](#exceptions). Use it to find candidate sets of
-   observed paths. A match is not a hit.
+1. Compute a **weak fingerprint** from the task ID, command, arguments,
+   working directory, dependencies, tools, platform, guest root, included
+   environment values and versioned [exception policy](#exceptions).
+   Use it to find candidate sets of observed paths. A match is not a hit.
 2. For each candidate, check the same observations in the current private
    view after all predecessors succeed. Combine the weak fingerprint,
    paths, operations and current results into a **strong fingerprint**.
-   Check file contents, relevant metadata, link targets, absent paths
+   Check file contents, relevant file metadata, link targets, absent paths
    and directory entries under that policy. Require an exact match.
    Verify the stored changes against their digests before reuse.
 
@@ -183,6 +197,9 @@ Use real JavaScript, TypeScript, Angular and React repositories and
 polyglot repositories that build both native code and JavaScript. Pin
 tools and dependencies. Run each build and its tests in the guest.
 
+- Add only the `ts` tag to `web:compile`. Filter and color by that tag
+  in both views. Expect a match only in the new run. With the same inputs
+  and resource history, expect unchanged cache keys and scheduling decisions.
 - Compare a clean run without cache reuse with a cold run, a repeat run
   and a second worktree at a different host mount path. With the same
   guest path, expect hits and identical bytes, modes and test results.

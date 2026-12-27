@@ -493,6 +493,58 @@ async fn ci_01_transfer_worker_reports_lost_input_before_execution_and_drains() 
 }
 
 #[tokio::test]
+async fn ci_01_transfer_prelaunch_failure_is_not_a_lost_worker() {
+    let mut fixture = Fixture::start().await;
+    let uri = fixture.uri.clone();
+    let tls = fixture.client.clone();
+    let register = fixture.register.clone();
+    let handle = tokio::spawn(async move { worker(&uri, tls, register).await });
+    let peer = fixture.peer().await;
+    let mut assignment = fixture.assignment("preflight", 30_000);
+    let key = assignment.key.clone();
+    let input = BlobRef::new(b"required");
+    for path in ["file", "file/nested"] {
+        assignment.inputs.changes.push(Change {
+            path: path.into(),
+            kind: ChangeKind::File,
+            mode: 0o644,
+            blob: Some(input.clone()),
+        });
+    }
+    peer.assign(
+        assignment,
+        Blobs::from([(input.sha256, b"required".to_vec())]),
+    )
+    .unwrap();
+    assert!(matches!(fixture.event().await, PeerEvent::Started(k) if k == key));
+    assert!(matches!(fixture.event().await, PeerEvent::Heartbeat(beat) if beat.key == key));
+    peer.renew(&key, 30_000).unwrap();
+    let PeerEvent::Complete(message, staged, reply) = fixture.event().await else {
+        panic!("expected confirmed prelaunch failure");
+    };
+    assert_eq!(message.key, key);
+    assert_ne!(message.exit_code, 0);
+    assert!(message.stage.is_none() && staged.is_empty());
+    let error = message.error.unwrap();
+    assert_eq!(error.code, "ci_execution");
+    assert_eq!(error.message, "ci_input_transfer");
+    peer.revoke(&key);
+    reply
+        .send(Decision {
+            verdict: Verdict::Accepted.into(),
+            error: None,
+        })
+        .unwrap();
+    peer.drain("finished").unwrap();
+    timeout(Duration::from_secs(5), handle)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    fixture.server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn ci_01_worker_loss_stops_unrenewed_and_disconnected_attempts() {
     let mut fixture = Fixture::start().await;
     let uri = fixture.uri.clone();

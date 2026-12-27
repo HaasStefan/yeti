@@ -83,12 +83,15 @@ async fn stage(channel: Channel, key: &AttemptKey, blobs: Blobs) -> Result<()> {
     Ok(())
 }
 
-fn failed(completion: Completion, error: anyhow::Error) -> Completion {
+fn failed_transfer(completion: Completion, error: anyhow::Error) -> Completion {
     Completion {
         stage: None,
         error: Some(Diagnostic {
             code: "ci_transfer".into(),
-            message: error.to_string(),
+            message: match error.downcast_ref::<tonic::Status>() {
+                Some(status) => format!("Blob transfer failed: {}", status.code()),
+                None => "Cannot transfer or verify a CI blob.".into(),
+            },
             action: "Check CI connectivity and the blob limits, then retry the run.".into(),
         }),
         ..completion
@@ -111,7 +114,7 @@ async fn execute(
             Ok(inputs) => inputs,
             Err(error) => {
                 let failure = Completion { key, exit_code: 1, ..Default::default() };
-                return Ok(Some(failed(failure, error)));
+                return Ok(Some(failed_transfer(failure, error)));
             }
         }
     };
@@ -122,9 +125,28 @@ async fn execute(
         }
         ci_01_worker::execute(&assignment, &inputs, &|| cancelled(&signal))
     })
-    .await??;
-    let Some((completion, blobs)) = result else {
-        return Ok(None);
+    .await?;
+    let (completion, blobs) = match result {
+        Ok(Some(outputs)) => outputs,
+        Ok(None) => return Ok(None),
+        Err(error) if ci_01_worker::confirmed_stopped(&error) => {
+            return Ok(Some(Completion {
+                key,
+                exit_code: 1,
+                error: Some(Diagnostic {
+                    code: "ci_execution".into(),
+                    message: ci_01_worker::failure_category(&error),
+                    action: error
+                        .downcast_ref::<ci_01_worker::RetainedView>()
+                        .map_or_else(
+                            || "Check the worker guest and private view before retrying.".into(),
+                            ToString::to_string,
+                        ),
+                }),
+                ..Default::default()
+            }));
+        }
+        Err(error) => return Err(error),
     };
     ensure!(completion.key == key, "executor returned wrong lease");
     completion.validate()?;
@@ -133,7 +155,7 @@ async fn execute(
         _ = cancellation(lease) => Ok(None),
         result = stage(channel, &key, blobs) => match result {
             Ok(()) => Ok(Some(completion)),
-            Err(error) => Ok(Some(failed(completion, error))),
+            Err(error) => Ok(Some(failed_transfer(completion, error))),
         }
     }
 }

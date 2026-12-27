@@ -28,7 +28,7 @@ type Result<T> = std::result::Result<T, Failure>;
 enum Failure {
     Invalid(String),
     Unavailable(&'static str),
-    Retained(String),
+    RunnerDetail(String),
     Denied,
     Busy,
     Failed(Value),
@@ -40,8 +40,18 @@ impl Failure {
     }
 
     fn runner(error: anyhow::Error) -> Self {
+        let category = ci_01_worker::failure_category(&error);
         if let Some(view) = error.downcast_ref::<ci_01_worker::RetainedView>() {
-            return Self::Retained(view.to_string());
+            return Self::RunnerDetail(if category == "ci_unknown" {
+                view.to_string()
+            } else {
+                format!("{category}: {view}")
+            });
+        }
+        if category != "ci_unknown" {
+            return Self::RunnerDetail(format!(
+                "{category}: check the pinned worker view and guest observer before retrying."
+            ));
         }
         if matches!(
             error.downcast_ref::<Status>().map(Status::code),
@@ -71,7 +81,7 @@ impl Failure {
         let (code, message) = match &self {
             Self::Invalid(message) => ("invalid", message.as_str()),
             Self::Unavailable(message) => ("unavailable", *message),
-            Self::Retained(message) => ("unavailable", message.as_str()),
+            Self::RunnerDetail(message) => ("unavailable", message.as_str()),
             Self::Denied => (
                 "denied",
                 "Use an authorized runner and a matching repository, project and role.",
@@ -454,4 +464,24 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::from(status)
+}
+
+#[test]
+fn ci_01_worker_diagnostic_hides_context() {
+    let error = ci_01_worker::View::create(
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .err()
+    .unwrap()
+    .context("runner-private");
+    let (reply, exit) = Failure::runner(error).reply();
+    assert_eq!(exit, 3);
+    assert!(reply["message"].as_str().unwrap().contains("ci_run_key"));
+    assert!(!reply.to_string().contains("runner-private"));
+    let untrusted = Status::unavailable("ci_run_key: runner-private");
+    let (reply, _) = Failure::runner(untrusted.into()).reply();
+    assert!(!reply.to_string().contains("ci_run_key"));
+    assert!(!reply.to_string().contains("runner-private"));
 }

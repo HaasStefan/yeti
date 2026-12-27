@@ -9,7 +9,10 @@ use yeti_ci::ci_01_contract::{
     Assignment, AttemptKey, BlobRef, Change, ChangeKind, Manifest, Reservation, RunKey, Scope,
     Stage,
 };
-use yeti_ci::ci_01_worker::{combine, execute, pin, publish_from, verify_stage};
+use yeti_ci::ci_01_worker::{
+    combine, confirmed_stopped, execute, failure_category, pin, publish_from, safe_category,
+    verify_stage,
+};
 use yeti_task::model::Access;
 use yeti_task::task_05_cache::{Blobs, collect_changes, observe};
 
@@ -287,6 +290,13 @@ fn ci_01_transfer_rejects_links_escapes_and_overlapping_writers() -> Result<()> 
     };
     assert!(execute(&assignment, &Blobs::new(), &|| true)?.is_none());
     let error = execute(&assignment, &Blobs::new(), &|| false).unwrap_err();
-    assert!(error.to_string().contains("incomplete CI transfer"));
+    assert_eq!(failure_category(&error), "ci_input_transfer");
+    assert!(confirmed_stopped(&error));
+    assert!(safe_category(&failure_category(&error)));
+    assert!(!safe_category("ci_input_transfer /workspace/data"));
+    assert!(!safe_category("fspy_private_data"));
+    let unknown = anyhow::anyhow!("private log or unrelated transport error");
+    assert_eq!(failure_category(&unknown), "ci_unknown");
+    assert!(!confirmed_stopped(&unknown));
     Ok(())
 }

@@ -2,10 +2,13 @@
 
 [Feature map](../feature-map.md) · Implemented · [#8](https://github.com/HaasStefan/yeti/issues/8)
 
-Use the command-line interface (CLI) to send one request to the daemon
-or [discover commands offline](#ax-01-offline-discovery). Each invocation
+Use the command-line interface (CLI) to contact the local Unix daemon,
+[manage a guest](#container-commands) or
+[discover commands offline](#ax-01-offline-discovery). Each invocation
 prints one compact JSON object and a line feed on standard output.
 The CLI needs no prompts, elevated privileges or direct access to layers.
+
+## Local daemon commands
 
 | Command | Request fields | Success data |
 | --- | --- | --- |
@@ -79,6 +82,7 @@ caller's numeric user ID.
 
 Run `yeti --help` or `yeti help` for usage and examples. Run `yeti schema`
 for all four service commands or `yeti schema create` for only `create`.
+Use `yeti schema containers` for the separate [container catalog](#container-commands).
 These local commands need no service or network. Expect identical bytes
 for the same arguments and binary. An unknown command or extra argument
 returns `invalid` (exit 2).
@@ -99,6 +103,60 @@ or `guidance`. Never retry automatically. For example, `unavailable`
 gives `check_service_and_inspect` and `after_inspection`. The outcome of
 a change is unknown. Check the service and run `yeti inspect NAME` before
 deciding what to do. A timeout does not cancel the request.
+
+## Container commands
+
+[Yeti Containers](containers.md) · In progress · [Setup and first commit](../containers.md)
+
+Run `yeti schema containers` offline. Check `data.version` (1).
+Read `data.config` for the repository JSON Schema, `data.defaults` for
+omitted settings and `data.capabilities` for guest names and accelerator
+options. These options do not confirm hardware support. Each entry in
+`data.commands` gives `usage`, `example`, `mutates`, `request` and
+`response`. The request schema describes the arguments. Pass them on
+the command line, not as JSON on standard input.
+
+```text
+yeti up [--name NAME] [--revision REV] [--include-dirty] [--image DIR] [--accel auto|kvm|hvf|whpx|tcg]
+yeti containers
+yeti start [--name NAME]
+yeti stop [--name NAME]
+yeti rebuild [--name NAME] [--image DIR]
+yeti destroy [--name NAME]
+yeti sync [--name NAME] [--revision REV] [--include-dirty]
+yeti vm [--name NAME] -- <create|inspect|list|remove> [ARGS...]
+yeti exec [--name NAME] WORKTREE -- CMD [ARGS...]
+yeti export [--name NAME] WORKTREE BRANCH
+```
+
+Run all except `containers` in the host checkout. `NAME` selects the
+environment, not the worktree. It follows the workspace naming rules
+and defaults to `default`. Use `HEAD` by default for `REV`.
+
+| Command | Success data |
+| --- | --- |
+| `up` | Instance and imported `commit` |
+| `containers` | Array of instances across checkouts, sorted by `id` |
+| `start`, `stop`, `rebuild` | Instance: `id`, `name`, `arch`, `state`, `accel`, `software` |
+| `destroy` | Instance with `state: "archived"` and `archive` name |
+| `sync` | Imported `commit` |
+| `vm` | Same data as the [local command](#local-daemon-commands), with guest paths |
+| `exec` | `exit_code`, `stdout`, `stderr` of the guest program |
+| `export` | New host `branch` and `commit` |
+
+Container replies include `version: 1`. For example, `yeti exec fix -- false`
+in a ready worktree exits with status 0 if Yeti ran the program.
+Check `data.exit_code` to detect the program failure:
+
+```json
+{"data":{"exit_code":1,"stderr":"","stdout":""},"ok":true,"version":1}
+```
+
+On a Yeti failure, read `error`, `action` and `retry` from the reply.
+Use `data.errors` in the container catalog for the corresponding exit
+status and guidance. Do not parse `message`. For `unavailable` (exit 3),
+follow `check_host_and_inspect`. Check `yeti containers`, guest worktrees
+and host branches before repeating a change.
 
 ## Local checks
 

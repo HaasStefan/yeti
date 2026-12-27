@@ -7,6 +7,8 @@ Agents can start from the same commit without sharing edits or branches.
 
 [Get started on NixOS](docs/getting-started.md) to build the Rust client
 and service from source, make a commit and keep your work.
+To run the service in a virtual machine, see
+[Yeti Containers](docs/containers.md) (in progress).
 
 [Documentation](https://haasstefan.github.io/yeti/) ·
 [Command line](docs/specs/cli.md) ·

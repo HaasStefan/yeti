@@ -2,89 +2,117 @@
 
 [Feature map](../feature-map.md) · In progress, not verified · [#20](https://github.com/HaasStefan/yeti/issues/20)
 
-The proposed native clients for Windows, macOS and Linux manage NixOS
-virtual machines (VMs), not Docker containers. Keep the existing local
-[Unix commands](cli.md) unchanged.
+The native client manages a NixOS virtual machine (VM) with QEMU, not
+Docker. See [setup and first commit](../containers.md) and the
+[command reference](cli.md#container-commands). The Windows, macOS and
+Linux targets need [native checks](#con-05-platform-verification).
 
 ## Repository environments
 
-Use one VM per canonical Git root and environment name. Use `default`
-if the name is absent. Share the VM across OverlayFS worktrees. Allow
-concurrent environments with separate writable data. Keep instance
-state and secrets in private host storage outside the checkout.
-Keep the daemon's limit of 1,024 records per user ID until lists support
-pagination.
+Use the canonical checkout root and environment name as the instance
+key. Use `default` if the name is absent. Share one VM across its
+[OverlayFS worktrees](overlay.md). Run other names and checkouts
+concurrently with separate disks and keys. List instances by stable ID,
+not host path. Limit each host store to 1,024 instances. The guest
+[daemon](daemon.md) has a separate limit of 1,024 records per user ID.
 
 ## CON-02: Boot image
 
 [#30](https://github.com/HaasStefan/yeti/issues/30)
 
-Build `x86_64` and `aarch64` guests from pinned Nix inputs. Boot Linux
-directly with QEMU. Include Git, the [daemon](daemon.md) and a separate
-non-root agent. Keep repositories and worktrees on a persistent ext4
-disk. Never format an existing data disk or mount the host checkout.
+Build `x86_64-linux` and `aarch64-linux` images from the locked Yeti
+flake. Boot `kernel` and `initrd` directly. Read the architecture,
+Nix init path and guest packages from `image.json` version 1. Mount
+`store.img` read-only at `/nix/store`. Keep the root filesystem in
+memory. Include Git, the daemon, `yeti-guest` and the `agent` user.
+
+Mount a separate ext4 disk at `/var/lib/yeti` for the repository,
+worktrees, retained copies and guest host key. Never mount the host
+checkout. Only initialize a new, all-zero disk with serial `yeti-data`,
+a valid size and the boot argument `yeti.initialize=1`. Check the
+filesystem and label on reuse. Refuse an unexpected disk. Do not
+reformat it. Run `nix build --no-update-lock-file .#checks.x86_64-linux.con_02_volume`
+on an x86-64 Linux builder to check initialization and refusal.
 
 ## CON-03: Host lifecycle
 
 [#31](https://github.com/HaasStefan/yeti/issues/31)
 
-```text
-yeti up [--name NAME] [--revision REV] [--include-dirty] [--image DIR] [--accel auto|kvm|hvf|whpx|tcg]
-yeti containers
-yeti stop|start|rebuild|destroy [--name NAME]
-```
+`up` reads optional `.yeti/container.json` from the current checkout, not from
+the selected revision. Use the [version 1 JSON Schema](/schemas/container-v1.schema.json)
+and its defaults. Require a regular file of at most 64 KiB. Reject
+links, duplicate keys, unknown fields, host paths and commands. Accept
+1 to 16 CPUs, 512 to 32,768 MiB of memory and 2 to 256 GiB of disk.
+Require the image to contain the same set of extra packages as the
+configuration. Use at most 64 unique top-level names from pinned Nixpkgs.
 
-`up` starts or reuses an environment. `containers` lists instances.
-Preserve commits and unsaved edits across stop, start and rebuild.
-Refuse destruction if Yeti cannot rule out data loss.
+Select the image directory in this order: `--image`, `YETI_IMAGE_DIR`,
+then the stored path. Keep the image, private host storage and tools
+outside the checkout. Hardware acceleration requires the client and
+guest architectures to match. Use `kvm` on Linux, `hvf` on macOS and
+`whpx` on Windows. Do not fall back to software. Only explicit
+`--accel tcg` permits emulation, including a different guest architecture.
 
-Validate optional `.yeti/container.json` against the versioned JSON
-Schema published from this repository. Use `version: 1` and schema
-defaults for omitted `cpus`, `memoryMiB`, `diskGiB` and `packages`.
-Limit resources. Let packages extend the guest only. Reject unknown
-settings, host commands and host paths. Select a trusted image directory
-outside the checkout with `--image` or `YETI_IMAGE_DIR`.
+Use a dedicated Secure Shell (SSH) identity per instance over loopback.
+Pin the first guest key from the VM console. Refuse a changed key.
+Restrict SSH to `yeti-guest`. Do not forward an SSH agent.
 
-Use hardware acceleration by default: KVM on Linux, HVF on macOS and
-WHPX on Windows. If the required accelerator or matching image is
-missing, report what to enable or install. Never fall back silently.
-Allow software emulation only with `--accel tcg` for tests or hosts
-without acceleration. Identify it as software.
-
-Use SSH over loopback with a dedicated identity per instance. Reject
-unknown or changed guest keys. Use stable instance IDs, not host paths.
-Version commands, replies and capabilities. Provide deterministic help
-and schemas. Print one JSON reply per invocation. On failure, return a
-stable error code and a recovery action.
+- `up` creates, starts or reuses a VM, then imports the revision. Reject
+  changes to the saved settings, accelerator or image path. If import
+  fails, the VM can still be running. Inspect it before trying `sync`.
+- `stop` requests a graceful shutdown. `start` uses the saved settings.
+  `rebuild` boots a compatible image with the original disk and keys.
+  Neither `start` nor `rebuild` imports host changes.
+- `destroy` requires a stopped instance and a disk of the recorded size.
+  Move the instance to `archive/<archive>/instance` in private storage.
+  Return the archive name. Never delete the disk. Refuse an uncertain
+  launch or shutdown. Report `unknown` in `containers` if the client
+  cannot confirm the state.
 
 ## CON-04: Git exchange
 
 [#32](https://github.com/HaasStefan/yeti/issues/32)
 
-```text
-yeti sync [--name NAME] [--revision REV] [--include-dirty]
-yeti vm [--name NAME] -- <create|inspect|list|remove> [ARGS...]
-yeti exec [--name NAME] WORKTREE -- CMD ...
-yeti export [--name NAME] WORKTREE BRANCH
-```
+`up` and `sync` send a complete Git pack for `HEAD`, a local branch,
+a tag or a full SHA-1 commit ID. Reject ambiguous names, missing history
+and packs over 8 GiB. Validate each pack before updating a reference.
+Register the guest's bare repository as `repo`. Only advance `main`
+to a descendant. While any worktree record exists, accept only the
+same commit. Never update live worktrees in place.
 
-`up` and `sync` transfer the selected commit (default `HEAD`) as a Git
-pack to the guest's bare repository. Register it as `repo` on branch
-`main`. Include uncommitted input only with `--include-dirty`. Reject
-conflicting imports without changing existing worktrees.
+`--include-dirty` requires the selected commit to equal `HEAD`.
+Use a separate index and object directory. Capture the working files,
+deletions and non-ignored untracked files, not a separate staged version.
+If the tree differs, create a snapshot commit with `HEAD` as its parent.
+Do not move a host reference.
 
-`vm` runs the [worktree command](cli.md) in the guest. `exec` runs the
-command as the agent in the selected worktree. Only `export` returns a
-commit. Create a new host branch at the worktree commit. Never overwrite
-a ref or change the host index or working files.
+Run `vm` and `exec` as the non-root `agent`. Apply the usual
+[source restrictions](source.md#import) on worktree creation.
+Require a ready worktree for `exec` and `export`. Limit `exec` to
+five minutes and guest JSON messages to 1 MiB each.
+
+`export` transfers the worktree's current `HEAD` and its history, not
+uncommitted edits. Create an unused local branch. Reject a branch in
+use by any host worktree. Never overwrite a reference or change the
+host checkout, index or current branch.
 
 ## CON-05: Platform verification
 
 [#33](https://github.com/HaasStefan/yeti/issues/33)
 
-Run the native client on actual Windows, macOS and Linux hosts. Test
-both guest architectures. Record the host OS, CPU architecture, guest
-image and actual accelerator. Cross-compilation is not runtime evidence.
+The [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
+builds both images on Linux. The following are test targets, not results:
+
+| Native host | Guest | Required mode in this job |
+| --- | --- | --- |
+| Ubuntu 24.04, x86-64 | `x86_64-linux` | KVM hardware acceleration |
+| macOS 15, Apple silicon | `aarch64-linux` | TCG software emulation |
+| Windows Server 2025, x86-64 | `x86_64-linux` | TCG software emulation |
+
+Run [`con_05_native_lifecycle`](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs)
+on each host. Check `events.jsonl` for the host, CPU architecture,
+image, QEMU accelerator, guest boot IDs and final result. A build or
+simulated guest is not runtime evidence. TCG does not verify HVF or WHPX.
 
 1. Boot each guest. Commit independently in two worktrees. Restart and
    rebuild. Recover both commits and unsaved edits. Test refusal of

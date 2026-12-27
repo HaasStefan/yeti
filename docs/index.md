@@ -15,6 +15,7 @@ Yeti gives each coding agent a private Git worktree on NixOS.
 Agents share one copy of the source, not their edits or commits.
 
 - [**Getting started** <span>Build Yeti from source on NixOS</span>](./getting-started.md)
+- [**Yeti Containers** <span>Run worktrees in a virtual machine (in progress)</span>](./containers.md)
 - [**Command line** <span>Arguments, JSON replies and exit codes</span>](./specs/cli.md)
 - [**Roadmap** <span>Current work and proposals</span>](./roadmap.md)
 

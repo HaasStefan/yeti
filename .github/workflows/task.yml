@@ -1,0 +1,49 @@
+name: Yeti Task
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: task-07-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  task_06_schedule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+      - name: Check all bounded schedules against the independent oracle
+        run: nix build --no-update-lock-file --no-link -L .#task_06_schedule
+
+  task_07_vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          enable_kvm: true
+      - name: Require KVM and record the locked inputs
+        run: |
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm || {
+            echo "::error::The Task guest needs read and write access to /dev/kvm."
+            exit 1
+          }
+          git rev-parse HEAD
+          nix --version
+          nix flake metadata --no-update-lock-file
+          df -h .
+      - name: Build the probe and run Task in the guest
+        run: nix build --no-update-lock-file --no-link -L .#task_07_vm

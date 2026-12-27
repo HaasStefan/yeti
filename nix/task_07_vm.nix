@@ -1,0 +1,55 @@
+{ machine, service, taskTests }:
+{
+  name = "task_07_vm";
+  requiredFeatures.kvm = true;
+  qemu.forceAccel = true;
+
+  nodes.machine = { lib, pkgs, ... }: {
+    imports = [
+      machine
+      service
+      ./task_01_guest.nix
+    ];
+    virtualisation = {
+      cores = 2;
+      memorySize = 4096;
+      emptyDiskImages = lib.mkForce [
+        {
+          size = 8192;
+          driveConfig.deviceExtraOpts.serial = "yeti-data";
+        }
+      ];
+    };
+    users.groups.alice.gid = 1001;
+    users.users.alice.group = "alice";
+    environment.systemPackages = [ taskTests pkgs.curl pkgs.python3 pkgs.rustc ];
+    environment.etc."task_04.py".source = ./task_04_guest.py;
+    environment.etc."task_07".source = pkgs.callPackage ../tests/task/fixtures.nix { };
+    services.yeti = {
+      enable = true;
+      repositories.demo = {
+        path = "/var/lib/repos/demo";
+        uids = [ 1001 ];
+      };
+    };
+    systemd.services.task-demo = {
+      requiredBy = [ "yetid.service" ];
+      before = [ "yetid.service" ];
+      path = [ pkgs.git ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        install -d -m 0700 /var/lib/repos/demo
+        cd /var/lib/repos/demo
+        git init -b main
+        echo "Task integration" > README
+        git add README
+        git -c user.name=Operator -c user.email=operator@example.org commit -m base
+      '';
+    };
+  };
+
+  testScript = builtins.readFile ./task_07_vm.py;
+}

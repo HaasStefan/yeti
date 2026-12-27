@@ -1,0 +1,232 @@
+import datetime
+import json
+import re
+import shlex
+
+
+def agent(command: str, path: str = "/", user: str = "alice") -> str:
+    script = f"export PATH=/run/current-system/sw/bin; cd {shlex.quote(path)}; {command}"
+    return f"cd / && runuser -u {user} -- /bin/sh -eu -c {shlex.quote(script)}"
+
+
+def inside(path: str, command: str) -> str:
+    return machine.succeed(agent(command, path))
+
+
+def task(path: str, args: str, error: str | None = None) -> dict:
+    status, output = machine.execute(agent(f"yeti task {args}", path))
+    reply = json.loads(output)
+    assert reply["version"] == 1, reply
+    if error:
+        assert status != 0 and not reply["ok"] and reply["error"] == error, reply
+        assert reply["message"] and reply["action"], reply
+        return reply
+    assert status == 0 and reply["ok"], reply
+    return reply["data"]
+
+
+def worktree(name: str) -> str:
+    reply = json.loads(inside("/", f"yeti create demo main {name}"))
+    assert reply["ok"] and reply["data"]["state"] == "ready", reply
+    path = reply["data"]["path"]
+    assert re.fullmatch(r"/var/lib/yeti/views/[0-9a-f-]+/view", path), path
+    return path
+
+
+def run(path: str, decision: str, flags: str = "") -> str:
+    result = task(path, f"run test {flags}")
+    assert result["state"] == "succeeded", result
+    attempts = result["attempts"]
+    assert len(attempts) == 2 and {a["taskId"] for a in attempts} == {"build", "test"}, result
+    assert all(a["state"] == "succeeded" and a["cache"] == decision for a in attempts), result
+    return result["runId"]
+
+
+def api(origin: str, route: str, payload: dict | None = None) -> dict:
+    request = ["curl", "-fsS", "--max-time", "10", "-H", f"Origin: {origin}"]
+    if payload is not None:
+        request.extend(["--json", json.dumps(payload)])
+    request.append(f"{origin}/api/{route}")
+    reply = json.loads(inside("/", shlex.join(request)))
+    assert reply["ok"], reply
+    return reply["data"]
+
+
+graph = r"""
+const compile: string = "build"
+export default ({ graph, task }) => graph([
+  task({id: compile, memoryMiB: 256, tags: ["ts"], command: ["sh", "-ec", `
+    cat src/item > artifact
+    echo "$PWD" >> artifact
+    if test -e stamp; then cat stamp >> artifact; fi
+    ls -1 src >> artifact
+    chmod 0755 artifact
+    echo compiled
+  `]}),
+  task({id: "test", memoryMiB: 256, deps: [compile], command: ["cat", "artifact"]}),
+  task({id: "fail", command: ["sh", "-c", "echo deliberate >&2; exit 7"]}),
+  task({id: "blocked", deps: ["fail"], command: ["touch", "released"]})
+])
+"""
+
+machine.wait_for_unit("multi-user.target")
+machine.wait_for_unit("yeti-fspyd.service")
+machine.wait_until_succeeds(agent("yeti list"), timeout=datetime.timedelta(seconds=45))
+print(machine.succeed("uname -r", "git --version", "node --version", "rustc --version"))
+
+with subtest("task_01_guest_activation"):
+    machine.succeed(
+        "systemd-detect-virt --vm",
+        "grep -x 1 /etc/yeti/task-guest-v1",
+        "test -s /etc/yeti/task_04_probe.o",
+        'test "$(stat -c %u:%g:%a /var/lib/yeti/tasks/1001)" = 1001:1001:700',
+        'test "$(stat -c %U:%G:%a /run/yeti/fspy.sock)" = root:yeti:660',
+        agent('test "$(id -u):$(id -g)" = 1001:1001'),
+    )
+    machine.fail(agent("ls /var/lib/yeti/tasks/1001", user="bob"))
+    schema = task("/", "schema")
+    assert schema["version"] == 1 and "run" in schema["commands"], schema
+    first, second = worktree("first"), worktree("second")
+    assert first != second
+
+with subtest("task_04_aya_observations"):
+    raw = worktree("audit")
+    result = inside(raw, 'YETI_TASK_04_VIEW="$PWD" task_04_spy --ignored --test-threads=1')
+    assert "task_04_observes_guest_descendants ... ok" in result, result
+    print(result)
+    inspect = f"python3 /etc/task_04.py {raw.split('/')[-2]}"
+    inside(raw, "mkdir inventory; echo original > inventory/item; touch obsolete")
+    machine.succeed(agent(inspect, user="bob"))
+    inside(raw, "test ! -e receipt && test -f obsolete")
+    inside(raw, inspect)
+    inside(raw, "cmp inventory/item receipt && test ! -e obsolete")
+
+with subtest("task_03_typescript_graph"):
+    for path in (first, second):
+        inside(
+            path,
+            "mkdir .yeti src; echo original > src/item; "
+            """echo '{"version":1,"project":"guest-check"}' > .yeti/task.json; """
+            f"printf %s {shlex.quote(graph)} > .yeti/tasks.ts",
+        )
+        resolved = task(path, "graph")
+        assert [node["id"] for node in resolved["tasks"]] == ["blocked", "build", "fail", "test"]
+    task(first, "run unknown", "invalid")
+
+with subtest("task_04_incomplete_observation"):
+    probe = "/etc/yeti/task_04_probe.o"
+    machine.succeed(f"touch /run/invalid-probe; mount --bind /run/invalid-probe {probe}")
+    try:
+        failure = task(first, "run test", "failed")
+        reason = failure["message"].lower()
+        assert "attach" in reason or "fspy" in reason, failure
+        inside(first, "test ! -e artifact")
+    finally:
+        machine.succeed(f"umount {probe}")
+
+with subtest("task_05_replay_and_invalidation"):
+    cold = run(first, "miss")
+    expected = "original\n/workspace\nitem\n"
+    assert inside(first, "cat artifact") == expected
+    inside(second, "test ! -e artifact")
+    inside(first, "rm artifact")
+    run(first, "hit")
+    machine.succeed("systemctl restart yeti-fspyd.service")
+    warm = run(second, "hit")
+    for path in (first, second):
+        assert inside(path, "cat artifact") == expected
+        assert inside(path, "stat -c %a artifact").strip() == "755"
+    for edit, content in [
+        ("echo changed > src/item", "changed\n/workspace\nitem\n"),
+        ("echo present > stamp", "changed\n/workspace\npresent\nitem\n"),
+        ("touch src/new", "changed\n/workspace\npresent\nitem\nnew\n"),
+    ]:
+        inside(second, f"rm artifact; {edit}")
+        run(second, "miss")
+        assert inside(second, "cat artifact") == content
+        assert inside(first, "cat artifact") == expected
+    inside(second, "rm artifact")
+    run(second, "bypass", "--warn-missing")
+
+with subtest("task_01_failure_and_history"):
+    task(first, "run blocked", "failed")
+    inside(first, "test ! -e released")
+    latest = task(second, "history --limit 1")["runs"][0]
+    assert latest["state"] == "failed", latest
+    failed = task(second, f"inspect {latest['id']}")
+    assert len(failed["attempts"]) == 1 and failed["attempts"][0]["exitCode"] == 7, failed
+    assert failed["attempts"][0]["taskId"] == "fail", failed
+    assert task(first, f"logs {latest['id']}")["logs"][0]["stderr"] == "deliberate\n"
+    detail = task(second, f"inspect {cold}")
+    assert detail["run"]["state"] == "succeeded" and detail["events"], detail
+    assert detail["run"]["revision"] == inside(first, "git rev-parse HEAD").strip()
+    assert all(a["peakKiB"] > 0 and a["cpuMs"] >= 0 for a in detail["attempts"]), detail
+    inside(first, "test -d /var/lib/yeti/tasks/1001/guest-check")
+
+with subtest("task_02_dashboard_api"):
+    machine.succeed(
+        "systemd-run --unit=dashboard --uid=alice --gid=alice --setenv=PATH=/run/current-system/sw/bin "
+        f"--working-directory={first} /bin/sh -c 'exec yeti task serve --port 0 > /home/alice/url'"
+    )
+    machine.wait_until_succeeds("test -s /home/alice/url", timeout=datetime.timedelta(seconds=30))
+    url = json.loads(inside("/", "cat /home/alice/url"))["data"]["url"]
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d+/", url), url
+    origin = url.rstrip("/")
+    assert "<title>Yeti Task</title>" in inside("/", f"curl -fsS {url}")
+    for asset in ("app.js", "style.css"):
+        inside("/", f"curl -fsS {url}{asset} -o /dev/null")
+    assert api(origin, "runs?limit=1")["runs"][0]["id"] == latest["id"]
+    observed = api(origin, f"runs/{cold}")
+    assert observed["taskCount"] == 4
+    events = api(origin, f"runs/{cold}/events?limit=1")
+    assert events["events"][0]["sequence"] == events["next"]
+    timeline = events["events"]
+    while events["next"] < observed["sequence"]:
+        after = events["next"]
+        events = api(origin, f"runs/{cold}/events?after={after}&limit=500")
+        assert after < events["next"] <= observed["sequence"], events
+        timeline.extend(events["events"])
+    assert len(observed["attempts"]) == 2, observed
+    for attempt in observed["attempts"]:
+        points = [
+            event
+            for event in timeline
+            if event["kind"] == "resource"
+            and event["taskId"] == attempt["taskId"]
+            and event["attempt"] == attempt["attempt"]
+        ]
+        assert len(points) >= 2 and points[-1]["data"]["cpuMs"] == attempt["cpuMs"], points
+        for point in points:
+            assert attempt["startMs"] <= point["elapsedMs"] <= attempt["endMs"], point
+            assert point["data"]["cpuMs"] >= 0 and point["data"]["memoryKiB"] >= 0, point
+    logs = api(origin, f"runs/{cold}/logs?task=build&attempt=1&stream=stdout")
+    assert logs["text"] == "compiled\n", logs
+    query = {"runId": warm, "snapshotVersion": 1, "sequence": "latest", "selected": "test"}
+    page = api(origin, "graph", {"requestId": "one", "query": query, "limit": 1})
+    assert page["next"] and page["edges"] == [{"from": "build", "to": "test"}], page
+    cursor = {"requestId": "two", "viewId": page["viewId"], "cursor": page["next"], "limit": 1}
+    tail = api(origin, "graph", cursor)
+    assert tail["next"] is None and not tail["edges"], tail
+    assert [(node["id"], node["cache"]) for node in page["nodes"] + tail["nodes"]] == [
+        ("build", "hit"),
+        ("test", "hit"),
+    ]
+    machine.succeed("systemctl stop dashboard.service")
+
+with subtest("task_05_cache_clear"):
+    cleared = task(second, "cache clear")
+    assert cleared["entries"] > 0 and cleared["reclaimedBytes"] > 0, cleared
+    assert not cleared["failures"] and not cleared["skipped"], cleared
+    assert task(first, f"inspect {cold}") == detail
+    inside(first, "rm artifact")
+    run(first, "miss")
+
+with subtest("task_07_polyglot"):
+    machine.succeed("install -d -m 0700 -o alice -g alice /var/lib/yeti/task-check")
+    results = machine.succeed(
+        agent("node /etc/task_07/task_07.mjs", "/var/lib/yeti/task-check"),
+        timeout=datetime.timedelta(minutes=30),
+    )
+    print(results)
+    for case in ("control", "cross_worktree", "invalidation", "conflicts", "history"):
+        assert f"task_07_{case}:" in results, results

@@ -1,10 +1,9 @@
 # TASK-02: Run history and task graph
 
-[Feature map](../feature-map.md) · Blocked · [#28](https://github.com/HaasStefan/yeti/issues/28)
+[Feature map](../feature-map.md) · In progress · [#28](https://github.com/HaasStefan/yeti/issues/28)
 
-This proposal is a priority for the first local [Yeti Task](task.md)
-release. Do not start implementation until [Worktrees](https://github.com/HaasStefan/yeti/issues/14)
-and [Containers](https://github.com/HaasStefan/yeti/issues/20) are complete.
+Run history and the task graph are priorities for the first local
+[Yeti Task](task.md) release.
 
 ## Local service
 

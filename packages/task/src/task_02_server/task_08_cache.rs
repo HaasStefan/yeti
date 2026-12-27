@@ -51,7 +51,8 @@ fn statistics(db: &Connection, project: &str) -> Result<Value> {
     let (hit, miss, bypass): (u64, u64, u64) = tx.query_row(
         "SELECT count(*) FILTER (WHERE cache='hit'), count(*) FILTER (WHERE cache='miss'),
                 count(*) FILTER (WHERE cache='bypass')
-         FROM task_runs r JOIN task_attempts a ON a.run_id = r.id WHERE r.project = ?",
+         FROM task_runs r JOIN task_attempts a ON a.run_id = r.id AND a.attempt = 1
+         WHERE r.project = ?",
         [project],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
@@ -62,7 +63,7 @@ fn statistics(db: &Connection, project: &str) -> Result<Value> {
          )
          SELECT id, started_ms, count(*) FILTER (WHERE cache='hit'),
                 count(*) FILTER (WHERE cache='miss'), count(*) FILTER (WHERE cache='bypass')
-         FROM recent LEFT JOIN task_attempts a ON a.run_id = id
+         FROM recent LEFT JOIN task_attempts a ON a.run_id = id AND a.attempt = 1
          GROUP BY started_ms, id",
     )?;
     let mut recent = query
@@ -169,7 +170,7 @@ impl Previews {
     }
 }
 
-fn lock(project: &Project<'_>, store: &Store) -> Result<File> {
+fn lock(project: &Project<'_>) -> Result<File> {
     let lock = File::options()
         .create(true)
         .truncate(false)
@@ -189,23 +190,10 @@ fn lock(project: &Project<'_>, store: &Store) -> Result<File> {
             Error::STORE
         }
     })?;
-    let running: bool = store.connection().query_row(
-        "SELECT EXISTS(SELECT 1 FROM task_runs WHERE project=? AND state='running')",
-        [project.name],
-        |row| row.get(0),
-    )?;
-    if running {
-        return Err(BUSY);
-    }
     Ok(lock)
 }
 
-pub(super) fn change(
-    project: &Project<'_>,
-    store: &Store,
-    req: &mut Request,
-    evict: bool,
-) -> Result<Value> {
+pub(super) fn change(project: &Project<'_>, req: &mut Request, evict: bool) -> Result<Value> {
     let mut selection: Selection = body(req)?;
     if selection.project != project.name {
         return Err(Error::FORBIDDEN);
@@ -232,7 +220,7 @@ pub(super) fn change(
             ));
         }
     };
-    let _lock = lock(project, store)?;
+    let _lock = lock(project)?;
     project.check_active()?;
     let cache = Cache::open(&project.state, project.name).map_err(failure)?;
     if let Some(token) = token {

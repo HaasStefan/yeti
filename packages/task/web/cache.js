@@ -85,7 +85,7 @@ export function mount(root, {api, signal, el, button}) {
   function historyPanel(history) {
     const {hit, miss, bypass, runCount, trend} = history
     const panel = el("section", "dataPanel cacheHistory",
-      el("div", "dataHeader", el("h2", "", "Cache decisions"), el("span", "muted", `All ${count(runCount, "retained run")}`)))
+      el("div", "dataHeader", el("h2", "", "Cache decisions"), el("span", "muted", `First attempts across ${count(runCount, "retained run")}`)))
     if (!runCount) {
       panel.append(el("div", "empty", "No recorded runs. Cache decisions will appear after a build."))
       return panel
@@ -132,7 +132,9 @@ export function mount(root, {api, signal, el, button}) {
     const controls = el("div", "actions", reset, all, some)
     const panel = el("section", "dataPanel cacheInventory", el("div", "dataHeader", el("h2", "", "Inventory"), controls))
     const summary = el("div", "cacheNotes muted")
-    if (data.history.activeRunCount) summary.append(el("p", "bad", "A build is active. Refresh after it finishes to preview eviction."))
+    if (data.history.activeRunCount) {
+      summary.append(el("p", "", `History lists ${count(data.history.activeRunCount, "run")} as running. Preview and eviction check the project lock.`))
+    }
     if (missingCount || corruptCount) summary.append(el("p", "bad", `Integrity issues: ${number(missingCount)} missing, ${number(corruptCount)} corrupt.`))
     if (orphanCount) summary.append(el("p", "", `${count(orphanCount, "unreferenced artifact")} (${bytes(orphanBytes)}). Only whole-cache eviction can remove these.`))
     const checks = []
@@ -147,19 +149,18 @@ export function mount(root, {api, signal, el, button}) {
       sync()
     }
     function sync() {
-      const disabled = blocked || Boolean(data.history.activeRunCount)
       const chosen = entries.filter(entry => selected.has(entry.id)).length
       selectPage.checked = chosen === entries.length && chosen > 0
       selectPage.indeterminate = chosen > 0 && chosen !== entries.length
-      selectPage.disabled = disabled || (selected.size + entries.length - chosen > maxSelected && !selectPage.checked)
+      selectPage.disabled = blocked || (selected.size + entries.length - chosen > maxSelected && !selectPage.checked)
       for (const [box, id] of checks) {
         box.checked = selected.has(id)
-        box.disabled = disabled || (!box.checked && selected.size >= maxSelected)
+        box.disabled = blocked || (!box.checked && selected.size >= maxSelected)
       }
       reset.hidden = !selected.size
       some.textContent = selected.size ? `Preview ${selected.size} selected` : "Preview selection"
-      some.disabled = disabled || !selected.size
-      all.disabled = disabled || !(entryCount || orphanCount)
+      some.disabled = blocked || !selected.size
+      all.disabled = blocked || !(entryCount || orphanCount)
     }
     if (!entries.length) panel.append(el("div", "empty", entryCount ? "No entries on this page. Refresh the inventory." : "No cached entries."))
     else {
@@ -248,7 +249,7 @@ export function mount(root, {api, signal, el, button}) {
 
   async function recover(cause, write) {
     selected.clear()
-    if (cause.code === "busy") blocked = true
+    if (cause.status === 409 && cause.code === "busy") blocked = true
     const action = blocked ? "Wait for active work to finish, then refresh." : "Check inventory and request a new preview."
     const refused = ["busy", "forbidden", "invalid_request", "stale_preview"].includes(cause.code)
     const status = write && !refused ? "Eviction outcome unknown." : "Eviction not performed."
@@ -257,7 +258,7 @@ export function mount(root, {api, signal, el, button}) {
   }
 
   async function preview(choice) {
-    if (!data || blocked || loading || applying || dialog.open || data.history.activeRunCount) return
+    if (!data || blocked || loading || applying || dialog.open) return
     const whole = choice === "all"
     const scope = cacheScope(data.project, choice)
     const previewRequest = new AbortController()

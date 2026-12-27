@@ -321,8 +321,7 @@ fn handle(
             reply(req, task_08_cache::get(project, store, query));
         }
         (Method::Post, path @ ("/api/cache/preview" | "/api/cache/evict")) => {
-            let result =
-                task_08_cache::change(project, store, &mut req, path == "/api/cache/evict");
+            let result = task_08_cache::change(project, &mut req, path == "/api/cache/evict");
             reply(req, result);
         }
         (Method::Get, "/api/worktrees") => reply(req, wt_03_worktrees::list(project)),

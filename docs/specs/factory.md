@@ -41,8 +41,8 @@ Expect exit status zero only if all of these checks pass:
 2. Run `cargo clippy --locked --workspace --all-targets -- -D warnings`.
    Treat each warning as an error.
 3. Run `cargo test --locked --workspace` for unit and integration tests.
-   Run the [dashboard](task-insights.md) tests with pinned Node.js 22:
-   `node --test packages/task/web/tests/task_02_dashboard.test.mjs`.
+   Run all [Task dashboard](task-insights.md) tests with pinned Node.js 22:
+   `node --test packages/task/web/tests/*.test.mjs`.
 4. Build the whole workspace from the locked inputs. Install the
    command-line interface (CLI) and daemon in the Yeti package. Keep
    `yeti-bench` in a separate output.

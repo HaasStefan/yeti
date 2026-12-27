@@ -21,8 +21,8 @@ Follow the [root instructions](../AGENTS.md). Read
   agent commands as the specified user. Use root for setup, inspection
   and the privileged Rust tests.
 - For the [Task checks](../docs/specs/factory.md#task-checks), run
-  `node --test packages/task/web/tests/task_02_dashboard.test.mjs`
-  with Node.js 22. `fact_01_workspace.nix` runs this suite too.
+  `node --test packages/task/web/tests/*.test.mjs` with Node.js 22.
+  `fact_01_workspace.nix` runs all matching suites too.
   Run `nix build --no-update-lock-file -L .#task_06_schedule .#task_07_vm`
   on a Linux KVM builder. Check `task_07_vm.py` for guest failures.
   To request both jobs before a pull request, put `[task-check]` in

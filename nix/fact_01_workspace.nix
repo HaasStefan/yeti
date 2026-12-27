@@ -56,7 +56,7 @@ rustPlatform.buildRustPackage {
     cargo clippy --version
     git --version
     node --experimental-strip-types --version
-    node --test packages/task/web/tests/task_02_dashboard.test.mjs
+    node --test packages/task/web/tests/*.test.mjs
     cargo fmt --all -- --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
     cargo test --locked --workspace

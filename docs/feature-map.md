@@ -12,7 +12,7 @@ checks passed. Neither status confirms a release.
 | ID | Specification | State | Issue |
 | --- | --- | --- | --- |
 | FACT-01 | [Software factory](specs/factory.md) | Implemented | [#15](https://github.com/HaasStefan/yeti/issues/15) |
-| DOCS-01 | [Website brand](specs/brand.md) | Verified | [#16](https://github.com/HaasStefan/yeti/issues/16) |
+| DOCS-01 | [Website brand](specs/brand.md) | Implemented | [#16](https://github.com/HaasStefan/yeti/issues/16) |
 | DOCS-02 | [Roadmap](specs/brand.md#docs-02-roadmap) | Verified | [#21](https://github.com/HaasStefan/yeti/issues/21) |
 | ENV-01 | [NixOS machine](specs/environment.md) | Implemented | [#4](https://github.com/HaasStefan/yeti/issues/4) |
 | WT-01 | [Committed source](specs/source.md) | Implemented | [#5](https://github.com/HaasStefan/yeti/issues/5) |
@@ -53,7 +53,7 @@ passed at `ec3d055`. See the [verified hosts and accelerators](specs/containers.
 | ID | Code | Checks |
 | --- | --- | --- |
 | FACT-01 | [flake.nix](https://github.com/HaasStefan/yeti/blob/main/flake.nix) · [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
-| DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) | [Manual checks](specs/brand.md#manual-checks) passed in both themes |
+| DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) · [docs_01_index.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_index.css) · [docs_01_kit.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_kit.css) · [docs_01_stage.ts](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_stage.ts) · [docs_01_frozen.vue](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_frozen.vue) · [docs_01_syntax.mts](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/docs_01_syntax.mts) | [Manual checks](specs/brand.md#manual-checks) |
 | DOCS-02 | [Roadmap](roadmap.md) · [docs_02_roadmap.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_02_roadmap.css) | [Roadmap checks](specs/brand.md#roadmap-checks) passed in both themes |
 | ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) · [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) | [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py) · `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
 | WT-01 | [wt_01_source](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/src/wt_01_source.rs) | [wt_01_source](https://github.com/HaasStefan/yeti/blob/main/packages/worktree/tests/wt_01_source.rs) · `wt_01_shared_commit` |

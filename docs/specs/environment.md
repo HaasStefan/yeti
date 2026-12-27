@@ -8,8 +8,9 @@ and add modules for their tools. Test the default configuration first.
 
 ## First checkpoint
 
-Run the [factory checks](factory.md) on a Linux builder with KVM access.
-The `env_01_vm` test boots two disposable machines. Both import the
+Run the [factory checks](factory.md) with Linux Kernel-based Virtual
+Machine (KVM) support. The `env_01_vm` test boots two disposable
+virtual machines (VMs). Both import the
 `env_01_machine` module. Each machine formats a separate empty disk as
 ext4 at `/var/lib/yeti`. Mounts under this path must not propagate to
 other mount namespaces. Do not import this VM module on a live host.
@@ -43,7 +44,7 @@ on the extended machine only. Keep the base module unchanged.
 - Lock the Nix inputs and Rust toolchain. Record the kernel, Git and Rust
   versions in each test run. Write the CLI, daemon, worktree code and any
   future eBPF programs in Rust.
-- Boot a disposable virtual machine (VM) with Git, OverlayFS and a local
+- Boot a disposable VM with Git, OverlayFS and a local
   ext4 data disk. Enable extended attributes and directory entry types.
   These let OverlayFS store metadata and identify file types.
 - Run the [daemon](daemon.md) as a system service. It manages the host

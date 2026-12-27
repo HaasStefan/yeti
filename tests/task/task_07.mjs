@@ -71,10 +71,34 @@ function native(root, ids = tasks, currency = "EUR") {
   }
 }
 
+function commandDiagnostic(root, stdout) {
+  const unavailable = "\nFixture stderr diagnostic unavailable."
+  try {
+    const { message } = JSON.parse(stdout)
+    const failed = /task ([a-z:-]+) attempt (\d+): command failed with exit code/.exec(message)
+    if (!failed || !tasks.includes(failed[1])) return ""
+    const runId = /`yeti task logs (\d+-\d+)`/.exec(message)?.[1]
+    if (!runId) return unavailable
+    const { logs } = yeti(root, ["task", "logs", runId])
+    const log = logs.find(item =>
+      item.runId === runId && item.taskId === failed[1] && item.attempt === Number(failed[2]))
+    if (!log) return unavailable
+    const excerpt = stripVTControlCharacters(log.stderr).split(/\r?\n/)
+      .filter(line => /^(?:error(?: ?\[\w+\])?|fatal (?:runtime )?error|rustc|node):/i.test(line))
+      .filter(line => !line.includes("="))
+      .slice(0, 3).join("\n").replace(/\S*[/\\]\S*/g, "[path]").slice(0, 600)
+    return excerpt ? `\n${log.taskId} stderr:\n${excerpt}` : ""
+  } catch {
+    return unavailable
+  }
+}
+
 function yeti(root, args, expected = 0) {
   const result = spawnSync("yeti", args, { cwd: root, encoding: "utf8" })
   if (result.error) throw result.error
-  assert.equal(result.status, expected, `yeti ${args.join(" ")}: ${result.stdout}${result.stderr}`)
+  const diagnostic = expected === 0 && result.status === 1 && args[0] === "task" && args[1] === "run"
+    ? commandDiagnostic(root, result.stdout) : ""
+  assert.equal(result.status, expected, `yeti ${args.join(" ")}: ${result.stdout}${result.stderr}${diagnostic}`)
   const reply = JSON.parse(result.stdout)
   assert.equal(reply.ok, expected === 0)
   if (args[0] === "task") assert.equal(reply.version, 1)

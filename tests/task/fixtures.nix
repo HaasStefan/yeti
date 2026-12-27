@@ -6,7 +6,7 @@
 let
   lock = builtins.readFile ./workspace/pnpm-lock.yaml;
   resolutions = builtins.filter builtins.isList (
-    builtins.split "resolution: \\{integrity: (sha512-[^,]+), tarball: (https://registry.npmjs.org/([^ ]+)/-/([^ ]+\\.tgz))\\}" lock
+    builtins.split "resolution: [{]integrity: (sha512-[A-Za-z0-9+/=]+), tarball: (https://registry[.]npmjs[.]org/([A-Za-z0-9@./_-]+)/-/([A-Za-z0-9._-]+[.]tgz))[}]" lock
   );
   nested = {
     "convert-source-map-2.0.0.tgz" = "@babel/core";

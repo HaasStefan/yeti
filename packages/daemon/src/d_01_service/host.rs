@@ -1,4 +1,4 @@
-use std::fs::{self, DirBuilder, File, Metadata, Permissions};
+use std::fs::{self, DirBuilder, File, Permissions};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, chown};
@@ -11,6 +11,7 @@ use yeti_protocol::valid_name;
 use yeti_worktree::wt_02_overlay::Overlay;
 
 use super::ROOT;
+use crate::d_01_cleanup::{check_mount, trusted};
 use crate::d_01_registry::Config;
 
 const DIRECTORIES: [(&str, u32); 6] = [
@@ -39,21 +40,6 @@ pub fn present(path: &Path) -> Result<bool> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e.into()),
     }
-}
-
-fn trusted(path: &Path) -> Result<Metadata> {
-    let meta = path
-        .symlink_metadata()
-        .with_context(|| path.display().to_string())?;
-    ensure!(
-        meta.uid() == 0
-            && !meta.is_symlink()
-            && (meta.mode() & 0o022 == 0
-                || (path == Path::new("/nix/store") && meta.mode() & 0o1002 == 0o1000)),
-        "unsafe service path: {}",
-        path.display()
-    );
-    Ok(meta)
 }
 
 pub fn controlled(path: &Path) -> Result<()> {
@@ -122,11 +108,15 @@ pub fn grant(path: &Path, uid: u32, list: bool) -> Result<()> {
 }
 
 pub fn no_mounts(path: &Path) -> Result<()> {
-    let prefix = path.to_str().context("invalid service path")?;
+    check_mounts(path, &[])
+}
+
+pub fn check_mounts(path: &Path, allowed: &[&Path]) -> Result<()> {
     for line in fs::read_to_string("/proc/self/mountinfo")?.lines() {
         let mount = line.split(' ').nth(4).context("missing mount path")?;
+        let mount = Path::new(mount);
         ensure!(
-            !Path::new(mount).starts_with(prefix),
+            !mount.starts_with(path) || allowed.contains(&mount),
             io::Error::from_raw_os_error(libc::EBUSY)
         );
     }
@@ -146,6 +136,11 @@ pub fn discard(path: &Path) -> Result<()> {
 pub fn collect(base: &Path, staging: &Path) -> Result<()> {
     controlled(base)?;
     no_mounts(base)?;
+    let source = Path::new("/").join(base.strip_prefix(ROOT)?);
+    for line in fs::read_to_string("/proc/self/mountinfo")?.lines() {
+        let path = line.split(' ').nth(3).context("missing mount root")?;
+        ensure!(!Path::new(path).starts_with(&source), "base still mounted");
+    }
     let retired = staging.join(format!("retired-{}", id()?));
     fs::rename(base, &retired)?;
     File::open(base.parent().context("missing base parent")?)?.sync_all()?;
@@ -160,25 +155,23 @@ pub fn lock(root: &Path) -> Result<File> {
         return Err(io::Error::last_os_error()).context("lock data mount");
     }
     let table = fs::read_to_string("/proc/self/mountinfo")?;
-    let mut entries = table
-        .lines()
-        .filter(|line| line.split(' ').nth(4) == Some(ROOT));
-    let line = entries.next().context("missing dedicated data mount")?;
-    let (mount, fs) = line.split_once(" - ").context("invalid mount table")?;
-    let options = mount.split(' ').nth(5).context("missing mount flags")?;
-    ensure!(
-        entries.next().is_none()
-            && fs.starts_with("ext4 ")
-            && !mount.contains(" shared:")
-            && !mount.contains(" master:")
-            && ["rw", "nodev", "nosuid"]
-                .iter()
-                .all(|flag| options.split(',').any(|o| o == *flag)),
-        "requires a private ext4 data mount with rw,nodev,nosuid"
-    );
+    check_mount(&table, ROOT)?;
     chmod(root, 0o711)?;
     for (name, mode) in DIRECTORIES {
-        directory(&root.join(name), mode)?;
+        let path = root.join(name);
+        if matches!(name, "layers" | "views") {
+            ensure!(
+                !table
+                    .lines()
+                    .any(|line| line.split(' ').nth(4) == path.to_str()),
+                "unexpected service mount: {}",
+                path.display()
+            );
+        } else {
+            no_mounts(&path)
+                .with_context(|| format!("unexpected mount under {}", path.display()))?;
+        }
+        directory(&path, mode)?;
     }
     file.sync_all()?;
     Ok(file)

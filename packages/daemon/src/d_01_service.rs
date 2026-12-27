@@ -14,6 +14,7 @@ use crate::d_01_registry::{Config, Phase, Record, Registry};
 use crate::d_01_retention::retain;
 
 mod host;
+mod recovery;
 mod socket;
 
 const ROOT: &str = "/var/lib/yeti";
@@ -83,8 +84,10 @@ pub fn run() -> Result<()> {
         registry: Registry(root.join("registry")),
         config,
     };
+    let records = service.registry.load()?;
+    recovery::sweep(root, &service.config, &records)?;
     host::probe(root, uid).context("OverlayFS startup probe")?;
-    for mut record in service.registry.load()? {
+    for mut record in records {
         if let Err(error) = service.reconcile(&mut record) {
             service.block(&mut record, "restart", &error)?;
         }
@@ -279,14 +282,7 @@ impl Service {
         if host::present(&layers)? {
             host::controlled(&layers)?;
             if layers.read_dir()?.next().transpose()?.is_some() {
-                let overlay = self.overlay(record);
-                if let Err(error) = overlay.unmount() {
-                    if !busy(&error) || !overlay.is_mounted().is_err_and(|e| busy(&e)) {
-                        return Err(error);
-                    }
-                    overlay.mount()?;
-                    overlay.unmount()?;
-                }
+                recovery::release(&self.overlay(record))?;
             }
         }
         host::no_mounts(&record.gate(self.root))?;
@@ -315,9 +311,11 @@ impl Service {
         host::discard(&gate)?;
         host::discard(&record.layers(self.root))?;
         let last_pin = self.registry.retire(record)?;
-        if last_pin && record.baseline.is_some() {
+        if last_pin {
             let base = record.base(self.root);
-            if let Err(error) = host::collect(&base, &self.root.join("staging")) {
+            if let Err(error) = self.registry.load().and_then(|records| {
+                recovery::collect(self.root, &record.repo, &record.commit, &records)
+            }) {
                 eprintln!("yetid: cannot collect {}: {error:#}", base.display());
             }
         }

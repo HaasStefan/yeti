@@ -50,7 +50,31 @@ Both mockups use hypothetical data. In run 42, `compile` retries after
 a memory limit. `bundle` waits for `lint` and `compile`. Expect the run
 to finish in 12 seconds.
 
-![Run 42 waterfall with parallel compile and lint spans, a selected retry and aligned CPU and memory plots.](./task-waterfall.svg)
+![Run 42 waterfall filtered to five web tasks tagged ci. The selected compile retry overlaps lint. CPU and memory share the time axis.](./task-waterfall.svg)
+
+## Filters and colors
+
+Share the filter and **Color by** setting between views. Use the run's
+[graph metadata](task.md#graph-metadata), not the current checkout.
+Color bars and node accents by task name by default. Offer package,
+kind, tag, a custom label, task outcome and cache decision in both
+controls. Select tasks by stable ID, not name or color.
+
+Suggested filter syntax: select a value in the details to add
+`field:value`. Require all terms. In run 42, `package:web tag:ci`
+matches all five tasks. Add `kind:build` to keep `compile` and `bundle`.
+Add `labels.owner:ui` to keep only `compile`. Match each tag separately.
+Show absent fields as **Missing** and let users select that group.
+
+Normalize text to Unicode NFC before matching or coloring. Preserve
+case. Map each field and value to a fixed color across runs, pages and
+views. For tags, highlight a chosen tag or color by the sorted set of
+distinct tags. Use gray for missing values. Show the key in the legend.
+Keep names, status icons and span patterns readable without color.
+
+Apply filters on the server before pagination. A filter change cancels
+pending requests and invalidates cursors. A color change redraws the
+same data locally. Keep the cursor, order and selection.
 
 ## Graph inspector
 
@@ -62,7 +86,7 @@ open branch reaches.
 - **From** follows edges to dependents. **To** follows edges back to
   prerequisites. With both, show all directed paths from **From** to
   **To** within the hop limit.
-- Apply task, outcome and cache filters together to the result. Show
+- Apply the [shared filters](#filters-and-colors) to the result. Show
   active filters. Distinguish **No path within depth** from **No matching
   tasks**. Offer to increase depth or clear filters.
 - Support search, zoom, pan and keyboard navigation. Link nodes to
@@ -89,7 +113,7 @@ view ID with a page cursor.
   ID requests only additions, updates and removals. Name that base in
   the reply. Apply changes only to that complete view.
 - Bind cursors to the frozen query and delta base. Start a new view on
-  any change. Reject mismatched or expired references and request a
+  a query change. Reject mismatched or expired references and request a
   fresh query. Cancel obsolete requests by ID and ignore late replies.
 
 Index immediate neighbors in both directions per snapshot. Process one
@@ -120,6 +144,10 @@ separate explicit request to delete history. Never delete an active run.
   exposed secrets. Navigate both views with the keyboard.
 - Clear during cache replay. Force one deletion to fail. Check the byte
   count, retry and verify that replay and history still work.
+- Repeat the filter example in both views across pages and runs.
+  Reorder and duplicate tags. Omit a label. Check stable colors and
+  the **Missing** group. Recolor mid-page without a new query. Repeat
+  with color disabled and verify that the retry remains identifiable.
 - Page run 42 one edge at a time. Collapse `compile` downstream with
   the `lint` branch on another page. Reject the old cursor for the new
   view. Expect only the `compile` to `bundle` edge to disappear. Keep

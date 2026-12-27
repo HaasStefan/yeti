@@ -1,71 +1,127 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="534" viewBox="0 0 760 534" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="704" viewBox="0 0 760 704" role="img" aria-labelledby="title desc">
   <title id="title">Run 42 waterfall, design mockup</title>
-  <desc id="desc">Hypothetical 12-second run. Prepare replays a cached result. Compile and lint start together at one second. Compile retries at 3.5 seconds and finishes at six. Bundle runs until eight, then test runs until twelve. CPU and memory share the same time scale.</desc>
+  <desc id="desc">Sample data for five web tasks tagged ci. Prepare replays a cached result. Compile and lint start at one second. The striped compile attempt hits a memory limit. Its selected retry runs from 3.5 to 6 seconds. Bundle finishes at 8 and test at 12 seconds. CPU and memory plots share the time axis.</desc>
   <defs>
-    <pattern id="retry" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-      <rect width="7" height="7" fill="#303030"/>
-      <path d="M0 0V7" stroke="#888" stroke-width="3"/>
+    <pattern id="limit" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <path d="M1 0V7" stroke="#71e2ba" stroke-width="2.5" opacity=".46"/>
     </pattern>
+    <path id="code" d="M-5-5l-5 5 5 5M5-5l5 5-5 5M2-8l-4 16" fill="none" stroke="#71e2ba" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path id="cpu" d="M192 452L198 449 207 447 215 450 225 447 236 446 240 425 246 418 253 421 258 410 269 418 275 411 283 414 291 407 297 400 305 410 313 405 320 412 324 434 330 438 339 432 346 420 352 402 357 397 363 405 368 419 379 415 390 421 401 411 408 417 412 416 418 424 427 415 438 419 444 429 456 443 462 430 472 428 480 433 488 427 498 439 507 436 517 439 527 433 537 438 544 441 550 417 556 413 567 421 577 406 587 401 594 411 599 405 609 411 617 420 627 412 637 416 644 404 651 409 660 407 674 418 680 414 687 425 695 422 703 434 712 431 720 452"/>
+    <path id="memory" d="M192 538L198 535 211 535 217 534 228 534 236 532 244 524 251 525 264 518 278 517 288 512 298 511 306 508 319 507 324 529 335 530 344 529 346 523 352 518 360 514 368 519 378 513 389 511 402 507 412 504 422 504 434 497 442 496 451 497 456 533 465 527 478 526 488 520 497 521 516 517 532 517 544 532 551 527 562 526 570 521 580 522 590 514 600 514 611 510 626 511 635 508 641 510 653 504 665 504 681 500 694 501 712 499 720 538"/>
   </defs>
-  <rect x="1" y="1" width="758" height="532" rx="16" fill="#121212" stroke="#494949" stroke-width="2"/>
-  <g font-family="system-ui, sans-serif" fill="#f5f5f5" font-size="17">
-    <text x="24" y="38" font-size="22" font-weight="650">Run 42</text>
-    <text x="122" y="38">Waterfall</text>
-    <text x="734" y="37" text-anchor="end" font-size="16" fill="#bdbdbd">Design mockup · Sample data</text>
-    <path d="M2 57H758" stroke="#393939"/>
-    <g fill="#1b1b1b">
-      <path d="M2 92H758V132H2ZM2 172H758V212H2ZM2 252H758V292H2Z"/>
+  <rect x="1" y="1" width="758" height="702" rx="16" fill="#101011" stroke="#414143" stroke-width="2"/>
+  <g font-family="system-ui, sans-serif" fill="#f5f5f6" font-size="17">
+    <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <circle cx="31" cy="31" r="10" stroke="#ddd"/>
+      <path d="M26 31l4 4 6-8" stroke="#ddd"/>
+      <path d="M171 25h8m-4 6h10m-3 6h7" stroke="#fafafa" stroke-width="3"/>
+      <path d="M330 25v12m0-5q12 0 12-6M327 22h6v6h-6zM327 35h6v6h-6zM339 21h6v6h-6z" stroke="#aaa"/>
     </g>
-    <path d="M182 92V430M314 92V430M446 92V430M578 92V430M710 92V430M2 292H758M2 361H758M2 430H758" fill="none" stroke="#414141"/>
-    <g fill="#bdbdbd" font-size="16">
-      <text x="24" y="81">Task</text>
+    <text x="52" y="38" font-size="21" font-weight="700">Run 42</text>
+    <text x="200" y="37" font-weight="650">Waterfall</text>
+    <text x="356" y="37" fill="#bbb">Graph</text>
+    <text x="738" y="37" text-anchor="end" font-size="15" fill="#b8b8bc">Design mockup · Sample data</text>
+    <path d="M1 59H759M1 129H759" stroke="#353538"/>
+    <path d="M166 58H280" stroke="#f5f5f6" stroke-width="3"/>
+    <g fill="#1a1a1c" stroke="#414145">
+      <rect x="20" y="74" width="476" height="40" rx="8"/>
+      <rect x="508" y="74" width="232" height="40" rx="8"/>
+    </g>
+    <path d="M36 88h18m-15 6h12m-9 6h6M468 89l10 10m0-10-10 10M710 92l6 6 6-6" fill="none" stroke="#bdbdc1" stroke-width="2" stroke-linecap="round"/>
+    <text x="68" y="100" font-family="ui-monospace, monospace">package:web tag:ci</text>
+    <text x="442" y="100" font-size="15" fill="#bdbdc1" text-anchor="end">5 tasks</text>
+    <g stroke-width="3" stroke-linecap="round">
+      <path d="M527 88v12" stroke="#c1a3ff"/><path d="M532 88v12" stroke="#71e2ba"/><path d="M537 88v12" stroke="#f6cc70"/><path d="M542 88v12" stroke="#ff9986"/><path d="M547 88v12" stroke="#85caff"/>
+    </g>
+    <text x="561" y="100" fill="#c3c3c7">Color by: <tspan font-weight="650" fill="#f5f5f6">Name</tspan></text>
+    <path d="M2 162H758V206H2ZM2 250H758V294H2ZM2 338H758V382H2Z" fill="#18181a"/>
+    <path d="M2 206H758V250H2Z" fill="#242426"/>
+    <path d="M3 207V249" stroke="#71e2ba" stroke-width="4"/>
+    <g fill="#bdbdc1" font-size="15">
+      <text x="20" y="151">Task</text>
+      <text x="173" y="151" text-anchor="end">Wall</text>
       <g text-anchor="middle">
-        <text x="182" y="81">0 s</text>
-        <text x="314" y="81">3 s</text>
-        <text x="446" y="81">6 s</text>
-        <text x="578" y="81">9 s</text>
-        <text x="710" y="81">12 s</text>
+        <text x="192" y="151">0 s</text>
+        <text x="324" y="151">3 s</text>
+        <text x="456" y="151">6 s</text>
+        <text x="588" y="151">9 s</text>
+        <text x="720" y="151">12 s</text>
       </g>
     </g>
+    <g fill="none">
+      <path d="M236 162V538M280 162V538M368 162V538M412 162V538M500 162V538M544 162V538M632 162V538M676 162V538" stroke="#2c2c2f" stroke-dasharray="3 4"/>
+      <path d="M192 162V538M324 162V538M456 162V538M588 162V538M720 162V538M2 382H758M2 465H758M2 550H758" stroke="#404043"/>
+      <path d="M192 392H720M192 452H720M192 478H720M192 538H720" stroke="#333336"/>
+      <path d="M192 422H720M192 508H720" stroke="#333336" stroke-dasharray="3 4"/>
+    </g>
+    <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M21 181l9-5 9 5-9 5zM21 186l9 5 9-5" stroke="#c1a3ff"/>
+      <use href="#code" x="30" y="228"/>
+      <path d="M21 268l2 2 4-5m-6 12 2 2 4-5m4-6h8m-8 9h8" stroke="#f6cc70"/>
+      <path d="M21 311l9-5 9 5v10l-9 5-9-5zM21 311l9 5 9-5M30 316v10" stroke="#ff9986"/>
+      <path d="M26 351h8m-7 0v6l-6 10h18l-6-10v-6m-8 10h10" stroke="#85caff"/>
+    </g>
     <g font-family="ui-monospace, monospace">
-      <text x="24" y="118">prepare</text>
-      <text x="24" y="158" font-weight="700">compile</text>
-      <text x="24" y="198">lint</text>
-      <text x="24" y="238">bundle</text>
-      <text x="24" y="278">test</text>
+      <text x="51" y="190">prepare</text>
+      <text x="51" y="234" font-weight="700">compile</text>
+      <text x="51" y="278">lint</text>
+      <text x="51" y="322">bundle</text>
+      <text x="51" y="366">test</text>
     </g>
-    <path d="M3 136V168" stroke="#a7dbff" stroke-width="4"/>
-    <rect x="182" y="102" width="44" height="20" rx="4" fill="none" stroke="#ccc" stroke-width="2"/>
-    <text x="238" y="118" font-size="16" fill="#ccc">Cache replay</text>
-    <rect x="226" y="141" width="88" height="22" rx="4" fill="url(#retry)"/>
-    <rect x="336" y="139" width="110" height="26" rx="5" fill="#242424" stroke="#a7dbff" stroke-width="3"/>
-    <text x="391" y="158" font-size="16" text-anchor="middle" font-weight="600">Retry 1</text>
-    <g fill="#c7c7c7">
-      <rect x="226" y="182" width="132" height="20" rx="4"/>
-      <rect x="446" y="222" width="88" height="20" rx="4"/>
-      <rect x="534" y="262" width="176" height="20" rx="4"/>
+    <g text-anchor="end" font-size="16" fill="#c3c3c7">
+      <text x="173" y="190">1 s</text><text x="173" y="234">5 s</text><text x="173" y="278">3 s</text><text x="173" y="322">2 s</text><text x="173" y="366">4 s</text>
     </g>
-    <path d="M336 166V430M446 166V430" fill="none" stroke="#a7dbff" stroke-dasharray="4 5" stroke-width="1.5"/>
-    <text x="24" y="322" font-weight="600">CPU</text>
-    <text x="24" y="343" fill="#bdbdbd" font-size="15">Cores in use</text>
-    <text x="24" y="391" font-weight="600">Memory</text>
-    <text x="24" y="412" fill="#bdbdbd" font-size="15">GiB in use</text>
-    <g fill="#bdbdbd" font-size="14" text-anchor="end">
-      <text x="168" y="311">4</text>
-      <text x="168" y="355">0</text>
-      <text x="168" y="380">2</text>
-      <text x="168" y="424">0</text>
+    <rect x="192" y="173" width="44" height="22" rx="5" stroke="#c1a3ff" stroke-width="2" fill="none"/>
+    <path d="M208 184l4 4 8-9" stroke="#c1a3ff" stroke-width="2" fill="none"/>
+    <text x="250" y="190" font-size="16" fill="#c1a3ff">Cache replay</text>
+    <rect x="236" y="217" width="88" height="22" rx="5" fill="url(#limit)" stroke="#71e2ba"/>
+    <path d="M324 228H342" stroke="#ddd" stroke-dasharray="3 3"/>
+    <rect x="342" y="212" width="118" height="32" rx="8" stroke="white" stroke-width="2" fill="#101011"/>
+    <rect x="346" y="216" width="110" height="24" rx="5" fill="#71e2ba"/>
+    <rect x="236" y="261" width="132" height="22" rx="5" fill="#f6cc70"/>
+    <rect x="456" y="305" width="88" height="22" rx="5" fill="#ff9986"/>
+    <rect x="544" y="349" width="176" height="22" rx="5" fill="#85caff"/>
+    <g font-size="15" fill="#101011" text-anchor="middle" font-weight="650">
+      <text x="401" y="233">Retry 1</text>
+      <text x="302" y="277">3 s</text>
+      <text x="500" y="321">2 s</text>
+      <text x="632" y="365">4 s</text>
     </g>
-    <path d="M182 304H710M182 350H710M182 373H710M182 419H710" stroke="#363636"/>
-    <g fill="none" stroke-width="2.5" stroke-linejoin="round">
-      <path d="M182 350L193 347 215 348 226 345 232 323 248 316 259 322 281 311 303 315 314 338 330 337 336 315 347 308 358 323 369 320 391 326 413 319 435 327 446 343 457 333 479 334 501 339 523 336 534 343 545 320 567 313 578 318 600 310 622 316 644 325 666 318 688 329 699 333 710 350" stroke="#a7dbff"/>
-      <path d="M182 419L193 417 215 416 226 415 237 410 259 402 281 398 303 393 314 412 330 411 336 405 347 397 358 402 380 395 402 391 424 387 435 386 446 417 457 412 479 407 501 405 523 404 534 416 545 411 567 407 589 399 611 396 633 398 655 393 677 390 699 388 710 419" stroke="#e4e4e4"/>
+    <text x="20" y="417" font-weight="650">CPU</text>
+    <text x="20" y="440" fill="#bdbdc1" font-size="15">Peak 3.7 cores</text>
+    <text x="20" y="502" font-weight="650">Memory</text>
+    <text x="20" y="525" fill="#bdbdc1" font-size="15">Peak 1.4 GiB</text>
+    <g fill="#bdbdc1" font-size="14" text-anchor="end">
+      <text x="174" y="398">4</text><text x="174" y="457">0</text>
+      <text x="174" y="483">2</text><text x="174" y="543">0</text>
     </g>
-    <rect x="18" y="445" width="724" height="72" rx="8" fill="#202020" stroke="#414141"/>
-    <text x="34" y="473" font-weight="650">compile · Attempt 2</text>
-    <text x="722" y="473" text-anchor="end">3.5 s to 6 s · 2.5 s elapsed</text>
-    <text x="34" y="500" fill="#ccc" font-size="16">Retry after memory limit · Peak 1.4 GiB · Succeeded</text>
-    <text x="722" y="500" text-anchor="end" font-size="16" text-decoration="underline">Graph</text>
-    <text x="645" y="500" text-anchor="end" font-size="16" text-decoration="underline">Log</text>
+    <path d="M346 382H456V538H346Z" fill="#fff" opacity=".05"/>
+    <path d="M346 246V538M456 246V538" stroke="#eee" stroke-opacity=".65" stroke-dasharray="4 5"/>
+    <g stroke-linejoin="round" stroke-width="2.3">
+      <use href="#cpu" stroke="#e4e4e9" fill="#e4e4e9" fill-opacity=".08"/>
+      <use href="#memory" stroke="#efabcf" fill="#efabcf" fill-opacity=".08"/>
+    </g>
+    <circle cx="357" cy="397" r="4.5" stroke="#101011" stroke-width="2" fill="#fff"/>
+    <path d="M442 490l6 6-6 6-6-6z" fill="#efabcf" stroke="#101011" stroke-width="2"/>
+    <rect x="16" y="566" width="728" height="122" rx="10" fill="#1b1b1d" stroke="#444447"/>
+    <use href="#code" x="43" y="592"/>
+    <text x="64" y="598" font-family="ui-monospace, monospace" font-weight="700" font-size="18">web:compile</text>
+    <text x="206" y="598" fill="#ccc">Attempt 2</text>
+    <path d="M315 592l5 5 10-11" stroke="#eee" fill="none" stroke-width="2"/>
+    <text x="338" y="598">Succeeded</text>
+    <text x="601" y="598" font-size="16" text-decoration="underline">Graph</text>
+    <text x="719" y="598" font-size="16" text-anchor="end" text-decoration="underline">Logs</text>
+    <g fill="#272729" stroke="#414144">
+      <rect x="33" y="611" width="125" height="28" rx="6"/><rect x="166" y="611" width="115" height="28" rx="6"/>
+      <rect x="289" y="611" width="77" height="28" rx="6"/><rect x="374" y="611" width="77" height="28" rx="6"/>
+      <rect x="459" y="611" width="167" height="28" rx="6"/>
+    </g>
+    <g font-family="ui-monospace, monospace" font-size="15" text-anchor="middle" fill="#dedee1">
+      <text x="95" y="630">package:web</text><text x="223" y="630">kind:build</text>
+      <text x="327" y="630">tag:ci</text><text x="412" y="630">tag:ts</text><text x="542" y="630">labels.owner:ui</text>
+    </g>
+    <rect x="34" y="655" width="18" height="14" rx="3" fill="url(#limit)" stroke="#71e2ba"/>
+    <text x="62" y="668" font-size="16" fill="#d1d1d5">Retry after memory limit</text>
+    <text x="718" y="668" text-anchor="end" font-size="16">3.5 s to 6 s · 2.5 s elapsed · Peak 1.4 GiB</text>
   </g>
 </svg>

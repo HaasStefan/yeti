@@ -1,76 +1,133 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="472" viewBox="0 0 760 472" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="654" viewBox="0 0 760 654" role="img" aria-labelledby="title desc">
   <title id="title">Run 42 graph inspector, design mockup</title>
-  <desc id="desc">Hypothetical task graph. From prepare to test, depth three. Arrows point to dependents. The bold path follows prepare, compile, bundle and test. A second path replaces compile with lint. Both branches share bundle and test. Compile is selected.</desc>
+  <desc id="desc">Sample data for five web tasks tagged ci. Two three-hop paths lead from prepare to test. The bold path follows the selected compile task. The other path runs through lint. Both reach bundle before test. Compile succeeded after one retry.</desc>
   <defs>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1" fill="#343437"/>
+    </pattern>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M0 0L10 5 0 10Z" fill="#a7dbff"/>
+      <path d="M0 0L10 5 0 10Z" fill="#efeff0"/>
     </marker>
     <marker id="branch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M0 0L10 5 0 10Z" fill="#aaa"/>
+      <path d="M0 0L10 5 0 10Z" fill="#9d9da2"/>
     </marker>
+    <path id="code" d="M-5-5l-5 5 5 5M5-5l5 5-5 5M2-8l-4 16" fill="none" stroke="#71e2ba" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path id="check" d="M-7 0l5 5 9-10" fill="none" stroke="#e4e4e7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
   </defs>
-  <rect x="1" y="1" width="758" height="470" rx="16" fill="#121212" stroke="#494949" stroke-width="2"/>
-  <g font-family="system-ui, sans-serif" fill="#f5f5f5" font-size="17">
-    <text x="24" y="38" font-size="22" font-weight="650">Run 42</text>
-    <text x="122" y="38">Task graph</text>
-    <text x="734" y="37" text-anchor="end" font-size="16" fill="#bdbdbd">Design mockup · Sample data</text>
-    <path d="M2 57H758M2 134H758" stroke="#393939"/>
-    <g fill="#202020" stroke="#515151">
-      <rect x="24" y="75" width="202" height="42" rx="7"/>
-      <rect x="240" y="75" width="158" height="42" rx="7"/>
-      <rect x="412" y="75" width="208" height="42" rx="7"/>
+  <rect x="1" y="1" width="758" height="652" rx="16" fill="#101011" stroke="#414143" stroke-width="2"/>
+  <g font-family="system-ui, sans-serif" fill="#f5f5f6" font-size="17">
+    <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <circle cx="31" cy="31" r="10" stroke="#ddd"/>
+      <path d="M26 31l4 4 6-8" stroke="#ddd"/>
+      <path d="M171 25h8m-4 6h10m-3 6h7" stroke="#aaa" stroke-width="3"/>
+      <path d="M330 25v12m0-5q12 0 12-6M327 22h6v6h-6zM327 35h6v6h-6zM339 21h6v6h-6z" stroke="#fafafa"/>
     </g>
-    <g fill="#bdbdbd" font-size="16">
-      <text x="39" y="102">From</text>
-      <text x="255" y="102">To</text>
-      <text x="427" y="102">Depth</text>
+    <text x="52" y="38" font-size="21" font-weight="700">Run 42</text>
+    <text x="200" y="37" fill="#bbb">Waterfall</text>
+    <text x="356" y="37" font-weight="650">Graph</text>
+    <text x="738" y="37" text-anchor="end" font-size="15" fill="#b8b8bc">Design mockup · Sample data</text>
+    <path d="M1 59H759M1 181H759M1 501H759" stroke="#353538"/>
+    <path d="M320 58H411" stroke="#f5f5f6" stroke-width="3"/>
+    <g fill="#1a1a1c" stroke="#414145">
+      <rect x="20" y="74" width="476" height="40" rx="8"/>
+      <rect x="508" y="74" width="232" height="40" rx="8"/>
+      <rect x="20" y="128" width="193" height="38" rx="8"/>
+      <rect x="225" y="128" width="151" height="38" rx="8"/>
+      <rect x="388" y="128" width="223" height="38" rx="8"/>
     </g>
-    <text x="96" y="102">prepare</text>
-    <text x="295" y="102">test</text>
-    <text x="545" y="102" text-anchor="middle">3 hops</text>
-    <path d="M196 93l6 6 6-6M368 93l6 6 6-6M488 96h12M590 96h12m-6-6v12" fill="none" stroke="#eee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="734" y="102" text-anchor="end" fill="#ccc">2 paths</text>
-    <g fill="none" stroke="#aaa" stroke-width="2" marker-end="url(#branch)">
-      <path d="M154 276C194 276 182 335 224 335"/>
-      <path d="M367 335C402 335 395 276 435 276"/>
+    <path d="M36 88h18m-15 6h12m-9 6h6M468 89l10 10m0-10-10 10M710 92l6 6 6-6" fill="none" stroke="#bdbdc1" stroke-width="2" stroke-linecap="round"/>
+    <text x="68" y="100" font-family="ui-monospace, monospace">package:web tag:ci</text>
+    <text x="442" y="100" font-size="15" fill="#bdbdc1" text-anchor="end">5 tasks</text>
+    <g stroke-width="3" stroke-linecap="round">
+      <path d="M527 88v12" stroke="#c1a3ff"/><path d="M532 88v12" stroke="#71e2ba"/><path d="M537 88v12" stroke="#f6cc70"/><path d="M542 88v12" stroke="#ff9986"/><path d="M547 88v12" stroke="#85caff"/>
     </g>
-    <g fill="none" stroke="#a7dbff" stroke-width="3.5" marker-end="url(#arrow)">
-      <path d="M154 260C194 260 182 201 224 201"/>
-      <path d="M367 201C402 201 395 260 435 260"/>
-      <path d="M563 268H619"/>
+    <text x="561" y="100" fill="#c3c3c7">Color by: <tspan font-weight="650" fill="#f5f5f6">Name</tspan></text>
+    <g fill="#c3c3c7" font-size="16">
+      <text x="34" y="153">From</text><text x="239" y="153">To</text><text x="402" y="153">Depth</text>
     </g>
-    <g fill="#202020" stroke="#777" stroke-width="1.5">
-      <rect x="25" y="233" width="130" height="70" rx="9"/>
-      <rect x="228" y="166" width="139" height="70" rx="9" stroke="#a7dbff" stroke-width="3"/>
-      <rect x="228" y="300" width="139" height="70" rx="9"/>
-      <rect x="439" y="233" width="124" height="70" rx="9"/>
-      <rect x="623" y="233" width="112" height="70" rx="9"/>
+    <text x="88" y="153">prepare</text>
+    <text x="283" y="153">test</text>
+    <text x="530" y="153" text-anchor="middle">3 hops</text>
+    <path d="M184 145l5 5 5-5M347 145l5 5 5-5M468 147h12M580 147h12m-6-6v12" fill="none" stroke="#bdbdc1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="738" y="153" text-anchor="end" fill="#ccc">2 paths</text>
+    <rect x="2" y="182" width="756" height="318" fill="url(#grid)"/>
+    <g fill="none" stroke="#9d9da2" stroke-width="2" marker-end="url(#branch)">
+      <path d="M164 353C188 353 179 414 208 414"/>
+      <path d="M356 414C385 414 376 353 400 353"/>
     </g>
-    <g text-anchor="middle">
-      <g font-family="ui-monospace, monospace" font-weight="600" font-size="18">
-        <text x="90" y="263">prepare</text>
-        <text x="297" y="196">compile</text>
-        <text x="297" y="330">lint</text>
-        <text x="501" y="263">bundle</text>
-        <text x="679" y="263">test</text>
-      </g>
-      <g font-size="16" fill="#ccc">
-        <text x="90" y="286">Hit · 1 s</text>
-        <text x="297" y="219">1 retry · 5 s</text>
-        <text x="297" y="353">3 s</text>
-        <text x="501" y="286">2 s</text>
-        <text x="679" y="286">4 s</text>
-      </g>
+    <g fill="none" stroke="#efeff0" stroke-width="3.2" marker-end="url(#arrow)">
+      <path d="M164 329C188 329 179 268 203 268"/>
+      <path d="M361 268C385 268 376 329 400 329"/>
+      <path d="M548 341H592"/>
     </g>
-    <rect x="18" y="392" width="724" height="63" rx="8" fill="#202020" stroke="#414141"/>
-    <text x="34" y="430" font-weight="650">Selected: compile</text>
+    <g fill="#1d1d20" stroke="#555559" stroke-width="1.5">
+      <rect x="20" y="285" width="144" height="112" rx="10"/>
+      <rect x="207" y="207" width="154" height="122" rx="14" stroke="#f5f5f6" stroke-width="2" fill="#101011"/>
+      <rect x="212" y="212" width="144" height="112" rx="10" stroke="#71e2ba"/>
+      <rect x="212" y="358" width="144" height="112" rx="10"/>
+      <rect x="404" y="285" width="144" height="112" rx="10"/>
+      <rect x="596" y="285" width="144" height="112" rx="10"/>
+    </g>
+    <g stroke-width="3.5" stroke-linecap="round">
+      <path d="M34 285h116" stroke="#c1a3ff"/><path d="M226 212h116" stroke="#71e2ba"/>
+      <path d="M226 358h116" stroke="#f6cc70"/><path d="M418 285h116" stroke="#ff9986"/><path d="M610 285h116" stroke="#85caff"/>
+    </g>
+    <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M33 309l9-5 9 5-9 5zM33 314l9 5 9-5" stroke="#c1a3ff"/>
+      <use href="#code" x="234" y="239"/>
+      <path d="M225 381l2 2 4-5m-6 12 2 2 4-5m4-6h8m-8 9h8" stroke="#f6cc70"/>
+      <path d="M417 307l9-5 9 5v10l-9 5-9-5zM417 307l9 5 9-5M426 312v10" stroke="#ff9986"/>
+      <path d="M614 303h8m-7 0v6l-6 10h18l-6-10v-6m-8 10h10" stroke="#85caff"/>
+    </g>
+    <g font-family="ui-monospace, monospace" font-size="17" font-weight="650">
+      <text x="62" y="318">prepare</text>
+      <text x="254" y="245">compile</text>
+      <text x="254" y="391">lint</text>
+      <text x="446" y="318">bundle</text>
+      <text x="638" y="318">test</text>
+    </g>
+    <g font-size="16" fill="#c3c3c7">
+      <text x="34" y="343">web / setup</text>
+      <text x="226" y="270">web / build</text>
+      <text x="226" y="416">web / check</text>
+      <text x="418" y="343">web / build</text>
+      <text x="610" y="343">web / verify</text>
+    </g>
+    <path d="M34 355H150M226 282H342M226 428H342M418 355H534M610 355H726" stroke="#404044"/>
+    <use href="#check" x="42" y="376"/>
+    <use href="#check" x="234" y="303"/>
+    <use href="#check" x="234" y="449"/>
+    <use href="#check" x="426" y="376"/>
+    <use href="#check" x="618" y="376"/>
+    <g font-size="15.5">
+      <text x="59" y="381">Hit · 1 s</text>
+      <text x="251" y="308">1 retry · 5 s</text>
+      <text x="251" y="454">Done · 3 s</text>
+      <text x="443" y="381">Done · 2 s</text>
+      <text x="635" y="381">Done · 4 s</text>
+    </g>
+    <rect x="16" y="516" width="728" height="122" rx="10" fill="#1b1b1d" stroke="#444447"/>
+    <use href="#code" x="43" y="542"/>
+    <text x="64" y="548" font-family="ui-monospace, monospace" font-weight="700" font-size="18">web:compile</text>
+    <text x="206" y="548" fill="#ccc">5 s elapsed</text>
+    <use href="#check" x="322" y="542"/>
+    <text x="338" y="548">Succeeded</text>
+    <text x="570" y="548" font-size="16" text-decoration="underline">Waterfall</text>
+    <text x="719" y="548" font-size="16" text-anchor="end" text-decoration="underline">Logs</text>
+    <g fill="#272729" stroke="#414144">
+      <rect x="33" y="561" width="125" height="28" rx="6"/><rect x="166" y="561" width="115" height="28" rx="6"/>
+      <rect x="289" y="561" width="77" height="28" rx="6"/><rect x="374" y="561" width="77" height="28" rx="6"/>
+      <rect x="459" y="561" width="167" height="28" rx="6"/>
+    </g>
+    <g font-family="ui-monospace, monospace" font-size="15" text-anchor="middle" fill="#dedee1">
+      <text x="95" y="580">package:web</text><text x="223" y="580">kind:build</text>
+      <text x="327" y="580">tag:ci</text><text x="412" y="580">tag:ts</text><text x="542" y="580">labels.owner:ui</text>
+    </g>
     <g font-size="16">
-      <text x="228" y="429">Collapse:</text>
-      <text x="309" y="429" text-decoration="underline">Upstream</text>
-      <text x="406" y="429" text-decoration="underline">Downstream</text>
-      <path d="M532 409V438" stroke="#666"/>
-      <text x="560" y="429" text-decoration="underline">Waterfall</text>
-      <text x="654" y="429" text-decoration="underline">Logs</text>
+      <text x="34" y="618" fill="#d1d1d5">Collapse:</text>
+      <text x="115" y="618" text-decoration="underline">Upstream</text>
+      <text x="212" y="618" text-decoration="underline">Downstream</text>
+      <text x="718" y="618" text-anchor="end">1 retry · Cache miss · Peak 1.4 GiB</text>
     </g>
   </g>
 </svg>

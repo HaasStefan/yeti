@@ -75,7 +75,11 @@ reply. A lost connection does not cancel a request. Limit each user to
 
 ## WT-03: Dashboard worktrees
 
-[#47](https://github.com/HaasStefan/yeti/issues/47) · [Project pages](task-project.md#wt-03-worktrees) · In progress
+[#47](https://github.com/HaasStefan/yeti/issues/47) · [Project pages](task-project.md#wt-03-worktrees) · Implemented
+
+The [guest check](task-project.md#guest-results) used the live daemon.
+It compared the reported disk values with `stat -f` and `du`, checked
+removal refusals and verified that creation times survived a restart.
 
 Use three additional version 1 operations on the local socket. They
 do not change the CLI catalog or the workspace record in CLI replies.

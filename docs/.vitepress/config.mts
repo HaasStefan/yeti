@@ -67,6 +67,7 @@ export default defineConfig({
           { text: 'Task interface', link: '/specs/task-runtime' },
           { text: 'Task observation', link: '/specs/task-observation' },
           { text: 'Task insights', link: '/specs/task-insights' },
+          { text: 'Cache and worktree pages', link: '/specs/task-project' },
           { text: 'Dashboard API', link: '/specs/task-api' },
           { text: 'Task build checks', link: '/specs/task-fixtures' },
           { text: 'Yeti CI (planned)', link: '/specs/ci' }

@@ -113,9 +113,9 @@ prints a guest-only URL. For host access, use
 
 ### Project pages
 
-**In progress.** Use the sidebar or compact mobile navigation to
-switch between **Runs**, **Cache** and **Worktrees**. You do not
-need to select a run to manage the project.
+Use the sidebar or mobile navigation to switch between **Runs**,
+**Cache** and **Worktrees**. You do not need to select a run to
+manage the project.
 
 - [**Cache**](specs/task-project.md#task-08-local-cache) shows local
   server uptime, stored results and unique artifact bytes. Totals and
@@ -144,6 +144,8 @@ need to select a run to manage the project.
 
 If a request loses its reply, refresh the page and check the result
 before repeating it. Do not delete files or registry records by hand.
+See the [guest checks](specs/task-project.md#guest-results) for examples
+of selective eviction and worktree retention.
 
 ### Inspect a task
 

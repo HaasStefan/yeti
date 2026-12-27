@@ -17,7 +17,7 @@ checks passed. Neither status confirms a release.
 | ENV-01 | [NixOS machine](specs/environment.md) | Implemented | [#4](https://github.com/HaasStefan/yeti/issues/4) |
 | WT-01 | [Committed source](specs/source.md) | Implemented | [#5](https://github.com/HaasStefan/yeti/issues/5) |
 | WT-02 | [Writable views](specs/overlay.md) | Implemented | [#3](https://github.com/HaasStefan/yeti/issues/3) |
-| WT-03 | [Dashboard worktrees](specs/task-project.md#wt-03-worktrees) · [Disk space](specs/task-project.md#disk-space) · [Daemon](specs/daemon.md#wt-03-dashboard-worktrees) · [API](specs/task-api.md#worktrees) | In progress | [#47](https://github.com/HaasStefan/yeti/issues/47) |
+| WT-03 | [Dashboard worktrees](specs/task-project.md#wt-03-worktrees) · [Disk space](specs/task-project.md#disk-space) · [Daemon](specs/daemon.md#wt-03-dashboard-worktrees) · [API](specs/task-api.md#worktrees) | Implemented | [#47](https://github.com/HaasStefan/yeti/issues/47) |
 | GIT-01 | [Private Git state](specs/git.md) | Implemented | [#6](https://github.com/HaasStefan/yeti/issues/6) |
 | D-01 | [Daemon and recovery](specs/daemon.md) | Implemented | [#9](https://github.com/HaasStefan/yeti/issues/9) |
 | CLI-01 | [Command line](specs/cli.md) | Implemented | [#8](https://github.com/HaasStefan/yeti/issues/8) |
@@ -39,7 +39,7 @@ checks passed. Neither status confirms a release.
 | TASK-05 | [SQLite history and local cache](specs/task.md#local-cache) | Implemented | [#37](https://github.com/HaasStefan/yeti/issues/37) |
 | TASK-06 | [Scheduling](specs/task.md#scheduling) · [Bounds](specs/task.md#schedule-verification) | Implemented | [#40](https://github.com/HaasStefan/yeti/issues/40) |
 | TASK-07 | [Repository build checks](specs/task-fixtures.md) | Implemented | [#41](https://github.com/HaasStefan/yeti/issues/41) |
-| TASK-08 | [Cache statistics and eviction](specs/task-project.md#task-08-local-cache) · [Decisions and active runs](specs/task-project.md#decisions-and-active-runs) · [API](specs/task-api.md#cache) | In progress | [#46](https://github.com/HaasStefan/yeti/issues/46) |
+| TASK-08 | [Cache statistics and eviction](specs/task-project.md#task-08-local-cache) · [Decisions and active runs](specs/task-project.md#decisions-and-active-runs) · [API](specs/task-api.md#cache) | Implemented | [#46](https://github.com/HaasStefan/yeti/issues/46) |
 | CI-01 | [Yeti CI: remote cache and distributed execution](specs/ci.md) | Planned | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
@@ -94,23 +94,23 @@ passed at `ec3d055`. See the [verified hosts and accelerators](specs/containers.
 ## Yeti Task
 
 Both jobs in the [Task workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/task.yml)
-passed in the [pull request run](https://github.com/HaasStefan/yeti/actions/runs/52159091222).
-The head was [`6c5c3aa`](https://github.com/HaasStefan/yeti/commit/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb).
-The flake used GitHub's test merge `ebb47dc`.
+passed in the [pull request run](https://github.com/HaasStefan/yeti/actions/runs/52165014722).
+The head was [`bbc9c7f`](https://github.com/HaasStefan/yeti/commit/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0).
+The flake used GitHub's test merge `160fcad`.
 
-- The [scheduler job](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533006)
+- The [scheduler job](https://github.com/HaasStefan/yeti/actions/runs/52165014722/job/161306535058)
   checked 2,524,365 safety states and 2,237,129 optimum comparisons
   [within the model bounds](specs/task.md#schedule-verification).
   See the [Nix check](https://github.com/HaasStefan/yeti/blob/main/nix/task_06_schedule.nix).
-- The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
-  passed all 11 [VM subtests](https://github.com/HaasStefan/yeti/blob/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb/nix/task_07_vm.py)
+- The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52165014722/job/161306535410)
+  passed all 13 [VM subtests](https://github.com/HaasStefan/yeti/blob/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0/nix/task_07_vm.py)
   in the [x86-64 NixOS guest](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.nix).
   These include the [Aya probe](specs/task-observation.md#guest-checks),
   TypeScript graph, cache replay, invalidation, history, cache clearing,
   [guest measurements and worker lanes](specs/task-insights.md#guest-results),
-  [Yeti's own checks](specs/factory.md#repository-check-results) and
+  [Yeti's own checks](specs/factory.md#repository-check-results),
   all six [fixture cases](specs/task-fixtures.md#guest-results) across
-  five sample packages.
+  five sample packages and the [cache and worktree APIs](specs/task-project.md#guest-results).
 
 The [native run at `d39aaa4`](https://github.com/HaasStefan/yeti/actions/runs/52152059586)
 passed `task_02_dashboard` on Linux, macOS and Windows. The
@@ -118,12 +118,12 @@ passed `task_02_dashboard` on Linux, macOS and Windows. The
 are separate from the KVM checks.
 Local checks passed for [chart focus](specs/task-insights.md#focus-a-time-range),
 [panning](specs/task-insights.md#pan-a-zoomed-waterfall) and the
-[time filter](specs/task-api.md#time-range) after this run.
+[time filter](specs/task-api.md#time-range).
 Local [inspector checks](specs/task-insights.md#inspector-results)
 covered the selected attempt, replay timing, section order and focus.
-[Project page checks](specs/task-project.md#local-checks) used a real
-disposable cache and simulated worktree changes in Chrome.
-Guest validation for TASK-08 and WT-03 is pending.
+[Chrome checks](specs/task-project.md#local-checks) used a real
+disposable cache and simulated worktree changes. The KVM tests
+used the live guest daemon.
 
 | ID | Code | Named checks | VM subtests |
 | --- | --- | --- | --- |
@@ -145,9 +145,9 @@ Guest validation for TASK-08 and WT-03 is pending.
 | TASK-05 | [Output ownership](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_05_cache/ownership.rs) | [Cache regressions](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_05_cache.rs): `task_05_cache_workspace_claims_survive_clear_until_obsolete_and_absent`, `task_05_cache_replays_over_only_the_latest_owned_output_in_this_view` · [task_05_history_remembers_confirmed_memory_limits_by_signature](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_05_history.rs) | Local tests |
 | TASK-06 | [Scheduler](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_06_schedule.rs) | [Schedule tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_06_schedule.rs): `task_06_only_inferred_demand_is_capped_after_weighting`, `task_06_memory_headroom_and_learning_from_pressure`, `task_06_retries_must_grow_without_overcommit`, `task_06_exhaustive_small`, `task_06_exhaustive_four` | Separate `task_06_schedule` job |
 | TASK-07 | [Fixtures](https://github.com/HaasStefan/yeti/blob/main/tests/task/fixtures.nix) · [Graph](https://github.com/HaasStefan/yeti/blob/main/tests/task/workspace/.yeti/tasks.ts) | [Runner](https://github.com/HaasStefan/yeti/blob/main/tests/task/task_07.mjs): `task_07_control`, `task_07_cross_worktree`, `task_07_conflicts`, `task_07_invalidation`, `task_07_history`, `task_07_template_error` | `task_07_polyglot` |
-| TASK-08 | [Inventory](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_05_cache/task_08_inventory.rs) · [Eviction](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_05_cache/task_08_inventory/evict.rs) · [API](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/task_08_cache.rs) · [Cache page](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/cache.js) | [Cache tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_05_cache.rs): `task_08_cache_inventory_and_shared_eviction`, `task_08_cache_stale_previews_and_leases`, `task_08_cache_protects_damaged_records_and_unsafe_artifacts` | [task_08_project_cache](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py), pending |
+| TASK-08 | [Inventory](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_05_cache/task_08_inventory.rs) · [Eviction](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_05_cache/task_08_inventory/evict.rs) · [API](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/task_08_cache.rs) · [Cache page](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/cache.js) | [Cache tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_05_cache.rs): `task_08_cache_inventory_and_shared_eviction`, `task_08_cache_stale_previews_and_leases`, `task_08_cache_protects_damaged_records_and_unsafe_artifacts` | [task_08_project_cache](https://github.com/HaasStefan/yeti/blob/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0/nix/task_07_vm.py#L477) · [Results](specs/task-project.md#guest-results) |
 | TASK-08 | [Project API](specs/task-api.md#cache) · [Navigation](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [HTTP tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs): `task_08_cache_project_history_and_scope`, `task_08_cache_counts_decisions_not_retries`, `task_08_cache_preview_eviction_and_guardrails` · [task_08_cache_view](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_08_cache_view.test.mjs) (reuse, selection, confirmation, expiry and stale run status) | [Local checks](specs/task-project.md#local-checks) |
 | WT-03 | [Service](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/d_01_service.rs) · [Protocol](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/src/d_01_protocol.rs) | [Protocol tests](https://github.com/HaasStefan/yeti/blob/main/packages/protocol/tests/wt_03_worktrees.rs): `wt_03_requests_use_ids_not_paths_or_owner_overrides`, `wt_03_inventory_validates_scope_state_order_and_unknown_values`, `wt_03_changes_match_name_and_retention` | Local tests |
 | WT-03 | [Worktree API](specs/task-api.md#worktrees) | [wt_03_worktrees_guest_boundary_and_project_origin](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs) · [Daemon fixtures](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/wt_03_worktrees.rs): `wt_03_daemon_identity_and_retention`, `wt_03_create_is_scoped_to_active_repository`, `wt_03_dashboard_guest_capacity` | Simulated daemon |
 | WT-03 | [Disk chart](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.js) · [Styles](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.css) | [wt_03_capacity_excludes_reserved_blocks](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees.rs) · [wt_03_disk_usage](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/wt_03_worktrees.test.mjs): shared bases, grouped slices and incomplete measurements | Local tests |
-| WT-03 | [Daemon](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees.rs) · [Storage](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees/storage.rs) · [API](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/wt_03_worktrees.rs) · [Worktrees page](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.js) | [Daemon tests](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/wt_03_worktrees.rs): `wt_03_creation_survives_recovery_and_legacy_stays_unknown`, `wt_03_scope_refuses_replacement_recovery_and_other_owners`, `wt_03_physical_storage_skips_views_and_counts_links_once` · [UI tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/wt_03_worktrees.test.mjs): `wt_03_inventory`, `wt_03_create`, `wt_03_removal` | [wt_03_dashboard_worktrees](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py), pending |
+| WT-03 | [Daemon](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees.rs) · [Storage](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees/storage.rs) · [API](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/wt_03_worktrees.rs) · [Worktrees page](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.js) | [Daemon tests](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/wt_03_worktrees.rs): `wt_03_creation_survives_recovery_and_legacy_stays_unknown`, `wt_03_scope_refuses_replacement_recovery_and_other_owners`, `wt_03_physical_storage_skips_views_and_counts_links_once` · [UI tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/wt_03_worktrees.test.mjs): `wt_03_inventory`, `wt_03_create`, `wt_03_removal` | [wt_03_dashboard_worktrees](https://github.com/HaasStefan/yeti/blob/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0/nix/task_07_vm.py#L565) · [Results](specs/task-project.md#guest-results) |

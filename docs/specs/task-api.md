@@ -14,8 +14,11 @@ Use URL encoding for query values. Omit optional parameters when unset.
 
 ## Project pages
 
-**In progress.** [TASK-08 and WT-03](task-project.md) do not require
-a selected run. Require the printed `Host` and same-origin evidence
+[TASK-08 and WT-03](task-project.md) are implemented. See the
+[guest results](task-project.md#guest-results) for the API checks.
+Neither page requires a selected run.
+
+Require the printed `Host` and same-origin evidence
 for reads. Reject conflicting origin, referrer or fetch metadata.
 Never change state on GET. Require the exact `Origin`, `Content-Length`
 and `Content-Type: application/json` on project POST requests. Limit

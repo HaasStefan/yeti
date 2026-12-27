@@ -1,6 +1,6 @@
 # Dashboard project pages
 
-[Feature map](../feature-map.md) · In progress · [Project API](task-api.md#project-pages)
+[Feature map](../feature-map.md) · Implemented · [Project API](task-api.md#project-pages) · [Guest results](#guest-results)
 
 Use **Runs**, **Cache** and **Worktrees** in the sidebar. Use compact
 navigation on small screens. Keep **Waterfall**, **Workers** and **Logs**
@@ -107,6 +107,29 @@ After a change, refresh the list. If the daemon is unavailable, show
 how to check the guest service. Do not present an empty list as success.
 If the reply is lost, check the current state before another request.
 
+## Guest results
+
+The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52165014722/job/161306535410)
+passed both project page checks on the x86-64 NixOS guest. GitHub
+tested merge `160fcad751d4e3dcbbbda811db76a6ab5b49e7fe` for head
+[`bbc9c7f`](https://github.com/HaasStefan/yeti/commit/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0).
+These checks used the HTTP API, not a browser.
+
+- [task_08_project_cache](https://github.com/HaasStefan/yeti/blob/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0/nix/task_07_vm.py#L477)
+  recorded two hits, two misses and two bypasses across three runs.
+  Reuse was 50%. Evicting `alpha` reclaimed seven bytes. The shared
+  output, worktree files, history, logs and writer evidence remained.
+  On the next build, `alpha` missed and `beta` hit.
+- [wt_03_dashboard_worktrees](https://github.com/HaasStefan/yeti/blob/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0/nix/task_07_vm.py#L565)
+  checked disk capacity and user-available space against `stat -f`.
+  Private allocations and the shared base matched `du -B1`. A one-byte
+  edit increased private allocation by 1,048,576 bytes in that worktree
+  only. The daemon created worktrees, preserved IDs and creation times
+  across restart and retained the changed file on request. It excluded
+  another user's worktree. The API refused a different repository,
+  the active worktree, a busy target, a stale ID and removal of changes
+  without retention.
+
 ## Local checks
 
 Local Rust tests used a disposable SQLite store and the loopback API.
@@ -115,8 +138,6 @@ Evicting the remaining cache freed six bytes. The API refused stale
 previews, a held project lock and active leases. A `running` record
 alone did not block eviction or change the saved history.
 Outside a registered guest, worktree requests returned `unavailable`.
-The [named checks](../feature-map.md#yeti-task) do not substitute for
-a guest run.
 
 Chrome checks used a disposable local cache on desktop and touch screens.
 In sample runs 183 to 189, first attempts gave 25 hits, 132 misses
@@ -130,12 +151,12 @@ desktop and mobile. The 32 GiB test disk showed 18,432 MiB available,
 2,880 MiB shared, 2,618 MiB private and 8,838 MiB other or reserved.
 The smaller worktrees accounted for 130 MiB of the private total.
 The local Rust service returned HTTP 503 for the unavailable daemon
-case. No live worktree changed.
+case. These browser checks did not change a live worktree.
 
 ## Acceptance checks
 
-The [guest checks](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py)
-are pending. Use disposable data and the real SQLite store.
+Use disposable data and the real SQLite store. The results above cover
+the named cases, not every possible failure.
 
 - `task_08_project_cache`: Share an artifact between two results.
   Evict one. Expect only its unshared bytes to be reclaimed.

@@ -119,7 +119,15 @@ and recorded five distinct guest boot IDs.
 
 The same test also passed locally on macOS Arm64 with QEMU 11.2.0,
 HVF hardware acceleration and the same `aarch64-linux` image.
-These results do not verify WHPX or other host and guest combinations.
+
+The [run for `d39aaa4`](https://github.com/HaasStefan/yeti/actions/runs/52152059586)
+verified the Task dashboard bridge on
+[Linux with KVM](https://github.com/HaasStefan/yeti/actions/runs/52152059586/job/161267110292),
+[macOS with TCG](https://github.com/HaasStefan/yeti/actions/runs/52152059586/job/161267110300)
+and [Windows with TCG](https://github.com/HaasStefan/yeti/actions/runs/52152059586/job/161267110194).
+Each host recorded two `task_02_dashboard` events in `events.jsonl`.
+Both events reported `loopback: true`, `history: true` and
+`foreignOrigin: 403`. These runs do not verify WHPX.
 
 The [workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/containers.yml)
 runs on pull requests, pushes to `main` and manual requests. To test
@@ -144,6 +152,3 @@ guest is not runtime evidence.
    that the agent owns the guest socket directory and its mode is `0700`.
    Close the client and check that the socket disappears. Reopen the
    dashboard and stop the VM. Check that the client exits.
-
-The earlier results do not cover the dashboard bridge. Its native
-verification is pending.

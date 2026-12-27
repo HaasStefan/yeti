@@ -1,0 +1,19 @@
+[package]
+name = "yeti-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "yeti-bench"
+path = "src/perf_01.rs"
+
+[dependencies]
+anyhow = "1"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }

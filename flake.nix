@@ -4,7 +4,7 @@
   inputs.nixpkgs.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz";
 
   outputs =
-    { nixpkgs, ... }:
+    { self, nixpkgs, ... }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -13,10 +13,17 @@
       service = import ./nix/d_01_service.nix { inherit yeti; };
     in
     {
-      packages.${system} = {
-        inherit yeti;
-        default = yeti;
-      };
+      packages.${system} =
+        {
+          inherit yeti;
+          default = yeti;
+          yeti-bench = yeti.benchmarks;
+        }
+        // import ./nix/perf_01.nix {
+          inherit pkgs machine service;
+          inherit (yeti) benchmarks;
+          revision = self.rev or null;
+        };
 
       nixosModules = {
         default = service;

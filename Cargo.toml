@@ -1,5 +1,5 @@
 [workspace]
-members = ["packages/cli", "packages/daemon", "packages/protocol", "packages/worktree"]
+members = ["benchmarks", "packages/cli", "packages/daemon", "packages/protocol", "packages/worktree"]
 resolver = "3"
 
 [workspace.package]

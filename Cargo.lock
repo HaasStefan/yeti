@@ -300,6 +300,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "yeti-bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "yeti-cli"
 version = "0.1.0"
 dependencies = [

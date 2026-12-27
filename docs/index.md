@@ -209,7 +209,7 @@ If a task reads a file that another task writes, the graph must say so. If it do
 </li>
 <li>
 
-### Local and CI are one environment
+### If it works on a dev machine, it also works in CI
 
 Agents, developers and CI should build in the same pinned NixOS system. [Yeti Containers](./containers.md) give you that system today, as a virtual machine and not a Docker container. Yeti CI will use it too.
 

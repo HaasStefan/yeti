@@ -97,8 +97,21 @@
           <div id="taskHeader"></div>
           <div id="taskBody">
             <section id="facts"></section>
-            <section id="comparison" aria-label="Compare runs" hidden></section>
-            <div id="details"></div>
+            <div id="details">
+              <details class="activity" open>
+                <summary>Activity</summary>
+                <div id="activityChart" class="activityChart"></div>
+              </details>
+              <details class="diagnostics" hidden>
+                <summary>Cache fingerprints</summary>
+                <div id="fingerprints"></div>
+              </details>
+              <section id="comparison" aria-label="Compare runs" hidden></section>
+              <details class="metadata" open>
+                <summary>Metadata</summary>
+                <div id="taskMetadata"></div>
+              </details>
+            </div>
           </div>
         </aside>
       </div>

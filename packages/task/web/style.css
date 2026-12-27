@@ -160,14 +160,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 #filterHelp code:not(:last-child) { display: block; font-size: 11px; margin: 6px 0; color: var(--deep) }
 #filters, #page { flex: none; padding: 5px var(--pad); font-size: 12px; border-bottom: 1px solid var(--line); max-height: 20dvh; overflow-y: auto }
 .tag { font: 11.5px var(--mono); padding: 3px 6px; background: var(--hover); min-height: 24px }
-.workspace { display: flex; flex: 1; min-height: 0 }
+.workspace { display: flex; flex: 1; min-height: 0; position: relative }
 #canvas { min-height: 0; overflow: auto; overscroll-behavior: contain; position: relative; margin: 0 var(--pad) }
 #canvas[aria-busy="true"] { cursor: progress }
 #canvas:focus-visible { outline-offset: -2px }
-#canvas:has(> .timeline) { display: flex; flex-direction: column; overflow: hidden }
-.timeline { --fixed: 196px; position: relative; isolation: isolate; padding-bottom: 1px; display: flex; flex-direction: column; min-height: 0 }
+#canvas:has(> .timeline) { display: flex; flex: 1; flex-direction: column; overflow: hidden }
+.timeline { --fixed: 196px; position: relative; isolation: isolate; padding-bottom: 1px; display: flex; flex: 1; flex-direction: column; min-height: 0 }
 .timeline > .lane { flex: none; margin-right: var(--gutter, 0px) }
-#taskRows { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin }
+#taskRows { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin }
 #taskRows:focus-visible { outline-offset: -2px }
 .canPan #taskRows .plot, .canPan #taskRows .span { cursor: grab }
 .panning #taskRows, .panning #taskRows .plot, .panning #taskRows .span { cursor: grabbing }
@@ -187,7 +187,12 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .tick:first-child { transform: none }
 .tick.last { transform: translateX(-100%) }
 .lane:not(.axis, .metric, .navigator):hover, .lane button.fixed:not(:disabled):hover { background-color: var(--hover) }
-.timeline .lane.selected, .timeline .lane.selected:hover, .selected button.fixed:not(:disabled):hover { background-color: var(--selected) }
+.timeline .lane.sameTask, .timeline .lane.sameTask:hover, .selected button.fixed:not(:disabled):hover { background-color: var(--selected) }
+.worker.selected .fixed { color: var(--brand) }
+.inspecting .lane:not(.worker, .sameTask):not(:hover, :focus-within) :is(button.fixed, .queue, .flag),
+.inspecting .span:not(.sameTask, .chainActive, :hover, :focus-visible),
+.inspecting .retryLink path:not(.chainActive) { opacity: .8; filter: blur(.34px) }
+.inspecting .lane:not(.worker):is(:hover, :focus-within) .span { opacity: 1; filter: none }
 .selected .name { color: var(--deep) }
 .span, .queue { position: absolute }
 .mark, .pattern { background-color: var(--accent, var(--muted)); height: 12px; border-radius: 2px; min-width: 3px }
@@ -216,7 +221,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .retryLink path.chainActive { stroke: color-mix(in srgb, var(--accent) 77%, var(--text)); stroke-width: 2px }
 .timeCursor { position: absolute; width: 1px; background: var(--text); opacity: .72; z-index: 3; pointer-events: none }
 .timeStamp { position: absolute; pointer-events: none; padding: 2px 6px; background: var(--text); color: var(--base); transform: translateX(-50%); white-space: nowrap; font-size: 11px; border-radius: 4px }
-.timeTip { display: grid; gap: 4px; position: fixed; z-index: 8; pointer-events: none; border: 1px solid var(--border); border-radius: 7px; padding: 9px 12px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); font-size: 12px; width: min(295px, 92vw); overflow-wrap: anywhere }
+.timeTip { display: grid; gap: 4px; position: fixed; z-index: 5; pointer-events: none; border: 1px solid var(--border); border-radius: 7px; padding: 9px 12px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); font-size: 12px; width: min(295px, 92vw); overflow-wrap: anywhere }
 .timeTip strong { font: 13px var(--mono) }
 .timeTip code { font-size: 11px }
 .timeTip span { color: var(--muted) }
@@ -225,7 +230,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .queue, .queueKey { height: 2px; background: #8d9399; min-width: 1px; border-radius: 0 }
 .queue::before, .queueKey::before { content: ""; position: absolute; height: 8px; width: 1px; background: #8d9399; transform: translateY(-3px) }
 .flag { color: var(--muted); font-size: 12px; padding-left: 8px }
-.resourceNote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 0; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line) }
+.resourceNote { display: flex; align-items: center; gap: 16px }
 .resourceNote code { color: var(--text) }
 .metric { border-color: var(--line) }
 #taskRows + .metric { position: relative }
@@ -263,20 +268,26 @@ kbd { border: 1px solid var(--line); border-radius: 4px; font-size: 11px; paddin
 .timeHandle::before { content: ""; position: absolute; left: var(--grip); height: 100%; width: 8px; border-radius: 3px; background: var(--brand) }
 .timeHandle::after { content: ""; position: absolute; top: calc(50% - 6px); left: calc(var(--grip) + 2.5px); width: 1px; height: 12px; background: var(--base); box-shadow: 2px 0 var(--base) }
 .timeHandle:focus-visible, .timeWindow:focus-visible, .timeAxis:focus-visible { outline-offset: 2px; outline: 2px solid var(--brand); z-index: 2 }
-#patterns { padding: 9px var(--pad); color: var(--muted); font-size: 11.5px; gap: 8px 18px }
+#patterns { flex: none; height: 32px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 0 var(--pad); color: var(--muted); font-size: 11.5px; gap: 18px }
+#patterns > * { flex: none }
 .pattern { width: 16px; height: 9px; border-radius: 2px; position: relative }
 .pattern.queueKey { height: 2px }
 .pattern.retry { background: none; border: 1.5px solid var(--brand); border-top: 0; border-radius: 0 0 7px 7px }
 @media (max-height: 600px) {
   .timeline .metric .plot, .timeline .trace svg { height: 36px }
   .timeline .navigator { padding-block: 4px }
-  #patterns { padding-block: 4px }
+  #patterns { height: 25px }
 }
 .taskState { color: var(--text); font-weight: 550 }
 .taskState[data-state="succeeded"] { color: var(--green) }
 .taskState:is([data-state="failed"], [data-state="interrupted"]) { color: var(--error) }
 .taskState[data-state="running"] { color: var(--brand) }
-#inspector { width: clamp(298px, 24vw, 358px); border-left: 1px solid var(--line); overflow-wrap: anywhere; background: var(--panel); flex-shrink: 0 }
+#inspector { position: absolute; inset: 0 0 0 auto; z-index: 6; width: clamp(315px, 28vw, 380px); border-left: 1px solid var(--border); overflow-wrap: anywhere; background: var(--panel); box-shadow: -6px 0 20px #1010100d, -2px 0 4px #10101008 }
+@media (prefers-reduced-motion: no-preference) {
+  #inspector { animation: revealInspector 105ms ease-out }
+  #taskRows :is(button.fixed, .span) { transition: opacity 110ms ease-out }
+}
+@keyframes revealInspector { from { opacity: 0 } }
 #taskHeader { padding: 10px 14px 0 18px; border-top: 2px solid var(--accent, transparent) }
 #taskHeader button { flex-shrink: 0 }
 #taskBody { overflow: auto; min-height: 0; overscroll-behavior: contain }
@@ -291,8 +302,54 @@ dd { text-align: right; font-size: 11.5px }
 #taskBody p { margin: 9px 0 3px; font-size: 12px }
 #details > details { padding: 3px 12px }
 #details summary { justify-content: flex-start; font-weight: 550; padding: 7px 4px }
-#details summary .push { color: var(--deep); font-size: 12px; font-weight: 500 }
+#details summary::after { content: "Show"; margin-left: auto; color: var(--deep); font-size: 12px; font-weight: 500 }
+#details [open] > summary::after { content: "Hide" }
 #details details > :not(summary) { padding: 5px 6px 12px }
+#fingerprints { display: grid; gap: 5px }
+#fingerprints code { color: var(--muted); font-size: 11px }
+.activityChart { display: grid; gap: 6px; font-size: 12px }
+.activityChart code { font-size: 11px }
+.activityChart > .row { justify-content: space-between; font-size: 11px }
+.activityStrip { position: relative; height: 19px; margin-top: 2px; border-radius: 3px; background: var(--subtle) }
+.activityStrip .phase {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  min-width: 2px;
+  border-radius: 3px;
+  container-type: inline-size;
+  background: var(--accent);
+  color: var(--snow);
+  font-size: 11px;
+  font-weight: 550;
+}
+.activityStrip .phase[aria-current] { outline: 1.5px solid var(--text); outline-offset: 1px; z-index: 1 }
+.activityStrip .failed { background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #0003 4px 6px) }
+.activityStrip .queue { color: var(--text); background: repeating-linear-gradient(-55deg, var(--hover) 0 3px, var(--border) 3px 5px); height: auto }
+.activityStrip .queue::before { content: none }
+.activityStrip .replay { background: #eceef1; color: var(--ink); box-shadow: inset 0 0 0 1px #a6adb6 }
+@container (width < 84px) { .activityStrip .phase span { display: none } }
+.activityReadings { margin-top: 3px; padding-top: 8px; border-top: 1px solid var(--line) }
+.activityReadings > .row { min-height: 17px }
+.activityPlot { position: relative; display: grid; gap: 6px; margin-top: 5px; cursor: crosshair; touch-action: pan-y; user-select: none }
+.activityTrack { position: relative; --height: 44px }
+.activityPlot.probing .activityTrack::after { content: ""; position: absolute; bottom: 0; left: var(--probe); height: var(--height); width: 1px; background: var(--text); opacity: .6; pointer-events: none }
+.activityTrack .row { font-weight: 550 }
+.activityTrack code { color: var(--axis) }
+.activityTrack svg {
+  display: block;
+  width: 100%;
+  height: var(--height);
+  background: linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 25% 100%;
+  box-shadow: inset 0 -1px var(--line);
+}
+.activityTrack .area { fill-opacity: .11; stroke: none }
+.activityTrack .curve { fill: none; stroke-width: 1.65px }
+.activityTrack .low { stop-color: var(--wire) }
+.activityTrack .mid { stop-color: var(--green) }
+.activityTrack .warm { stop-color: #db8b0b }
+.activityTrack .high { stop-color: var(--error) }
 .metadata dl { gap: 1px }
 .metadata button { font: inherit; margin-left: auto; max-width: 100%; min-height: 24px }
 .metadata [aria-pressed="true"] { background: var(--tint); color: var(--deep) }
@@ -323,7 +380,7 @@ dialog::backdrop { background: var(--scrim) }
   header { padding-top: 16px }
 }
 @media (max-width: 760px) {
-  #inspector { position: fixed; top: 0; bottom: 0; right: 0; width: min(375px, 100%); z-index: 6; box-shadow: 0 0 0 100vmax var(--scrim) }
+  #inspector { position: fixed; width: min(365px, 100%); box-shadow: 0 0 0 100vmax var(--scrim) }
   #taskHeader { padding-top: 16px }
   #inspector button, #inspector summary { min-height: 34px }
   #search { position: static }
@@ -366,6 +423,34 @@ dialog::backdrop { background: var(--scrim) }
   #terms::placeholder { font-size: 13px }
   #choices .runChoice { gap: 5px 8px }
   #choices code { display: none }
+}
+@media (max-height: 540px) {
+  #dashboard:has(.timeline) header { padding-block: 5px }
+  #dashboard:has(.timeline) #summary { margin-top: 3px; flex-wrap: nowrap; white-space: nowrap; overflow: auto }
+  #dashboard:has(.timeline) :is(#filters, #page) { max-height: 32px; padding-block: 2px }
+  #dashboard:has(.timeline) nav button { height: 34px }
+  .timeline .metric .plot, .timeline .trace svg { height: 25px }
+  .timeline .metric .fixed { min-height: 18px; font-size: 11px }
+  .timeline .metric .scale { align-self: center }
+  .timeline .metric .scale span { display: none }
+  .timeline .navigator { padding-block: 3px; gap: 0 }
+  .overview { height: 25px }
+}
+@media (max-height: 455px) {
+  body:has(.timeline) #rail { height: auto }
+  #dashboard:has(.timeline) #summary { display: none }
+  #dashboard:has(.timeline) .tools { padding-bottom: 2px }
+}
+@media (max-height: 540px) and (min-width: 520px) and (max-width: 760px) {
+  #dashboard:has(.timeline) .tools { flex-wrap: nowrap }
+  #dashboard:has(.timeline) nav { width: auto }
+  #dashboard:has(.timeline) #search { width: 185px }
+  .timeline { --fixed: 170px }
+  .timeline .lane { display: grid; min-height: 25px }
+  .timeline .fixed { padding-right: 10px }
+  .axis .fixed { display: flex }
+  .axis .plot { height: 24px }
+  .timeline .plot { min-height: 24px }
 }
 #canvas.logs { flex: 1; padding-bottom: 16px; scrollbar-gutter: stable }
 .logControls { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: 12px 0; background: var(--base) }

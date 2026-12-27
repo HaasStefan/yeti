@@ -41,7 +41,8 @@ export default defineConfig({
           { text: 'Daemon and recovery', link: '/specs/daemon' },
           { text: 'Large repository benchmarks', link: '/specs/storage' },
           { text: 'Yeti Containers', link: '/specs/containers' },
-          { text: 'Yeti Task', link: '/specs/task' }
+          { text: 'Yeti Task', link: '/specs/task' },
+          { text: 'Task insights', link: '/specs/task-insights' }
         ]
       },
       {

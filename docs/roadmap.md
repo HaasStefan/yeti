@@ -19,12 +19,13 @@ are proposals.
 
 3. [**Yeti Task**](https://github.com/HaasStefan/yeti/issues/19)\
    The [build engine](./specs/task.md#task-graph) is blocked until
-   Worktrees and Containers are complete. Use file access to check local
-   cache hits. Use CPU and memory history to schedule tasks.
+   Worktrees and Containers are complete. Track file access for cache
+   reuse. Use CPU and memory history to schedule tasks. Show current
+   and past runs in a local dashboard.
 
 4. [**Yeti CI**](https://github.com/HaasStefan/yeti/issues/18)\
-   Synchronize the local cache with an optional remote cache. Use task
-   history to schedule builds in CI.
+   [Distribute tasks](./specs/task.md#distributed-execution) across worker
+   CLIs and the orchestrator. Synchronize results with a remote cache.
 
 ## Related work
 

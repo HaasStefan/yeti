@@ -71,7 +71,7 @@ these tasks and their dependents. Do not reuse results that depend on
 uncontrolled inputs, such as an untracked network response.
 
 Open question: Does an inverted pattern select the exceptions or the
-inputs to keep? Reject ambiguous patterns until this rule is specified.
+inputs to keep? The pattern syntax and this rule are not yet decided.
 
 ## Local cache
 
@@ -103,9 +103,12 @@ For example, a bundler lists `src/` and looks for `local.json`. Adding
 `src/new.ts` or creating the absent `local.json` invalidates that entry,
 even if the command and all previously read files stay the same.
 
-Remote pull, push and synchronization over gRPC or a similar low-latency
-transport belong to [Yeti CI (#18)](https://github.com/HaasStefan/yeti/issues/18),
-not the initial engine.
+## Local run history
+
+The initial engine must store run logs and metadata in SQLite. Show
+current and past runs in a local web dashboard. Let users clear local
+cache entries without losing history or disrupting active runs. See
+[Task insights](task-insights.md) for the checks and recovery rules.
 
 ## Scheduling
 
@@ -123,18 +126,20 @@ and available capacity.
 
 Minimize predicted time to finish the graph. Among equal plans, prefer
 fewer predicted retries, then higher priority, then ascending task ID.
-Replan on completion or resource pressure. On a confirmed resource
-failure, discard partial work and retry at most once with a larger
-reservation if it fits. Otherwise report the limiting resource. Do not
-retry command errors or start dependents of a failed task.
+Replan on completion or resource pressure. After a confirmed resource
+failure, discard partial work. Retry only if a larger reservation fits
+and the task is safe to repeat. Otherwise report the limiting resource.
+Bound retries. The exact limit is open. Do not retry command errors or
+start dependents of a failed task.
 
 ## Schedule verification
 
-Model-check the scheduler's decisions for all acyclic graphs of up to
-four tasks. Use two CPU units, two memory units and two slots. Give each
-task one or two units of each resource. Explore completion orders, cache
-hits, failures and retries. Check precedence, reservation limits, release
-on every exit and the retry bound. Save a failing trace for each defect.
+These are proposed test bounds, not product limits. Model-check the
+scheduler for all acyclic graphs of up to four tasks. Allow one retry
+per task, two CPU units, two memory units and two slots. Give each task
+one or two units of each resource. Explore completion orders, cache hits,
+failures and retries. Check precedence, reservation limits, release on
+every exit and the retry bound. Save a failing trace for each defect.
 
 For the same bounds, assume fixed durations of one or two ticks, known
 demand, no interruptions, no hits and no failures. Start tasks on whole
@@ -163,3 +168,50 @@ tools and dependencies. Run each build and its tests in the guest.
 - Compare runs with and without history. Report time, CPU use, peak memory
   and retries. Force resource pressure and check overrides against the
   [schedule verification](#schedule-verification) rules.
+
+## Distributed execution
+
+**Future Yeti CI only ([#18](https://github.com/HaasStefan/yeti/issues/18)).**
+Neither distributed execution nor remote cache synchronization is part
+of the initial local engine.
+
+Start one orchestrator CLI. It builds the graph once, owns scheduling
+and accepts results. It assigns ready tasks to worker CLIs over gRPC.
+Reserve CPU and memory for coordination. To reduce idle virtual machine
+(VM) minutes, the orchestrator also runs tasks with spare capacity.
+Use the same worker interface and resource limits for local work.
+
+Match each task to a worker's installed tools, guest image, architecture,
+`fspy` support and free resources. Each attempt needs a private worktree
+with the same source snapshot and verified predecessor outputs. Reject
+a mismatch before execution. Report the missing capability or input.
+
+Use authenticated gRPC for assignments, progress, cancellation and result
+references. Transfer file contents separately. Stage outputs per attempt.
+The orchestrator checks observations across workers and authorizes
+publication only after the [local checks](#file-observation) pass.
+Pull, push and synchronize eligible results with a remote cache over
+gRPC or a similar low-latency transport. Restrict access by repository.
+Apply the same [fingerprint and integrity checks](#local-cache) on reuse.
+Keep secrets and private logs out of shared entries. If the cache is
+offline, use verified local data or rebuild. Stop if required inputs
+cannot be obtained.
+
+Give each assignment a lease, a time limit on the worker's right to
+return a result. Bind it to run, task, worker and attempt IDs. Renew it
+on heartbeats. Revoke it on cancellation or expiry. Accept at most one
+result per task, only from the current lease. Ignore duplicate and stale
+replies. A lost heartbeat does not prove the worker stopped. After expiry,
+reassign only isolated, repeatable work within the retry limit. Use a new
+attempt ID. Otherwise stop and report the unresolved attempt.
+
+Emit versioned, machine-readable events for assignments, utilization,
+cache decisions, retries and outcomes, including local work. Include
+the IDs in each event. Give the reason and next action on errors.
+
+**Future acceptance:** Compare the orchestrator alone with a run using
+multiple workers. Require identical outputs and respect all dependencies.
+Measure the critical path (the longest chain of dependent tasks by time)
+and total VM minutes. Disconnect a worker and deliver its reply after
+reassignment. Verify one accepted result, no stale publication and a
+diagnostic that identifies the attempt.

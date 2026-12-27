@@ -157,52 +157,47 @@ async function api(url, body, signal) {
   const response = await fetch(url, {...options, signal, cache: "no-store"})
   const reply = await response.json()
   if (!response.ok || !reply.ok) {
-    const error = Error(reply.message || `Request failed (${response.status}).`)
+    const error = Error(response.status === 413 ? "Too much data. Narrow the task filters and retry." :
+      reply.message || `Request failed (${response.status}).`)
     error.status = response.status
     throw error
   }
   return reply.data
 }
 
-async function graphRequest(params, signal) {
+async function taskPage(params, signal) {
   const requestId = crypto.randomUUID()
   const cancel = () => api("/api/cancel", {requestId}).catch(() => {})
   signal.addEventListener("abort", cancel, {once: true})
   try {
     const result = await api("/api/graph", {requestId, limit: 100, ...params}, signal)
     signal.throwIfAborted()
-    if (result.requestId !== requestId) throw Error("Graph request changed. Refresh the view.")
+    if (result.requestId !== requestId) throw Error("Task request changed. Refresh the view.")
     return result
   } finally {
     signal.removeEventListener("abort", cancel)
   }
 }
 
-const fresh = () => ({index: 0, cursors: [null], left: 0, top: 0, zoom: 1, limit: 100})
-const views = {waterfall: fresh(), graph: fresh()}
+const fresh = () => ({index: 0, cursors: [null], top: 0, otherTop: 0, limit: 100})
+let timelineView = fresh()
 let mode = "waterfall"
 let timelineMode = "waterfall"
-let timeWindow, cursorMs
+let timeWindow, cursorMs, rowFocus
 let runExtent = 0
 let filters = []
-let branches = {expanded: [], collapsed: []}
-let scope = {}
 let detail, events, selected, attempt, pollTimer, request, session
 let comparing, compareRequest, logRequest, pickerRequest
 let rendered
-let minimized = false
 let labelKeys = new Set()
-const viewKey = () => mode === "graph" ? "graph" : "waterfall"
-const current = () => views[viewKey()]
 const activeSpan = () => selected?.attempts.find(span => span.attempt === attempt) ?? selected?.attempts.at(-1)
-const taskEvents = node => (events.tasks.get(node.id) ?? []).filter(event => event.sequence <= current().page.sequence)
+const taskEvents = node => (events.tasks.get(node.id) ?? []).filter(event => event.sequence <= timelineView.page.sequence)
 const activeTerms = () => filters.map(term).join(" ")
 const mobile = () => matchMedia("(max-width: 760px)").matches
 
 function buildQuery() {
   const query = {runId: detail.run.id, snapshotVersion: detail.snapshotVersion, sequence: "latest", filters}
-  if (mode === "graph") Object.assign(query, scope, branches)
-  if (mode !== "graph" && current().target) query.filters = [...filters, {field: "id", value: current().target}]
+  if (rowFocus) query.timeRange = {startMs: rowFocus.start, endMs: rowFocus.end}
   return query
 }
 
@@ -235,7 +230,7 @@ function setInspector(open) {
 
 function clearView() {
   rendered = undefined
-  for (const id of ["canvas", "page", "connections", "patterns", "scope"]) $(id).replaceChildren()
+  for (const id of ["canvas", "page", "patterns"]) $(id).replaceChildren()
   setInspector(false)
   $("workerTip").hidden = true
 }
@@ -247,15 +242,11 @@ function switchRun(id) {
   clearTimeout(pollTimer)
   session = new AbortController()
   detail = selected = attempt = undefined
-  timeWindow = cursorMs = undefined
+  timeWindow = cursorMs = rowFocus = undefined
   runExtent = 0
-  minimized = false
   events = {sequence: 0, time: 0, tasks: new Map()}
   labelKeys = new Set()
-  views.waterfall = fresh()
-  views.graph = fresh()
-  resetScope()
-  if (mode === "graph") $("direction").value = "all"
+  timelineView = fresh()
   clearView()
   logRequest?.abort()
   logRequest = null
@@ -288,7 +279,7 @@ async function poll(id, signal) {
       updateRun()
       if (mode === "logs") {
         if (!logRequest) openLogs()
-      } else if (!request && (!current().page || (changed && !current().page.next && !current().index))) loadPage()
+      } else if (!request && (!timelineView.page || (changed && !timelineView.page.next && !timelineView.index))) loadPage()
       const previousSequence = events.sequence
       while (events.sequence < latest.sequence) {
         const page = await api(`${runURL(id)}/events?after=${events.sequence}&limit=500`, null, signal)
@@ -349,32 +340,31 @@ export function taskCursor(page, index, limit, taskCount) {
 async function loadPage(index = 0, cursor = null) {
   request?.abort()
   const controller = request = new AbortController()
-  const view = current()
+  const view = timelineView
   const {signal} = controller
   message("notice", "")
   $("canvas").setAttribute("aria-busy", "true")
-  if (!activeViewport()) {
+  const retainTimeline = rendered?.mode === mode && $("taskRows")
+  if (!activeViewport() && !retainTimeline) {
     clearView()
     $("canvas").append(empty("Loading tasks…"))
   }
   try {
     const params = cursor == null ? {query: buildQuery()} : {viewId: view.page.viewId, cursor}
     const page = index === 0 && view.index > 0 ? view.first :
-      await graphRequest({...params, limit: view.limit}, signal)
+      await taskPage({...params, limit: view.limit}, signal)
     signal.throwIfAborted()
-    if (cursor != null && page.viewId !== view.page.viewId) throw Error("The graph view changed. Refresh the query.")
-    if (mode !== "graph") {
-      if (index > view.index && !page.nodes.length) {
-        view.page.next = null
-        renderPage(view)
-        return
-      }
-      page.next = taskCursor(page, index, view.limit, detail.taskCount)
+    if (cursor != null && page.viewId !== view.page.viewId) throw Error("Task results changed. Refresh the query.")
+    if (index > view.index && !page.nodes.length) {
+      view.page.next = null
+      renderPage(view)
+      return
     }
+    page.next = taskCursor(page, index, view.limit, detail.taskCount)
     if (!index) view.first = page
     view.page = page
     view.cursors[index] = cursor
-    if (view.index !== index) view.left = view.top = view.otherTop = 0
+    if (view.index !== index) view.top = view.otherTop = 0
     view.index = index
     for (const node of page.nodes) for (const key of Object.keys(node.labels)) labelKeys.add(key)
     restoreSelection(view)
@@ -383,12 +373,12 @@ async function loadPage(index = 0, cursor = null) {
     if (signal.aborted) return
     if (error.status === 409 && cursor != null) return resetPage()
     if (error.status === 413 && view.limit > 1) {
-      views[viewKey()] = {...fresh(), target: view.target, limit: Math.floor(view.limit / 2)}
+      timelineView = {...fresh(), limit: Math.floor(view.limit / 2)}
       return loadPage()
     }
     message("notice", `${error.message} `)
     $("notice").append(button("Retry query", resetPage))
-    if (!activeViewport()) $("canvas").replaceChildren(empty("Could not load tasks"))
+    if (!activeViewport() && !retainTimeline) $("canvas").replaceChildren(empty("Could not load tasks"))
   } finally {
     if (request === controller) {
       request = null
@@ -398,8 +388,7 @@ async function loadPage(index = 0, cursor = null) {
 }
 
 function resetPage() {
-  const {target, zoom} = current()
-  views[viewKey()] = {...fresh(), target, zoom}
+  timelineView = fresh()
   loadPage()
 }
 
@@ -407,13 +396,35 @@ export function viewportFor(rendered, mode, view) {
   if (rendered?.mode === mode && rendered.view === view && rendered.index === view.index) return rendered.viewport
 }
 
-const activeViewport = () => viewportFor(rendered, mode, current())
+const activeViewport = () => viewportFor(rendered, mode, timelineView)
 
 function savePosition() {
   const viewport = activeViewport()
   if (!viewport) return
-  current().left = viewport.scrollLeft
-  current().top = viewport.scrollTop
+  timelineView.top = viewport.scrollTop
+}
+
+function focusRows(range) {
+  if (!range) {
+    if (!rowFocus) return
+    const {saved, savedMode} = rowFocus
+    rowFocus = undefined
+    if (mode !== savedMode) [saved.top, saved.otherTop] = [saved.otherTop ?? 0, saved.top]
+    timelineView = saved
+    request?.abort()
+    request = null
+    $("canvas").setAttribute("aria-busy", "false")
+    showMode(mode)
+    return
+  }
+  if (range.start === rowFocus?.start && range.end === rowFocus?.end) return
+  if (!rowFocus) {
+    savePosition()
+    rowFocus = {saved: timelineView, savedMode: mode}
+  }
+  Object.assign(rowFocus, range)
+  timelineView = {...fresh(), selection: selected?.id, attempt}
+  loadPage()
 }
 
 function showMode(next, focus) {
@@ -422,37 +433,30 @@ function showMode(next, focus) {
       logRequest?.abort()
       logRequest = null
     } else if (activeViewport()) {
-      current().selection = selected?.id
-      current().attempt = attempt
+      timelineView.selection = selected?.id
+      timelineView.attempt = attempt
       savePosition()
     }
     request?.abort()
     request = null
     $("canvas").setAttribute("aria-busy", "false")
     mode = next
-    if (mode !== "graph" && mode !== "logs" && timelineMode !== mode) {
+    if (mode !== "logs" && timelineMode !== mode) {
       timelineMode = mode
-      const view = current()
-      const top = view.top
-      view.top = view.otherTop ?? 0
-      view.otherTop = top
+      const top = timelineView.top
+      timelineView.top = timelineView.otherTop
+      timelineView.otherTop = top
     }
   }
   for (const id of ["waterfall", "workers", "logs"]) $(id).setAttribute("aria-pressed", id === mode)
   $("compare").hidden = mode === "logs"
-  $("graphTools").hidden = mode !== "graph"
-  $("backTimeline").title = `Back to ${title(timelineMode)}`
-  $("backTimeline").setAttribute("aria-label", $("backTimeline").title)
-  $("canvas").classList.toggle("graph", mode === "graph")
   $("canvas").classList.toggle("logs", mode === "logs")
   if (mode === "logs") {
     $("canvas").setAttribute("aria-label", "Yeti Task command output")
     return openLogs(focus)
   }
-  $("canvas").setAttribute("aria-label", mode === "graph" ? "Task graph. Drag background to pan. Use arrow keys between nodes." :
-    mode === "workers" ? "Virtual worker waterfall" : "Task waterfall")
-  if (mode === "graph" && !Object.keys(scope).length) scopeFromInputs()
-  const view = current()
+  $("canvas").setAttribute("aria-label", mode === "workers" ? "Virtual worker waterfall" : "Task waterfall")
+  const view = timelineView
   if (!view.page || (!view.index && !view.page.next && view.page.sequence < detail.sequence)) return loadPage()
   message("notice", "")
   restoreSelection(view)
@@ -462,28 +466,23 @@ function showMode(next, focus) {
 function select(node, number) {
   const changed = selected?.id !== node.id
   const opening = $("inspector").hidden
-  minimized = false
   if (!changed && number == null) number = attempt
   selected = node
   attempt = number
-  current().selection = node.id
-  current().attempt = number
+  timelineView.selection = node.id
+  timelineView.attempt = number
   if (comparing && comparing.task !== node.id) compareWith(comparing.run)
   render()
   if (changed) $("taskBody").scrollTop = 0
-  if (mode === "graph") revealSelection()
   if (mobile() && opening) $("taskHeader").querySelector("button").focus({preventScroll: true})
-}
-
-function revealSelection() {
-  $("canvas").querySelector('[aria-pressed="true"]')?.scrollIntoView({block: "nearest", inline: "nearest"})
 }
 
 function closeInspector() {
   const active = $("canvas").querySelector('[aria-pressed="true"]')?.dataset.focus
   closeCompare()
   selected = attempt = undefined
-  for (const view of Object.values(views)) view.selection = view.attempt = undefined
+  timelineView.selection = timelineView.attempt = undefined
+  if (rowFocus) rowFocus.saved.selection = rowFocus.saved.attempt = undefined
   render()
   const target = [...$("canvas").querySelectorAll("[data-focus]")].find(item => item.dataset.focus === active)
   if (target) target.focus()
@@ -495,8 +494,8 @@ function applyFilters(next) {
   for (const filter of filters) if (filter.field.startsWith("labels.")) labelKeys.add(filter.field.slice(7))
   $("terms").value = activeTerms()
   $("clear").hidden = !filters.length
-  views.graph = fresh()
-  views.waterfall = fresh()
+  timelineView = fresh()
+  if (rowFocus) rowFocus.saved = fresh()
   showFilters()
   if (mode === "logs") return openLogs({stream: $("logStream")?.value})
   loadPage()
@@ -509,63 +508,6 @@ function showFilters() {
     const chip = button(`Remove ${term(item)}`, () => applyFilters(filters.filter((_, index) => index !== i)), "tag")
     chips.append(chip)
   }
-  if (mode !== "logs" && current().target) chips.append(button(`Clear focus on ${current().target}`, () => {
-    delete current().target
-    resetPage()
-  }, "tag"))
-}
-
-function resetScope() {
-  scope = {}
-  branches = {expanded: [], collapsed: []}
-  $("anchors").reset()
-  $("direction").disabled = false
-}
-
-function scopeFromInputs() {
-  const direction = $("direction").value
-  const from = $("from").value.trim()
-  const to = $("to").value.trim()
-  scope = {depth: $("depth").valueAsNumber}
-  if (from) scope.from = from
-  if (to) scope.to = to
-  if (!from && !to && direction !== "all" && selected) Object.assign(scope, {selected: selected.id, direction})
-  $("direction").disabled = Boolean(from || to)
-}
-
-function queryGraph() {
-  if (!$("anchors").reportValidity()) return
-  $("paths").open = false
-  scopeFromInputs()
-  branches = {expanded: [], collapsed: []}
-  views.graph = fresh()
-  showMode("graph")
-}
-
-function focusGraph(direction, id = selected.id) {
-  minimized = mobile()
-  resetScope()
-  $("direction").value = direction
-  if (direction !== "both") $("depth").value = 1
-  scope = {selected: id, direction, depth: $("depth").valueAsNumber}
-  views.graph = fresh()
-  return showMode("graph")
-}
-
-function changeDepth(step) {
-  $("depth").stepUp(step)
-  if (!$("anchors").reportValidity()) return
-  if ($("paths").open) return
-  scope.depth = $("depth").valueAsNumber
-  resetPage()
-}
-
-function toggleBranch(taskId, direction, action) {
-  const matches = pair => pair.taskId === taskId && pair.direction === direction
-  const active = branches[action].some(matches)
-  for (const key of Object.keys(branches)) branches[key] = branches[key].filter(pair => !matches(pair))
-  if (!active) branches[action].push({taskId, direction})
-  resetPage()
 }
 
 const clamp = (number, min, max) => Math.max(min, Math.min(number, max))
@@ -584,10 +526,10 @@ export function clipInterval(start, end, range) {
 }
 
 export function touchTarget(left, right, previous, next, width) {
-  const min = Math.max(0, previous)
-  const max = Math.min(width, next) - 24
-  const centered = (left + right - 24) / 2
-  return min <= max ? clamp(centered, min, max) : clamp(centered, 0, width - 24)
+  const min = clamp(previous, 0, width - 3)
+  const max = clamp(next, min + 3, width)
+  const size = Math.min(24, max - min)
+  return {left: clamp((left + right - size) / 2, min, max - size), width: size}
 }
 
 export function cursorSample(segments, time) {
@@ -722,13 +664,13 @@ function traceTrack(field, {segments, sampled, total, source}, extent) {
   const name = `${source} ${cpu ? "CPU" : "memory"}`
   const unit = cpu ? "cores" : "MiB"
   const peak = segments.reduce((max, point) => cpu ? Math.max(max, point.cores) : Math.max(max, point.fromMiB, point.toMiB), 0)
-  const value = `${peak >= 1000 ? Math.round(peak) : +peak.toPrecision(3)} ${unit}`
+  const value = segments.length ? `${peak >= 1000 ? Math.round(peak) : +peak.toPrecision(3)} ${unit}` : "Unavailable"
   const scale = el("code", "push scale", value)
-  if (mobile()) scale.prepend("Max ")
-  else scale.append(el("span", "", "0"))
+  if (segments.length && mobile()) scale.prepend("Max ")
+  else if (segments.length) scale.append(el("span", "", "0"))
   const fixed = el("div", "fixed", name, scale)
   const coverage = source === "Tasks" ? ` · ${sampled} of ${count(total, "attempt")} sampled` : ""
-  const description = `${name}${coverage} · maximum ${value}`
+  const description = `${name}${coverage} · ${segments.length ? "maximum " : ""}${value}`
   fixed.title = description
   const chart = svg("svg", {viewBox: "0 0 1000 100", preserveAspectRatio: "none", role: "img", "aria-label": description})
   const gradient = svg("linearGradient", {id: `${field}Zones`, gradientUnits: "userSpaceOnUse", x1: 0, x2: 0, y1: 95, y2: 11})
@@ -754,7 +696,7 @@ function traceTrack(field, {segments, sampled, total, source}, extent) {
     fill += part
   }
   const paint = `url(#${field}Zones)`
-  chart.append(svg("path", {class: "area", d: `${fill}V95H${left}Z`, fill: paint}),
+  chart.append(svg("path", {class: "area", d: fill ? `${fill}V95H${left}Z` : "", fill: paint}),
     svg("path", {class: "curve", d: line, stroke: paint, "vector-effect": "non-scaling-stroke"}))
   const marker = el("i", "samplePoint")
   marker.hidden = true
@@ -770,11 +712,16 @@ export function ticks(total, width) {
   return Array.from({length: Math.floor(total / step) + 1}, (_, i) => i * step)
 }
 
-export function workerRows(nodes) {
+export function overlapsTime(span, range) {
+  if (!range) return true
+  return span.startMs < range.end && (span.endMs == null || span.endMs > Math.max(range.start, span.startMs))
+}
+
+export function workerRows(nodes, range) {
   const rows = new Map()
   for (const node of nodes) {
     for (const [index, span] of node.attempts.entries()) {
-      if (!Number.isInteger(span.worker) || span.worker < 1) continue
+      if (!Number.isInteger(span.worker) || span.worker < 1 || !overlapsTime(span, range)) continue
       if (!rows.has(span.worker)) rows.set(span.worker, {worker: span.worker, entries: []})
       rows.get(span.worker).entries.push({node, span, index})
     }
@@ -816,18 +763,30 @@ function overviewChart(bars, total) {
   return overview
 }
 
-export function bindTimeDrag(overview, begin, move, click, redraw) {
+export function overviewGesture(handle, x, left, right) {
+  const middle = (left + right) / 2
+  const grab = Math.max(2, Math.min(10, (right - left) / 4))
+  if (Math.abs(x - middle) <= grab) return "pan"
+  if (handle) return x < middle ? "start" : "end"
+  return x >= left && x <= right ? "pan" : "select"
+}
+
+export function bindTimeDrag(overview, begin, move, click, redraw, complete) {
   let drag
-  const finish = event => {
+  const finish = (event, released) => {
     if (!drag || event.pointerId !== drag.pointerId) return
-    const pending = drag.pending
+    const last = drag
     drag = null
-    if (pending && overview.isConnected) redraw()
+    complete?.(last, released)
+    if (last.pending && overview.isConnected) redraw()
   }
   overview.onpointerdown = event => {
     if (drag || event.button !== 0 || !event.isPrimary) return
-    overview.setPointerCapture(event.pointerId)
-    drag = {pointerId: event.pointerId, ...begin(event)}
+    const state = begin(event)
+    if (!state) return
+    const target = state.captureTarget ?? overview
+    target.setPointerCapture(event.pointerId)
+    drag = {pointerId: event.pointerId, ...state}
   }
   overview.onpointermove = event => {
     if (drag && event.pointerId === drag.pointerId) move(event, drag)
@@ -836,19 +795,29 @@ export function bindTimeDrag(overview, begin, move, click, redraw) {
     if (!drag || event.pointerId !== drag.pointerId) return
     move(event, drag)
     if (!drag.moved) click(drag)
-    finish(event)
+    finish(event, true)
   }
-  overview.onpointercancel = overview.onlostpointercapture = finish
-  return () => {
+  overview.onpointercancel = event => finish(event, false)
+  overview.onlostpointercapture = event => {
+    if (!event.target || event.target === overview || !overview.hasPointerCapture(event.pointerId)) finish(event, false)
+  }
+  const defer = () => {
     if (!drag) return false
     drag.pending = true
     return true
   }
+  defer.cancel = () => {
+    if (!drag) return
+    const {pointerId} = drag
+    if (overview.hasPointerCapture(pointerId)) overview.releasePointerCapture(pointerId)
+    finish(drag, false)
+  }
+  return defer
 }
 
 function deferOverviewRender() {
   const overview = $("timeOverview")
-  return overview?.dataset.mode === mode && overview.deferUpdate()
+  return overview?.dataset.mode === mode && (overview.deferUpdate() || overview.closest(".timeline").deferBrush())
 }
 
 function timeControls(bars, total, onRange, onCursor) {
@@ -866,11 +835,12 @@ function timeControls(bars, total, onRange, onCursor) {
     return item
   }
   const range = () => timeWindow ?? {start: 0, end: total}
-  const change = (a, b) => {
+  const change = (a, b, preview = false) => {
     const next = timeRange(total, a, b)
     if (next.start === range().start && next.end === range().end) return
     timeWindow = next.start === 0 && next.end === total ? undefined : next
     onRange(next)
+    if (rowFocus && !preview) focusRows(timeWindow)
   }
   const scale = factor => {
     const {start, end} = range()
@@ -879,7 +849,11 @@ function timeControls(bars, total, onRange, onCursor) {
     change(center - width / 2, center + width / 2)
   }
   const less = control("−", "timeOut", "Zoom time out", () => scale(2))
-  const reset = control("Reset", "timeReset", "Reset time range", () => change(0, total))
+  const reset = control("Reset", "timeReset", "Reset time range", () => {
+    timeWindow = undefined
+    onRange(range())
+    if (rowFocus) focusRows()
+  })
   const more = control("+", "timeIn", "Zoom time in", () => scale(.5))
   const tools = el("div", "timeTools", less, reset, more)
   const row = el("div", "lane navigator", tools, overview)
@@ -899,7 +873,8 @@ function timeControls(bars, total, onRange, onCursor) {
     sliderValue(end, a + 1, total, b)
     sliderValue(window, 0, total - width, a, `${duration(a)} to ${duration(b)}`)
     window.classList.toggle("zoomed", width < total)
-    reset.disabled = less.disabled = width === total
+    reset.disabled = width === total && !rowFocus
+    less.disabled = width === total
     more.disabled = width <= 1
   }
   const timeAt = clientX => {
@@ -907,8 +882,10 @@ function timeControls(bars, total, onRange, onCursor) {
     return clamp(Math.round((clientX - rect.left) * total / rect.width), 0, total)
   }
   const begin = event => {
-    const type = event.target === start ? "start" : event.target === end ? "end" :
-      event.target === window && timeWindow && !event.shiftKey ? "pan" : "select"
+    const handle = event.target === start || event.target === end
+    const rect = window.getBoundingClientRect()
+    const type = timeWindow && !event.shiftKey ? overviewGesture(handle, event.clientX, rect.left, rect.right) :
+      event.target === start ? "start" : event.target === end ? "end" : "select"
     return {type, x: event.clientX, time: timeAt(event.clientX), ...range()}
   }
   const move = (event, drag) => {
@@ -916,10 +893,10 @@ function timeControls(bars, total, onRange, onCursor) {
     drag.moved = true
     const time = timeAt(event.clientX)
     const delta = time - drag.time
-    if (drag.type === "start") change(clamp(drag.start + delta, 0, drag.end - 1), drag.end)
-    else if (drag.type === "end") change(drag.start, clamp(drag.end + delta, drag.start + 1, total))
-    else if (drag.type === "pan") change(drag.start + delta, drag.end + delta)
-    else change(drag.time, time)
+    if (drag.type === "start") change(clamp(drag.start + delta, 0, drag.end - 1), drag.end, true)
+    else if (drag.type === "end") change(drag.start, clamp(drag.end + delta, drag.start + 1, total), true)
+    else if (drag.type === "pan") change(drag.start + delta, drag.end + delta, true)
+    else change(drag.time, time, true)
   }
   const click = drag => {
     if (drag.type === "start" || drag.type === "end") return
@@ -927,7 +904,11 @@ function timeControls(bars, total, onRange, onCursor) {
     if (drag.type === "select" && timeWindow) change(drag.time - half, drag.time + half)
     onCursor(drag.time)
   }
-  overview.deferUpdate = bindTimeDrag(overview, begin, move, click, render)
+  overview.deferUpdate = bindTimeDrag(overview, begin, move, click, render, (drag, released) => {
+    if (!rowFocus || !drag.moved) return
+    if (released) focusRows(timeWindow)
+    else change(drag.start, drag.end, true)
+  })
   overview.onkeydown = event => {
     const {start: a, end: b} = range()
     const step = event.shiftKey ? 1 : Math.max(1, Math.round((b - a) / 20))
@@ -942,8 +923,21 @@ function timeControls(bars, total, onRange, onCursor) {
   return {row, update}
 }
 
-function timeProbe(timeline, axis, bars, tracks, {segments, source}) {
+export function plotTime(range, fraction) {
+  return Math.round(range.start + clamp(fraction, 0, 1) * (range.end - range.start))
+}
+
+export function panTime(total, range, fraction) {
+  const delta = Math.round((range.end - range.start) * fraction)
+  return timeRange(total, range.start - delta, range.end - delta)
+}
+
+function timeProbe(timeline, axis, bars, tracks, {segments, source}, paint) {
   const cursor = el("div", "timeCursor")
+  const bandText = el("code")
+  const band = el("div", "timeBand", bandText)
+  band.hidden = true
+  band.setAttribute("aria-hidden", "true")
   const stamp = el("code", "timeStamp")
   const tip = $("workerTip")
   const heading = el("strong")
@@ -952,9 +946,10 @@ function timeProbe(timeline, axis, bars, tracks, {segments, source}) {
   const detail = el("span")
   tip.className = "timeTip"
   tip.replaceChildren(heading, readout, activity, detail)
-  timeline.append(cursor)
+  timeline.append(cursor, band)
   axis.append(stamp)
   slider(axis, "Timeline cursor")
+  axis.setAttribute("aria-description", "Use arrows to inspect. Press Enter at each end to focus a range. Escape cancels.")
   let frame, tickBounds = []
   const dismiss = () => {
     cancelAnimationFrame(frame)
@@ -1006,13 +1001,14 @@ function timeProbe(timeline, axis, bars, tracks, {segments, source}) {
   let range
   const update = next => {
     range = next
+    timeline.classList.toggle("canPan", range.end - range.start < runExtent)
     const origin = axis.getBoundingClientRect().left
     tickBounds = [...axis.querySelectorAll(".tick")].map(tick => {
       const rect = tick.getBoundingClientRect()
       return {tick, left: rect.left - origin, right: rect.right - origin}
     })
-    cursor.style.top = `${axis.offsetHeight}px`
-    cursor.style.bottom = `${timeline.querySelector(".navigator").offsetHeight + 1}px`
+    cursor.style.top = band.style.top = `${axis.offsetHeight}px`
+    cursor.style.bottom = band.style.bottom = `${timeline.querySelector(".navigator").offsetHeight + 1}px`
     if (cursorMs == null || cursorMs < range.start || cursorMs > range.end) {
       cursor.hidden = stamp.hidden = true
       for (const {tick} of tickBounds) tick.style.visibility = ""
@@ -1025,31 +1021,157 @@ function timeProbe(timeline, axis, bars, tracks, {segments, source}) {
     cursorMs = clamp(Math.round(time), range.start, range.end)
     show(cursorMs, y, bar)
   }
+  let selection
+  const preview = end => {
+    const {from} = selection
+    const left = Math.min(from, end), right = Math.max(from, end)
+    const scale = axis.getBoundingClientRect().width / (range.end - range.start)
+    selection.end = end
+    band.hidden = left === right
+    band.style.left = `${axis.offsetLeft + (left - range.start) * scale}px`
+    band.style.width = `${(right - left) * scale}px`
+    band.classList.toggle("nearStart", right - range.start < (range.end - range.start) / 2)
+    bandText.textContent = `${duration(left)} to ${duration(right)}`
+    dismiss()
+  }
+  const finish = commit => {
+    const {from, end, before, pending} = selection
+    selection = undefined
+    band.hidden = true
+    cursorMs = before
+    if (commit && end != null && from !== end) {
+      const next = timeRange(runExtent, from, end)
+      timeWindow = next.start === 0 && next.end === runExtent ? undefined : next
+      paint(next)
+      focusRows(timeWindow)
+    } else update(range)
+    if (pending && timeline.isConnected) render()
+  }
+  const gestures = tracks.map(({lane}) => {
+    const plot = lane.querySelector(".trace")
+    const begin = event => {
+      event.preventDefault()
+      if (selection) timeline.cancelBrush()
+      const rect = plot.getBoundingClientRect()
+      const time = x => plotTime(range, (x - rect.left) / rect.width)
+      const before = cursorMs
+      axis.focus({preventScroll: true})
+      dismiss()
+      selection = {before, from: time(event.clientX)}
+      return {x: event.clientX, time}
+    }
+    const move = (event, drag) => {
+      if (!drag.moved && Math.abs(event.clientX - drag.x) < 5) return
+      drag.moved = true
+      cursor.hidden = stamp.hidden = true
+      for (const {marker} of tracks) marker.hidden = true
+      preview(drag.time(event.clientX))
+    }
+    const click = drag => {
+      drag.point = drag.time(drag.x)
+    }
+    return bindTimeDrag(plot, begin, move, click, render, (drag, released) => {
+      if (released && !drag.moved) {
+        selection = undefined
+        inspectTime(drag.point, plot.getBoundingClientRect().top)
+      } else finish(released)
+    })
+  })
+  const rows = timeline.querySelector("#taskRows")
+  let draggedPointer
+  rows.addEventListener("click", event => {
+    if (event.detail && draggedPointer != null && (event.pointerId == null || event.pointerId === draggedPointer)) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }, true)
+  const beginPan = event => {
+    draggedPointer = undefined
+    const plot = event.target.closest(".plot")
+    if (!plot || !timeWindow || selection) return null
+    selection = {pan: true}
+    return {x: event.clientX, y: event.clientY, width: plot.getBoundingClientRect().width,
+      range, captureTarget: event.target.closest(".span") ?? rows}
+  }
+  const pan = (event, drag) => {
+    const dx = event.clientX - drag.x
+    if (!drag.moved) {
+      if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(event.clientY - drag.y)) return
+      rows.setPointerCapture(event.pointerId)
+      drag.moved = true
+      draggedPointer = event.pointerId
+      timeline.classList.add("panning")
+      dismiss()
+    }
+    const next = panTime(runExtent, drag.range, dx / drag.width)
+    if (next.start === timeWindow.start) return
+    timeWindow = next
+    paint(next)
+  }
+  gestures.push(bindTimeDrag(rows, beginPan, pan, () => {}, render, (drag, released) => {
+    timeline.classList.remove("panning")
+    selection = undefined
+    if (!drag.moved) return
+    if (!released) {
+      timeWindow = drag.range
+      paint(timeWindow)
+    } else if (rowFocus) focusRows(timeWindow)
+  }))
+  timeline.deferBrush = () => {
+    if (selection?.keyboard) {
+      selection.pending = true
+      return true
+    }
+    return gestures.some(defer => defer())
+  }
+  timeline.cancelBrush = () => {
+    if (!selection) return false
+    if (selection.keyboard) finish(false)
+    else for (const gesture of gestures) gesture.cancel()
+    return true
+  }
   const pointer = event => {
     const plot = event.target.closest(".plot")
     if (!plot || event.target.closest(".navigator")) return dismiss()
     const rect = plot.getBoundingClientRect()
-    const time = range.start + (event.clientX - rect.left) * (range.end - range.start) / rect.width
+    const time = plotTime(range, (event.clientX - rect.left) / rect.width)
     const target = event.target.closest(".span")
     inspectTime(time, event.clientY, target && bars.find(item => item.bar === target))
   }
   timeline.onpointermove = event => {
     cancelAnimationFrame(frame)
+    if (selection) return
     if (!event.target.closest(".plot")) return dismiss()
     frame = requestAnimationFrame(() => {
       if (timeline.isConnected) pointer(event)
     })
   }
-  timeline.onpointerdown = pointer
+  timeline.onpointerdown = event => {
+    if (!selection) pointer(event)
+  }
   timeline.onpointerleave = event => { if (event.pointerType !== "touch") dismiss() }
-  timeline.onfocusout = dismiss
+  timeline.onfocusout = event => {
+    dismiss()
+    if (event.target === axis && selection?.keyboard) finish(false)
+  }
   timeline.onfocusin = event => {
-    if (!event.target.matches(":focus-visible")) return
+    if (selection || !event.target.matches(":focus-visible")) return
     const bar = bars.find(item => item.bar === event.target)
     if (bar) inspectTime((Math.max(range.start, bar.start) + Math.min(range.end, bar.end)) / 2, bar.bar.getBoundingClientRect().top, bar)
     else if (event.target === axis) inspectTime(cursorMs ?? range.start)
   }
   axis.onkeydown = event => {
+    if (selection && !selection.keyboard) return
+    if (event.key === "Enter" && !event.repeat) {
+      event.preventDefault()
+      if (selection) finish(true)
+      else {
+        const from = clamp(cursorMs ?? range.start, range.start, range.end)
+        selection = {from, before: cursorMs, keyboard: true}
+        inspectTime(from)
+      }
+      return
+    }
     const step = event.shiftKey ? 1 : Math.max(1, Math.round((range.end - range.start) / 100))
     const time = clamp(cursorMs ?? range.start, range.start, range.end)
     const next = {ArrowLeft: time - step, ArrowRight: time + step, ArrowDown: time - step, ArrowUp: time + step, Home: range.start, End: range.end}[event.key]
@@ -1057,9 +1179,12 @@ function timeProbe(timeline, axis, bars, tracks, {segments, source}) {
     event.preventDefault()
     event.stopPropagation()
     inspectTime(next)
+    if (selection) preview(cursorMs)
   }
   timeline.onkeydown = event => {
-    if (event.key !== "Escape" || cursor.hidden) return
+    if (event.key !== "Escape") return
+    if (timeline.cancelBrush()) return event.stopPropagation()
+    if (cursor.hidden) return
     event.stopPropagation()
     cursorMs = undefined
     update(range)
@@ -1108,8 +1233,15 @@ function retryChains(bars) {
   return pairs
 }
 
+export function captionGeometry(start, end, range, width) {
+  const scale = width / (range.end - range.start)
+  const center = (start + (end - start) / 2 - Math.max(start, range.start)) * scale
+  return {center, fullWidth: (end - start) * scale}
+}
+
 function paintBars(bars, waits, links, pairs, range, duplicates) {
   const width = links.getBoundingClientRect().width
+  const originalWidth = width + (mobile() ? 0 : $("inspector").offsetWidth)
   const captions = []
   for (const item of [...bars, ...waits]) {
     const {bar, start, end, span, node, caption} = item
@@ -1125,11 +1257,11 @@ function paintBars(bars, waits, links, pairs, range, duplicates) {
     const pixels = width * (visible.right - visible.left)
     if (span && pixels < 24) {
       const x = time => width * (time - range.start) / (range.end - range.start)
-      const left = touchTarget(visible.left * width, visible.right * width, x(item.previousEnd), x(item.nextStart), width)
-      bar.style.left = `${left}px`
-      bar.style.width = "24px"
+      const target = touchTarget(visible.left * width, visible.right * width, x(item.previousEnd), x(item.nextStart), width)
+      bar.style.left = `${target.left}px`
+      bar.style.width = `${target.width}px`
       const mark = bar.firstElementChild
-      mark.style.left = `${Math.min(width - 3, visible.left * width) - left}px`
+      mark.style.left = `${Math.min(width - 3, visible.left * width) - target.left}px`
       mark.style.width = `${pixels}px`
     } else {
       bar.style.left = `${100 * visible.left}%`
@@ -1138,14 +1270,20 @@ function paintBars(bars, waits, links, pairs, range, duplicates) {
       bar.firstElementChild.style.left = bar.firstElementChild.style.width = ""
     }
     if (caption) {
+      const {center} = captionGeometry(start, end, range, width)
+      caption.style.left = `${center}px`
+      if (item.captionReady) continue
+      item.captionReady = true
+      const fullWidth = originalWidth * (end - start) / runExtent
+      caption.style.maxWidth = `${fullWidth}px`
       const phase = failed(span.state) ? span.state : item.previous ? `retry ${span.attempt - 1}` : ""
-      const name = blockLabel(node, pixels, duplicates)
+      const name = blockLabel(node, fullWidth, duplicates)
       caption.classList.remove("compact")
       if (mode === "workers") {
-        caption.textContent = phase && pixels > 8 + 4.5 * (name.length + phase.length) ? `${name} · ${phase}` : pixels >= 34 ? name : ""
+        caption.textContent = phase && fullWidth > 8 + 4.5 * (name.length + phase.length) ? `${name} · ${phase}` : fullWidth >= 34 ? name : ""
       } else {
         const text = `${title(phase)} · ${duration(elapsed(span))}`
-        caption.textContent = pixels > 12 + text.length * 6 ? text : pixels > 10 + phase.length * 6 ? title(phase) : ""
+        caption.textContent = fullWidth > 12 + text.length * 6 ? text : fullWidth > 10 + phase.length * 6 ? title(phase) : ""
       }
       captions.push({bar, caption, name})
     }
@@ -1194,7 +1332,7 @@ function waterfall(nodes, emptyMessage) {
   const names = new Set(), duplicates = new Set()
   const recordsByTask = new Map()
   const times = []
-  const limit = current().page.sequence
+  const limit = timelineView.page.sequence
   for (const node of nodes) {
     if (names.has(node.name)) duplicates.add(node.name)
     names.add(node.name)
@@ -1207,9 +1345,9 @@ function waterfall(nodes, emptyMessage) {
     limit >= detail.sequence ? runTime(detail.run) ?? events.time : 0)
   const extent = runExtent = Math.max(runExtent, total, 1)
   const workers = mode === "workers"
-  const rows = workers ? workerRows(nodes) : [...nodes]
+  const rows = workers ? workerRows(nodes, rowFocus) : [...nodes]
     .sort((a, b) => (a.attempts[0]?.startMs ?? Infinity) - (b.attempts[0]?.startMs ?? Infinity))
-    .map(node => ({task: node, entries: node.attempts.map((span, index) => ({node, span, index}))}))
+    .map(node => ({task: node, entries: node.attempts.map((span, index) => ({node, span, index})).filter(({span}) => overlapsTime(span, rowFocus))}))
   const heading = `${workers ? "Workers" : "Tasks"} (${rows.length})`
   const body = el("div", "rowContent")
   const viewport = el("div", "", body)
@@ -1273,7 +1411,7 @@ function waterfall(nodes, emptyMessage) {
   const guest = (events.guest ?? []).filter(event => event.sequence <= limit)
   const usage = guest.length ? guestUtilization(guest) :
     {source: "Tasks", ...utilization(nodes, node => recordsByTask.get(node), total)}
-  if (usage.segments.length && (usage.source === "Guest" || usage.sampled || !usage.total)) {
+  if (rowFocus || (usage.segments.length && (usage.source === "Guest" || usage.sampled || !usage.total))) {
     tracks.push(traceTrack("cpu", usage, extent), traceTrack("memory", usage, extent))
     timeline.append(...tracks.map(track => track.lane))
     if (guest.at(-1)?.kind === "guestResourceUnavailable") timeline.append(el("div", "resourceNote", "Guest telemetry unavailable after the last reading"))
@@ -1294,8 +1432,9 @@ function waterfall(nodes, emptyMessage) {
   $("patterns").replaceChildren(...Array.from(patterns, ([cls, label]) => el("span", "row", el("i", `pattern ${cls}`), label)))
   const links = svg("svg", {class: "retryLink", "aria-hidden": true})
   const pairs = retryChains(bars)
-  const probe = timeProbe(timeline, axis, bars, tracks, usage)
-  const controls = timeControls(bars, extent, paint, probe.inspectTime)
+  const probe = timeProbe(timeline, axis, bars, tracks, usage, paint)
+  if (!rowFocus) timelineView.overview = bars.map(({start, end}) => ({start, end}))
+  const controls = timeControls(rowFocus?.saved.overview ?? bars, extent, paint, probe.inspectTime)
   body.append(links)
   timeline.append(controls.row)
   $("canvas").replaceChildren(timeline)
@@ -1310,121 +1449,6 @@ function waterfall(nodes, emptyMessage) {
     probe.update(range)
   }
   paint(timeWindow ?? {start: 0, end: extent})
-}
-
-export function layout(nodes, available = 960, nodeHeight = 68) {
-  const ranks = new Map()
-  for (const node of nodes) {
-    if (!ranks.has(node.rank)) ranks.set(node.rank, [])
-    ranks.get(node.rank).push(node)
-  }
-  const rows = Math.max(...Array.from(ranks.values(), group => group.length))
-  const positions = new Map()
-  const columns = [...ranks.keys()].sort((a, b) => a - b)
-  const vertical = available < 600
-  const pad = vertical ? 8 : 22
-  const gap = vertical ? 12 : 42
-  const across = vertical ? rows : columns.length
-  const w = Math.max(135, Math.min(180, Math.floor((available - 2 * pad - (across - 1) * gap) / across)))
-  const h = nodeHeight
-  const dx = w + gap
-  const dy = h + (vertical ? 38 : 22)
-  for (const [column, rank] of columns.entries()) {
-    const group = ranks.get(rank)
-    for (const [row, node] of group.entries()) {
-      const lane = row + (rows - group.length) / 2
-      positions.set(node.id, {x: pad + dx * (vertical ? lane : column), y: pad + dy * (vertical ? column : lane)})
-    }
-  }
-  return {positions, vertical, w, h, width: (across - 1) * dx + w + pad * 2, height: ((vertical ? columns.length : rows) - 1) * dy + h + pad * 2}
-}
-
-function wires(edges, {positions, w, h, vertical}) {
-  const layer = svg("svg", {class: "wires", "aria-hidden": true})
-  const offscreen = []
-  const point = (x, y) => vertical ? `${y} ${x}` : `${x} ${y}`
-  for (const {from, to} of edges) {
-    const left = positions.get(from)
-    const right = positions.get(to)
-    if (!left || !right) {
-      offscreen.push(el("code", "", `${from} to ${to}`))
-      continue
-    }
-    const active = selected?.id === from || selected?.id === to
-    const x = vertical ? left.y + h : left.x + w
-    const y = vertical ? left.x + w / 2 : left.y + h / 2
-    const u = (vertical ? right.y : right.x) - 3
-    const v = vertical ? right.x + w / 2 : right.y + h / 2
-    const mid = (x + u) / 2
-    const path = u - x < 50
-      ? `M${point(x, y)} C${point(mid, y)} ${point(mid, v)} ${point(u, v)}`
-      : `M${point(x, y)} Q${point(x+16, y)} ${point(x+16, y-12)} L${point(x+16, 4)} L${point(u-16, 4)} L${point(u-16, v-12)} Q${point(u-16, v)} ${point(u, v)}`
-    const line = svg("path", {d: `${path} m${point(-4,-3)} l${point(4,3)} ${point(-4,3)}`, class: active ? "active" : ""})
-    if (active) layer.append(line)
-    else layer.prepend(line)
-  }
-  if (offscreen.length) $("connections").append(el("details", "", el("summary", "", `${count(offscreen.length, "connection")} across pages`), el("div", "wrap", ...offscreen)))
-  return layer
-}
-
-function graph(nodes, edges) {
-  const available = $("canvas").clientWidth
-  const {w} = layout(nodes, available)
-  const drawing = el("div", "drawing")
-  for (const node of nodes) {
-    const {wall, retries} = metrics(node.attempts)
-    const cached = node.cache === "hit" && node.state === "succeeded"
-    const outcome = cached ? "Cache replay" : title(node.state ?? "idle")
-    const name = el("span", "nodeTitle", node.name)
-    const tile = button(name, () => select(node), "node")
-    const kind = `${node.package ?? missing} / ${node.kind ?? missing}`
-    const timing = outcome + (wall == null ? "" : ` ${duration(wall)}`)
-    const context = [node.id, kind]
-    if (cached) context.push(title(node.state))
-    if (retries) context.push(count(retries, "retry", "retries"))
-    choice(tile, node.id === selected?.id, `${node.name} ${timing} · ${context.join(" · ")}`)
-    tile.style.width = `${w}px`
-    tile.append(" ", el("span", "entry", outcome, " ", el("code", "push", wall == null ? "" : duration(wall))))
-    drawing.append(accent(tile, node))
-  }
-  $("canvas").replaceChildren(drawing)
-  const tiles = [...drawing.children]
-  const size = layout(nodes, available, Math.max(64, ...tiles.map(tile => tile.offsetHeight)))
-  drawing.style.width = `${size.width}px`
-  drawing.style.height = `${size.height}px`
-  tiles.forEach((tile, index) => {
-    const {x, y} = size.positions.get(nodes[index].id)
-    Object.assign(tile.style, {left: `${x}px`, top: `${y}px`, height: `${size.h}px`})
-  })
-  drawing.prepend(wires(edges, size))
-  const world = el("div", "world", drawing)
-  const view = current()
-  sizeGraph(world, view.zoom)
-  return world
-}
-
-function sizeGraph(world, zoom) {
-  const drawing = world.firstElementChild
-  drawing.style.transform = `scale(${zoom})`
-  world.style.width = `${parseFloat(drawing.style.width) * zoom}px`
-  world.style.height = `${parseFloat(drawing.style.height) * zoom}px`
-  $("fit").textContent = `${Math.round(zoom * 100)}%`
-  $("fit").setAttribute("aria-label", `Fit graph. Current zoom ${Math.round(zoom * 100)} percent`)
-}
-
-function zoom(factor) {
-  const canvas = $("canvas")
-  const world = canvas.querySelector(".world")
-  if (!world) return
-  const drawing = world.firstElementChild
-  const prev = current().zoom
-  const next = factor ? Math.min(2, Math.max(.25, prev * factor)) :
-    Math.max(mobile() ? .8 : .25, Math.min(1, canvas.clientWidth / drawing.offsetWidth, canvas.clientHeight / drawing.offsetHeight))
-  const x = (canvas.scrollLeft + canvas.clientWidth / 2) / prev
-  const y = (canvas.scrollTop + canvas.clientHeight / 2) / prev
-  current().zoom = next
-  sizeGraph(world, next)
-  canvas.scrollTo(factor ? x * next - canvas.clientWidth / 2 : 0, factor ? y * next - canvas.clientHeight / 2 : 0)
 }
 
 function metadata(node) {
@@ -1445,51 +1469,6 @@ function metadata(node) {
   }
   for (const key of labelKeys) add(`labels.${key}`, Object.hasOwn(node.labels, key) ? node.labels[key] : null)
   return rows
-}
-
-function branchTools(node) {
-  const tools = el("div", "branch")
-  const anchors = el("div", "row", button("Focus here", () => focusGraph("both")))
-  for (const anchor of ["from", "to"]) anchors.append(button(`Set ${title(anchor)}`, () => {
-    $(anchor).value = node.id
-    queryGraph()
-  }))
-  for (const direction of ["upstream", "downstream"]) {
-    const text = direction === "upstream" ? "prerequisite" : "dependent"
-    const group = el("div", "row", button(count(node[direction], text), () => focusGraph(direction), "link grow"))
-    if (mode !== "graph") {
-      tools.append(group)
-      continue
-    }
-    for (const key of ["expanded", "collapsed"]) {
-      const text = key === "expanded" ? "Expand" : "Collapse"
-      const active = branches[key].some(pair => pair.taskId === node.id && pair.direction === direction)
-      const control = button(text, () => toggleBranch(node.id, direction, key), "")
-      control.disabled = !node[direction]
-      group.append(choice(control, active, `${text} ${direction} of ${node.id}`))
-    }
-    tools.append(group)
-  }
-  if (mode === "graph") tools.append(anchors)
-  return tools
-}
-
-export function canResumeDependencies(scope, page, id) {
-  return scope.selected === id && !scope.from && !scope.to && Boolean(page?.nodes.some(node => node.id === id))
-}
-
-async function linkSelection() {
-  minimized = mobile()
-  if (mode !== "graph") {
-    if (canResumeDependencies(scope, views.graph.page, selected.id)) await showMode("graph")
-    else await focusGraph("both")
-  } else {
-    if (!views.waterfall.page?.nodes.some(node => node.id === selected.id)) {
-      views.waterfall = {...fresh(), target: selected.id}
-    }
-    await showMode(timelineMode)
-  }
-  revealSelection()
 }
 
 function inspect(node) {
@@ -1517,8 +1496,7 @@ function inspect(node) {
   const records = taskEvents(node)
   const span = activeSpan()
   header.append(el("h2", "", node.name), close)
-  const actions = el("div", "row", el("code", "grow", node.id),
-    button(mode === "graph" ? title(timelineMode) : "Dependencies", linkSelection))
+  const actions = el("div", "row", el("code", "grow", node.id))
   if (mobile()) actions.append(button("Compare", () => historyPicker(true)))
   if (span) actions.append(button("Logs", () => showMode("logs", {task: node.id, number: span.attempt}), "framed"))
   const result = el("div", "row result", taskOutcome(span?.state ?? node.state))
@@ -1536,8 +1514,6 @@ function inspect(node) {
     result.append(dropdown)
   } else if (span && replay(span)) result.append(el("span", "push muted", "Cache replay"))
   box.append(actions, result)
-  if (mode === "graph") details.append(branchTools(node))
-  else section("Related tasks", "related", branchTools(node))
   section("Metadata", "metadata", metadata(node))
   const stats = el("dl")
   const stat = (key, value) => stats.append(el("dt", "", key), el("dd", "", value))
@@ -1586,13 +1562,6 @@ function renderPage(view) {
   const {index, page, cursors} = view
   const bar = $("page")
   bar.replaceChildren()
-  if (mode === "graph") {
-    const focus = scope.from || scope.to ? `From ${scope.from ?? "any task"} to ${scope.to ?? "any task"}` : scope.selected ? `Focus: ${scope.selected}` : "All tasks"
-    $("scope").textContent = `${focus}, ${count(page.edges.length, "edge")}`
-    for (const [action, pairs] of Object.entries(branches)) for (const {taskId, direction} of pairs) {
-      bar.append(button(`Reset ${taskId} ${direction} (${action})`, () => toggleBranch(taskId, direction, action), "tag"))
-    }
-  }
   if (page.sequence < detail.sequence) bar.append(button(`Event ${page.sequence} · Show latest`, resetPage))
   if (page.next != null || index) {
     const prev = button("Previous", () => loadPage(index - 1, cursors[index - 1]), "")
@@ -1611,35 +1580,28 @@ function renderFilterOptions() {
 function render() {
   if (deferOverviewRender()) return
   if (mode === "logs") return
-  const view = current()
+  const view = timelineView
   if (!view.page) return
-  const {nodes, edges, empty: reason} = view.page
+  const {nodes} = view.page
   const canvas = $("canvas")
   savePosition()
   const focused = document.activeElement.dataset.focus
-  setInspector(selected ? !minimized || !mobile() : Boolean(comparing) && !mobile())
-  $("direction").disabled = !selected || Boolean($("from").value || $("to").value)
+  setInspector(Boolean(selected || (comparing && !mobile())))
   $("workerTip").hidden = true
   renderFilterOptions()
   renderPage(view)
   showFilters()
-  $("tasks").replaceChildren(...nodes.map(node => new Option(node.name, node.id)))
-  $("connections").replaceChildren()
   $("patterns").replaceChildren()
-  if (reason === "no_path") {
-    canvas.replaceChildren(empty("No path within depth", "Check the direction of From and To.", button("Increase depth", () => changeDepth(1))))
-  } else if (reason === "no_matches" || (!nodes.length && !edges.length)) {
-    const notice = empty("No matching tasks", filters.length ? button("Clear filters", () => applyFilters([])) : "Select another run or change the graph query.")
-    if (mode !== "graph" && events.guest?.some(event => event.kind === "guestResource" && event.sequence <= view.page.sequence)) waterfall([], notice)
+  if (!nodes.length) {
+    const notice = rowFocus ? empty("No tasks in this interval", button("Reset time range", () => $("canvas").querySelector(".timeReset").click())) :
+      empty("No matching tasks", filters.length ? button("Clear filters", () => applyFilters([])) : "Select another run.")
+    if (rowFocus || events.guest?.some(event => event.kind === "guestResource" && event.sequence <= view.page.sequence)) waterfall([], notice)
     else canvas.replaceChildren(notice)
-  } else if (!nodes.length) {
-    canvas.replaceChildren(empty("Connections across pages", ...edges.map(edge => el("code", "", `${edge.from} to ${edge.to}`))))
-  } else if (mode === "graph") canvas.replaceChildren(graph(nodes, edges))
-  else waterfall(nodes)
+  } else waterfall(nodes)
   inspect(selected)
   renderComparison()
   rendered = {mode, view, index: view.index, viewport: $("taskRows") ?? canvas}
-  rendered.viewport.scrollTo(view.left, view.top)
+  rendered.viewport.scrollTo(0, view.top)
   if (focused) [...document.querySelectorAll("[data-focus]")].find(element => element.dataset.focus === focused)?.focus({preventScroll: true})
 }
 
@@ -1660,7 +1622,7 @@ async function compareWith(run) {
   renderComparison()
   if (!selected) return
   try {
-    const page = await graphRequest({query: {
+    const page = await taskPage({query: {
       runId: run.id, snapshotVersion: detail.snapshotVersion, sequence: "latest",
       filters: [{field: "id", value: selected.id}]
     }}, signal)
@@ -1812,7 +1774,7 @@ async function openLogs({task = "", number, stream = "both", page, index = 0, cu
   try {
     const query = {runId, snapshotVersion: detail.snapshotVersion, sequence: "latest",
       filters: task ? [...filters, {field: "id", value: task}] : filters}
-    page ??= await graphRequest(index ? {viewId: first.viewId, cursor: cursors[index], limit} : {query, limit}, signal)
+    page ??= await taskPage(index ? {viewId: first.viewId, cursor: cursors[index], limit} : {query, limit}, signal)
     signal.throwIfAborted()
     first ??= page
     const again = changes => openLogs({task, number, stream, page, index, cursors, first, limit, ...changes})
@@ -1937,24 +1899,9 @@ async function historyPicker(compare = false, before = null) {
 
 function bindCanvas() {
   const canvas = $("canvas")
-  canvas.onscroll = () => { $("workerTip").hidden = true }
-  let drag
-  canvas.onpointerdown = event => {
-    if (mode !== "graph" || event.target.closest("button") || event.button || event.pointerType === "touch") return
-    drag = {x: event.clientX + canvas.scrollLeft, y: event.clientY + canvas.scrollTop}
-    canvas.setPointerCapture(event.pointerId)
-    canvas.classList.add("dragging")
-  }
-  canvas.onpointermove = event => {
-    if (drag) canvas.scrollTo(drag.x - event.clientX, drag.y - event.clientY)
-  }
-  canvas.onlostpointercapture = () => {
-    drag = null
-    canvas.classList.remove("dragging")
-  }
   canvas.onkeydown = event => {
-    if (!event.key.startsWith("Arrow")) return
-    const selector = mode === "workers" ? ".span" : ".node, button.fixed"
+    if (mode === "logs" || !event.key.startsWith("Arrow")) return
+    const selector = mode === "workers" ? ".span:not([hidden])" : "button.fixed"
     const buttons = [...canvas.querySelectorAll(selector)]
     if (!buttons.length) return
     const first = buttons.find(element => element.getAttribute("aria-pressed") === "true") ?? buttons[0]
@@ -1990,7 +1937,6 @@ function start() {
   $("waterfall").onclick = () => showMode("waterfall")
   $("workers").onclick = () => showMode("workers")
   $("logs").onclick = () => showMode("logs")
-  $("backTimeline").onclick = () => showMode(timelineMode)
   $("terms").oninput = () => { $("clear").hidden = !filters.length && !$("terms").value }
   $("clear").onclick = () => {
     $("clear").blur()
@@ -2005,28 +1951,10 @@ function start() {
       message("notice", error.message)
     }
   }
-  $("anchors").onsubmit = event => {
-    event.preventDefault()
-    queryGraph()
-  }
-  $("from").oninput = $("to").oninput = () => { $("direction").disabled = Boolean($("from").value || $("to").value) }
-  $("more").onclick = () => changeDepth(1)
-  $("less").onclick = () => changeDepth(-1)
-  $("resetGraph").onclick = () => {
-    resetScope()
-    queryGraph()
-  }
-  $("smaller").onclick = () => zoom(1 / 1.2)
-  $("larger").onclick = () => zoom(1.2)
-  $("fit").onclick = () => zoom()
-  document.addEventListener("click", event => {
-    for (const menu of document.querySelectorAll(".menu[open]")) if (!menu.contains(event.target)) menu.open = false
-  })
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !$("picker").open) {
-      const menu = document.querySelector(".menu[open]")
-      if (menu) menu.open = false
-      else if (event.target === $("terms")) $("terms").blur()
+      if ($("canvas").querySelector(".timeline")?.cancelBrush()) return
+      if (event.target === $("terms")) $("terms").blur()
       else if (mode === "logs") showMode(timelineMode)
       else if (!$("inspector").hidden || selected) closeInspector()
     }
@@ -2041,7 +1969,6 @@ function start() {
     if (width && width !== previousWidth && activeViewport()) {
       previousWidth = width
       render()
-      if (selected && mode === "graph") revealSelection()
     }
   }).observe($("canvas"))
   bindCanvas()

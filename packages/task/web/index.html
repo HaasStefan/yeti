@@ -17,10 +17,8 @@
     <defs>
       <path id="timeline" d="M3 5h8m-5 7h11m-4 7h8" stroke-width="3"/>
       <path id="parallel" d="M3 5h5m5 0h8M3 12h11m4 0h3M3 19h3m5 0h10" stroke-width="3"/>
-      <path id="back" d="M20 12H4m7-7-7 7 7 7"/>
       <path id="history" d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/>
       <path id="columns" d="M3 8h17l-4-4M21 16H4l4 4"/>
-      <path id="funnel" d="M2 5h20M6 12h12m-8 7h4"/>
       <path id="find" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/>
       <path id="projectIcon" d="M3 5a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v16H5a2 2 0 0 1-2-2zm0 13a2 2 0 0 1 2-2h14M7 7h5"/>
       <path id="commit" d="M2 12h5m10 0h5m-5 0a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z"/>
@@ -90,39 +88,8 @@
       <div id="notice" role="alert" hidden></div>
       <div class="workspace">
         <div id="visual">
-          <div id="graphTools" hidden>
-            <button id="backTimeline" class="framed"><svg aria-hidden="true"><use href="#back"/></svg>Back</button>
-            <details id="paths" class="menu">
-              <summary><svg aria-hidden="true"><use href="#funnel"/></svg>Paths<svg aria-hidden="true"><use href="#down"/></svg></summary>
-              <form id="anchors" class="popover">
-                <label>From <input id="from" list="tasks" placeholder="Task ID" spellcheck="false" autocomplete="off"></label>
-                <label>To <input id="to" list="tasks" placeholder="Task ID" spellcheck="false" autocomplete="off"></label>
-                <datalist id="tasks"></datalist>
-                <label>Scope<select id="direction">
-                  <option value="all">All tasks</option>
-                  <option value="both">Both directions</option>
-                  <option value="upstream">Upstream</option>
-                  <option value="downstream">Downstream</option>
-                </select></label>
-                <div class="depth">
-                  <label for="depth">Depth</label>
-                  <button type="button" id="less" aria-label="Decrease depth">−</button>
-                  <input id="depth" aria-label="Hop limit" type="number" min="0" max="100000" value="3" required> hops
-                  <button type="button" id="more" aria-label="Increase depth">+</button>
-                </div>
-                <div class="row"><button type="button" id="resetGraph">Reset</button><button type="submit" class="push primary">Show paths</button></div>
-              </form>
-            </details>
-            <span id="scope"></span>
-            <div id="zoom" class="push">
-              <button id="smaller" aria-label="Zoom out">−</button>
-              <button id="fit" title="Fit graph to viewport">Fit</button>
-              <button id="larger" aria-label="Zoom in">+</button>
-            </div>
-          </div>
           <div id="page" aria-live="polite"></div>
           <div id="canvas" tabindex="0" role="region" aria-label="Task waterfall"></div>
-          <div id="connections"></div>
           <div id="patterns" role="group" aria-label="Span patterns"></div>
           <div id="workerTip" hidden></div>
         </div>

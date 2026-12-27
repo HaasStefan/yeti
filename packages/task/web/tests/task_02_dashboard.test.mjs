@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {bindTimeDrag, canResumeDependencies, clipInterval, cursorSample, guestUtilization, layout, metrics, parseFilters, recordEvents, retryConnector, taskColor, taskCursor, term, ticks, timeRange, touchTarget, utilization, viewportFor, visibleTask, workerRows} from "../app.js"
+import {bindTimeDrag, captionGeometry, clipInterval, cursorSample, guestUtilization, metrics, overlapsTime, overviewGesture, panTime, parseFilters, plotTime, recordEvents, retryConnector, taskColor, taskCursor, term, ticks, timeRange, touchTarget, utilization, viewportFor, visibleTask, workerRows} from "../app.js"
 
 test("task_02_filters preserve IDs, missing fields and quoted NFC metadata", () => {
   const filters = parseFilters('web:test name:"Bu\\\"ild UI" package:? tag:ci labels.owner:Jose\u0301 state:failed cache:miss')
@@ -40,16 +40,7 @@ test("task_02_history ignores duplicate events and leaves interrupted spans open
   assert.deepEqual(metrics([{...attempt, cache: "hit"}]), {wall: 80, cpu: 0, peak: 0, retries: 0})
 })
 
-test("task_02_graph places every returned node by server rank without edge input", () => {
-  const nodes = Array.from({length: 100}, (_, i) => ({id: `t${i}`, rank: i % 2 ? 10000 : 1}))
-  const {positions, width, height} = layout(nodes)
-  assert.equal(new Set([...positions.values()].map(p => `${p.x},${p.y}`)).size, nodes.length)
-  assert.ok(positions.get("t0").x < positions.get("t1").x)
-  assert.ok(width < 1000)
-  for (const {x, y} of positions.values()) assert.ok(x < width && y < height)
-})
-
-test("task_02_selection restores a visible task and clears the inspector for an empty graph", () => {
+test("task_02_selection restores a visible task and clears the inspector for an empty timeline", () => {
   const nodes = [{id: "prepare", attempts: []}, {id: "compile", state: "failed", attempts: []}]
   assert.equal(visibleTask(nodes), undefined)
   assert.equal(visibleTask(nodes, "off-page"), undefined)
@@ -58,22 +49,13 @@ test("task_02_selection restores a visible task and clears the inspector for an 
   assert.equal(visibleTask([], "compile", "prepare"), undefined)
 })
 
-test("task_02_dependency_focus reuses only a page focused on the requested task", () => {
-  const page = {nodes: Array.from({length: 7}, (_, i) => ({id: `t${i + 2}`}))}
-  const scope = {selected: "t5", direction: "both", depth: 3}
-  assert.equal(canResumeDependencies(scope, page, "t8"), false)
-  assert.equal(canResumeDependencies(scope, page, "t5"), true)
-  assert.equal(canResumeDependencies({...scope, from: "t2"}, page, "t5"), false)
-  assert.equal(canResumeDependencies(scope, {nodes: [{id: "t8"}]}, "t5"), false)
-})
-
-test("task_02_task_cursor stops task paging when only graph edges remain", () => {
-  const page = {nodes: Array(77), edges: Array(100), next: "graph-cursor"}
+test("task_02_task_cursor stops paging after the final task even with a server cursor", () => {
+  const page = {nodes: Array(77), next: "cursor"}
   assert.equal(taskCursor(page, 0, 100, 500), null)
   page.nodes = Array(100)
-  assert.equal(taskCursor(page, 0, 100, 200), "graph-cursor")
+  assert.equal(taskCursor(page, 0, 100, 200), "cursor")
   assert.equal(taskCursor(page, 1, 100, 200), null)
-  assert.equal(page.next, "graph-cursor")
+  assert.equal(page.next, "cursor")
 })
 
 test("task_02_viewport keeps timeline scroll independent of other views and pending pages", () => {
@@ -89,15 +71,6 @@ test("task_02_viewport keeps timeline scroll independent of other views and pend
   assert.equal(position({...painted, view: {...timeline}}), 400)
   timeline.index = 1
   assert.equal(position(painted), 400)
-})
-
-test("task_02_mobile ranks flow down without shrinking tasks or overlapping siblings", () => {
-  const nodes = [{id: "a", rank: 0}, {id: "b", rank: 1}, {id: "c", rank: 1}]
-  const {positions, width, w, h} = layout(nodes, 360, 90)
-  assert.ok(width <= 360 && w > 140)
-  assert.ok(positions.get("a").y + h < positions.get("b").y)
-  assert.equal(positions.get("b").y, positions.get("c").y)
-  assert.ok(positions.get("b").x + w < positions.get("c").x)
 })
 
 test("task_02_ticks avoid crowded or fabricated elapsed times", () => {
@@ -183,8 +156,48 @@ test("task_02_time_range normalizes reverse drags, keeps pan width and clips int
   assert.deepEqual(clipInterval(75, 95, range), {left: .75, right: 1})
   assert.equal(clipInterval(0, 60, range), null)
   assert.equal(clipInterval(80, 81, range), null)
-  assert.equal(touchTarget(42, 57, 0, 57, 398), 33)
-  assert.equal(touchTarget(42, 57, 42, 398, 398), 42)
+  assert.deepEqual(touchTarget(42, 57, 0, 57, 398), {left: 33, width: 24})
+  assert.deepEqual(touchTarget(42, 57, 42, 398, 398), {left: 42, width: 24})
+  assert.deepEqual(touchTarget(0, 9.2, 0, 11.5, 358), {left: 0, width: 11.5})
+})
+
+test("task_02_focus_range projects inside the current zoom and retains only overlapping worker attempts", () => {
+  const zoom = {start: 200, end: 800}
+  const range = timeRange(1000, plotTime(zoom, .75), plotTime(zoom, .25))
+  assert.deepEqual(range, {start: 350, end: 650})
+  assert.deepEqual([plotTime(zoom, -.1), plotTime(zoom, 1.1)], [200, 800])
+  const tasks = [{id: "build", attempts: [
+    {worker: 1, startMs: 100, endMs: 350},
+    {worker: 5, startMs: 600, endMs: null}
+  ]}, {id: "cache", attempts: [{worker: 3, startMs: 300, endMs: 351, cache: "hit"}]}]
+  const rows = workerRows(tasks, range)
+  assert.deepEqual(rows.map(row => row.worker), [3, 5])
+  assert.equal(rows[1].entries[0].index, 1)
+  assert.equal(overlapsTime({startMs: 400, endMs: 400}, range), false)
+  assert.equal(overlapsTime({startMs: 650, endMs: 800}, range), false)
+  assert.equal(overlapsTime({startMs: 650, endMs: null}, range), false)
+})
+
+test("task_02_timeline_pan follows the grab direction and preserves the zoom width at both bounds", () => {
+  const initial = {start: 200, end: 600}
+  assert.deepEqual(panTime(1000, initial, -.25), {start: 300, end: 700})
+  assert.deepEqual(panTime(1000, initial, .25), {start: 100, end: 500})
+  assert.deepEqual(panTime(1000, initial, -1.2), {start: 600, end: 1000})
+  assert.deepEqual(panTime(1000, initial, .8), {start: 0, end: 400})
+  assert.deepEqual(panTime(1000, {start: 0, end: 1000}, -.4), {start: 0, end: 1000})
+  assert.equal(overviewGesture(true, 210.4, 200, 220.8), "pan")
+  assert.equal(overviewGesture(true, 200, 200, 220.8), "start")
+  assert.equal(overviewGesture(true, 220.8, 200, 220.8), "end")
+})
+
+test("task_02_caption_midpoint stays on the full attempt when zoom and pan clip either edge", () => {
+  const right = captionGeometry(300, 900, {start: 0, end: 400}, 800)
+  const left = captionGeometry(300, 900, {start: 700, end: 1100}, 800)
+  assert.equal(right.fullWidth, 1200)
+  assert.equal(right.center, 600)
+  assert.equal(left.fullWidth, right.fullWidth)
+  assert.equal(left.center, -200)
+  assert.deepEqual(captionGeometry(300, 900, {start: 500, end: 700}, 800), {center: 400, fullWidth: 2400})
 })
 
 test("task_02_retry_connector routes below touching and cross-lane attempts only when both are visible", () => {

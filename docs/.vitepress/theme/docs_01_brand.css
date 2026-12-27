@@ -20,7 +20,7 @@
   --vp-button-brand-text: var(--vp-c-neutral-inverse);
   --vp-button-brand-hover-text: var(--vp-c-neutral-inverse);
   --vp-button-brand-active-text: var(--vp-c-neutral-inverse);
-  --vp-nav-logo-height: 36px;
+  --vp-nav-logo-height: 48px;
 }
 
 .dark {
@@ -92,29 +92,6 @@ html .vp-doc .vp-code span,
 .mascot {
   float: right;
   margin-left: 1rem;
-}
-
-.switches {
-  display: flex;
-  gap: 8px;
-}
-
-.switches button {
-  padding: 6px 14px;
-  border: 1px solid var(--vp-c-border);
-  border-radius: 6px;
-}
-
-.switches button:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.switches button[aria-pressed="true"] {
-  background: var(--vp-c-neutral);
-  color: var(--vp-c-neutral-inverse);
-  border-color: var(--vp-c-neutral);
-  font-weight: 600;
 }
 
 @media (max-width: 480px) {

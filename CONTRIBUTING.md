@@ -12,6 +12,9 @@
 
 ## Connect code and tests
 
+Find the Rust crates in [packages/](packages/). Each crate has a `src/`
+directory for code and a `tests/` directory for integration tests.
+
 Use the ID in an implementation module or file name and in the matching
 integration test names. For example, `WT-02` becomes `wt_02`. A module
 named `wt_02_overlay` can have a test named `wt_02_overlay_copy_up`.

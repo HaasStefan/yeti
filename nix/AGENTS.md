@@ -8,8 +8,12 @@ Follow the [root instructions](../AGENTS.md). Read
 - Use `fact_01_workspace.nix` for Cargo build and check steps. Use
   `env_01_machine.nix` for machine settings. Add a module to a test
   node for optional tools.
-- Use the NixOS test driver in `env_01_vm.py`. Run agent commands as
-  the specified user. Reserve root for setup and inspection.
+- Keep the public service in `d_01_service.nix`. Do not import the
+  disposable disk settings there. Keep the `overlayTests` output
+  separate from the user package.
+- Use the NixOS test driver in `env_01_vm.py` and `d_01_vm.py`. Run
+  agent commands as the specified user. Use root for setup, inspection
+  and the privileged Rust tests.
 - Run `nix flake check --no-update-lock-file -L` on a Linux KVM builder.
   Expect the workspace and the VM checks to pass. Record any check
   that you cannot run.

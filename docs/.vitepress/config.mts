@@ -1,17 +1,20 @@
 import { defineConfig } from 'vitepress'
 
+const primaryLinks = [
+  { text: 'Getting started', link: '/getting-started' },
+  { text: 'Roadmap', link: '/roadmap' },
+  { text: 'Command line', link: '/specs/cli' }
+]
+
 export default defineConfig({
   title: 'Yeti',
   description: 'Yeti documentation for private Git worktrees on NixOS.',
   base: '/yeti/',
   srcExclude: ['**/AGENTS.md'],
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/yeti/favicon.png' }]],
+  head: [['link', { rel: 'icon', type: 'image/png', href: '/yeti/yeti-icon.png' }]],
   themeConfig: {
-    logo: { src: '/favicon.png', alt: '' },
-    nav: [
-      { text: 'Guides', link: '/learn/mounts', activeMatch: '^/learn/' },
-      { text: 'Feature map', link: '/feature-map', activeMatch: '^/(feature-map|specs/)' }
-    ],
+    logo: { src: '/yeti.png', alt: '' },
+    nav: primaryLinks,
     socialLinks: [{ icon: 'github', link: 'https://github.com/HaasStefan/yeti' }],
     search: {
       provider: 'local',
@@ -25,29 +28,18 @@ export default defineConfig({
       }
     },
     sidebar: [
-      {
-        text: 'Guides',
-        items: [
-          { text: 'Linux mounts', link: '/learn/mounts' },
-          { text: 'OverlayFS worktrees', link: '/learn/overlayfs' },
-          { text: 'Nix and NixOS', link: '/learn/nixos' },
-          { text: 'eBPF', link: '/learn/ebpf' }
-        ]
-      },
+      ...primaryLinks,
       {
         text: 'Specifications',
         collapsed: true,
         items: [
           { text: 'Feature map', link: '/feature-map' },
-          { text: 'Command line', link: '/specs/cli' },
           { text: 'NixOS test environment', link: '/specs/environment' },
           { text: 'Committed source', link: '/specs/source' },
           { text: 'Writable views', link: '/specs/overlay' },
           { text: 'Private Git state', link: '/specs/git' },
           { text: 'Daemon and recovery', link: '/specs/daemon' },
-          { text: 'Large repository benchmarks', link: '/specs/storage' },
-          { text: 'Build and release', link: '/specs/factory' },
-          { text: 'Website style', link: '/specs/brand' }
+          { text: 'Large repository benchmarks', link: '/specs/storage' }
         ]
       },
       {

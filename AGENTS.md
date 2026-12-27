@@ -19,6 +19,7 @@ not in agent instructions.
 - [Software factory](docs/specs/factory.md): use the proposed check and
   release contract for build, package and GitHub Actions changes.
 - [Documentation](docs/AGENTS.md): terminology, links and status.
-- [Worktree](yeti/worktree/AGENTS.md): source, mounts and Git.
-- [Daemon](yeti/daemon/AGENTS.md): ownership, requests and recovery.
-- [CLI](yeti/cli/AGENTS.md): commands and observable results.
+- [Worktree](packages/worktree/AGENTS.md): source, mounts and Git.
+- [Daemon](packages/daemon/AGENTS.md): ownership, requests and recovery.
+- [CLI](packages/cli/AGENTS.md): commands and observable results.
+- [Protocol](packages/protocol/AGENTS.md): request and reply formats.

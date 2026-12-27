@@ -3,7 +3,8 @@
   rustPlatform,
   rustfmt,
   clippy,
-  git
+  git,
+  jq
 }:
 let
   manifest = builtins.fromTOML (builtins.readFile ../Cargo.toml);
@@ -11,12 +12,16 @@ in
 rustPlatform.buildRustPackage {
   pname = "yeti";
   version = manifest.workspace.package.version;
+  outputs = [
+    "out"
+    "overlayTests"
+  ];
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
       ../Cargo.toml
       ../Cargo.lock
-      ../yeti
+      ../packages
     ];
   };
 
@@ -30,6 +35,7 @@ rustPlatform.buildRustPackage {
     rustfmt
     clippy
     git
+    jq
   ];
   checkPhase = ''
     runHook preCheck
@@ -43,8 +49,19 @@ rustPlatform.buildRustPackage {
     cargo fmt --all -- --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
     cargo test --locked --workspace
+    overlayTest=$(cargo test --locked -p yeti-worktree --test wt_02_overlay \
+      --no-run --message-format=json | jq -er '
+        select(.reason == "compiler-artifact" and .target.name == "wt_02_overlay")
+        | .executable')
+    install -Dm755 "$overlayTest" "$overlayTests/bin/wt_02_overlay"
     runHook postCheck
   '';
 
+  postInstall = ''
+    test -x "$out/bin/yeti"
+    test -x "$out/bin/yetid"
+  '';
+
   meta.mainProgram = "yeti";
+  meta.outputsToInstall = [ "out" ];
 }

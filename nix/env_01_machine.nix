@@ -32,16 +32,20 @@ in
     device = "/dev/disk/by-id/virtio-yeti-data";
     fsType = "ext4";
     autoFormat = true;
+    options = [
+      "nodev"
+      "nosuid"
+    ];
   };
 
   systemd.services.yeti-data = {
-    description = "Keep the Yeti data mount private";
+    description = "Propagate Yeti unmounts to service namespaces";
     wantedBy = [ "multi-user.target" ];
     unitConfig.RequiresMountsFor = "/var/lib/yeti";
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${pkgs.util-linux}/bin/mount --make-private /var/lib/yeti";
+      ExecStart = "${pkgs.util-linux}/bin/mount --make-shared /var/lib/yeti";
     };
   };
 }

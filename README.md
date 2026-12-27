@@ -2,20 +2,21 @@
 
 <img align="right" src="docs/public/yeti.png" width="128" alt="Yeti, a smiling white mascot with shaggy fur">
 
-Yeti is for coding agents working on the same Git repository on NixOS.
-Each agent would have its own worktree without a full copy of the files.
+Yeti gives each coding agent a separate Git worktree on NixOS.
+Agents can start from the same commit without sharing edits or branches.
 
-Only the command-line client is available. The service is in development.
+[Get started on NixOS](docs/getting-started.md) to build the Rust client
+and service from source, make a commit and keep your work.
 
 [Documentation](https://haasstefan.github.io/yeti/) ·
 [Command line](docs/specs/cli.md) ·
-[Feature map](docs/feature-map.md)
+[Roadmap](docs/roadmap.md)
 
 ## How worktrees share files
 
 Git normally checks out a separate set of files for each linked worktree.
-With [OverlayFS](docs/learn/overlayfs.md), an agent could read a file
-from the shared base and get a private copy when it opens the file for writing.
+Yeti uses [OverlayFS](docs/specs/overlay.md) to share a read-only copy of
+the commit. When an agent edits a file, Linux copies it into that worktree.
 
 <p align="center">
   <img src="docs/learn/worktrees.svg" width="480" alt="Agent A changes port to 81 and still sees notes. Agent B deletes notes and still sees port 80. Neither change affects the base.">

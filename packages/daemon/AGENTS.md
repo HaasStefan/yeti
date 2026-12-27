@@ -8,3 +8,7 @@ and its tests in the same PR.
 Trace who owns each path and which record survives each step. Test an
 interruption between steps in the VM. Repeat with another UID and with
 an open file. Check retained data as well as the service reply.
+
+For the optional [OBS-01](../../docs/specs/observation.md) observer, use
+[Aya](https://github.com/aya-rs/aya) for Rust eBPF: `aya` in userspace
+and `aya-ebpf` in the kernel. Keep the daemon independent of eBPF.

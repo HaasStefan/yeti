@@ -10,7 +10,10 @@ The first release targets NixOS on `x86_64-linux`. Do not use Docker.
 
 Use one root Nix flake as the build entry point. Commit `flake.lock` to
 pin Nixpkgs, the source of the Rust tools and machine packages. Use one
-Cargo workspace. Commit `Cargo.lock` to fix the Rust dependency versions.
+Cargo workspace. Keep the Rust crates in `packages/cli`, `packages/daemon`,
+`packages/protocol` and `packages/worktree`. Use relative paths in the
+root `Cargo.toml`. Include `packages/` in the Nix build inputs.
+Commit `Cargo.lock` to fix the Rust dependency versions.
 Reject missing or stale locks. Change pins only in a reviewed update.
 
 Use an `x86_64-linux` host with hardware virtualization. Install Git and
@@ -35,23 +38,29 @@ Expect exit status zero only if all of these checks pass:
 2. Run `cargo clippy --locked --workspace --all-targets -- -D warnings`.
    Treat each warning as an error.
 3. Run `cargo test --locked --workspace` for unit and integration tests.
-4. Build each available package from the locked inputs. Do not add
-   placeholder crates. The release requires the worktree library,
-   command-line interface (CLI) and daemon.
+4. Build the whole workspace from the locked inputs. Install the
+   command-line interface (CLI) and daemon in the Yeti package.
 5. Boot the [ENV-01 virtual machines](environment.md) (VMs) with Linux
    Kernel-based Virtual Machine (KVM). Use the packaged CLI. Verify that
    only the extended machine has the extra tool.
+6. Start the packaged daemon on a separate VM. Run the privileged
+   [OverlayFS](overlay.md) tests and the two-agent service tests.
+   Keep the privileged test executable out of the user package.
 
-The first checkpoint builds the protocol library and the CLI. It checks
-the Linux mount prerequisites and the CLI response without a service.
-It does not verify the daemon or the worktree library. Add the packaged
-daemon and the service tests before release.
+## Run one check
 
-To build the CLI alone with its workspace checks, run
-`nix build --no-update-lock-file -L .#yeti`. Expect `result/bin/yeti`.
-To run the machine check with its package dependency, run
-`nix build --no-update-lock-file -L .#checks.x86_64-linux.env_01_vm`.
-Expect both machines to pass. Add `--rebuild` to repeat a cached build.
+Use these commands from the same checkout. To repeat a cached build,
+add `--rebuild` to the command.
+
+| Command | Expected result |
+| --- | --- |
+| `nix build --no-update-lock-file -L .#yeti` | The workspace checks pass. `result/bin` contains `yeti` and `yetid`. This does not start the service. |
+| `nix build --no-update-lock-file -L .#checks.x86_64-linux.env_01_vm` | Both machines pass the storage checks. Only the extended machine has `hello`. |
+| `nix build --no-update-lock-file -L .#checks.x86_64-linux.d_01_vm` | The four privileged Rust tests run as root. The CLI tests run as two regular users. The VM checks restart, removal and retained copies. |
+
+The workspace test log lists the privileged tests as ignored. They need
+real mounts. Look for `wt_02_overlay_privileged` in the `d_01_vm` log
+to check their results.
 
 ## GitHub Actions and failures
 
@@ -78,7 +87,7 @@ and a CLI request. Record the result and the machine extension steps.
 After service integration, run the full [large repository benchmark](storage.md)
 automatically on `main`. Compare Git with Yeti. Require the report for
 the release commit before release. Do not require the full run on every
-pull request. The first checkpoint does not run the benchmark.
+pull request. The service VM does not run the benchmark.
 
 Report remaining research separately. Do not require
 [eBPF observation](observation.md) or

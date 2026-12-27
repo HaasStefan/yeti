@@ -60,13 +60,26 @@ def repository_check(path: str, phase: str, formatting: str, dashboard: str) -> 
     return result["runId"]
 
 
-def api(origin: str, route: str, payload: dict | None = None) -> dict:
-    request = ["curl", "-fsS", "--max-time", "10", "-H", f"Origin: {origin}"]
+def api(
+    origin: str,
+    route: str,
+    payload: dict | None = None,
+    *,
+    error: tuple[int, str] | None = None,
+    request_origin: str | None = None,
+) -> dict:
+    request = ["curl", "-sS", "--max-time", "10", "-w", r"\n%{http_code}"]
+    request.extend(["-H", f"Origin: {request_origin or origin}"])
     if payload is not None:
         request.extend(["--json", json.dumps(payload)])
     request.append(f"{origin}/api/{route}")
-    reply = json.loads(inside("/", shlex.join(request)))
-    assert reply["ok"], reply
+    body, status = inside("/", shlex.join(request)).rstrip().rsplit("\n", 1)
+    reply = json.loads(body)
+    if error is not None:
+        assert not reply["ok"] and (int(status), reply["error"]) == error, reply
+        assert reply["message"], reply
+        return reply
+    assert status == "200" and reply["ok"], reply
     return reply["data"]
 
 
@@ -80,6 +93,38 @@ def start_dashboard(path: str, unit: str) -> str:
     url = json.loads(inside("/", f"cat {address}"))["data"]["url"]
     assert re.fullmatch(r"http://127\.0\.0\.1:\d+/", url), url
     return url.rstrip("/")
+
+
+def allocated(*paths: str) -> int:
+    output = machine.succeed(shlex.join(["du", "-sc", "-B1", *paths]))
+    return int(output.splitlines()[-1].split()[0])
+
+
+def project_worktrees(origin: str, commit: str) -> dict[str, dict]:
+    data = api(origin, "worktrees")
+    assert data["project"] == "dashboard-check" and data["repo"] == "project", data
+    assert data["active"] == "project-home", data
+    base = f"/var/lib/yeti/bases/project/{commit}"
+    assert data["sharedBytes"] == allocated(f"{base}/tree", f"{base}/objects") > 0, data
+    rows = {row["name"]: row for row in data["worktrees"]}
+    assert len(rows) == len(data["worktrees"]) == len({row["id"] for row in rows.values()})
+    for row in rows.values():
+        assert row["repo"] == "project" and row["commit"] == commit and row["state"] == "ready"
+        assert row["createdMs"] > 0 and row["ageMs"] >= 0, row
+        assert re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", row["id"]), row
+        layer = f"/var/lib/yeti/layers/{row['id']}"
+        assert row["privateBytes"] == allocated(f"{layer}/upper", f"{layer}/work") > 0, row
+    return rows
+
+
+def removal(row: dict, retain: bool = False) -> dict:
+    return {
+        "repo": row["repo"],
+        "name": row["name"],
+        "id": row["id"],
+        "retain": retain,
+        "confirm": True,
+    }
 
 
 def check_points(points: list[dict], start: int, end: int, memory_limit: int) -> list[int]:
@@ -409,3 +454,167 @@ with subtest("task_07_polyglot"):
     print(results)
     for case in ("control", "cross_worktree", "invalidation", "conflicts", "history"):
         assert f"task_07_{case}:" in results, results
+
+with subtest("task_08_project_cache"):
+    cache_view = worktree("cache-home")
+    cache_graph = r"""
+    export default ({ graph, task }) => graph([
+      task({id: "alpha", memoryMiB: 128,
+            command: ["sh", "-ec", "cat README > left; printf private > unique; echo produced"]}),
+      task({id: "beta", memoryMiB: 128, command: ["sh", "-ec", "cat README > right"]}),
+      task({id: "reader", command: ["cat", "unique"]})
+    ])
+    """
+    inside(
+        cache_view,
+        """mkdir .yeti; echo '{"version":1,"project":"page-cache"}' > .yeti/task.json; """
+        f"printf %s {shlex.quote(cache_graph)} > .yeti/tasks.ts",
+    )
+    origin = start_dashboard(cache_view, "cache-dashboard")
+    inside("/", f"curl -fsS {origin}/cache.js -o /dev/null")
+    empty = api(origin, "cache")
+    assert empty["project"] == "page-cache" and empty["inventory"]["entryCount"] == 0, empty
+    assert empty["history"]["runCount"] == 0 and empty["history"]["reuseRate"] is None
+    shared = len(inside(cache_view, "cat README").encode())
+    runs = []
+    for decision in ("miss", "hit", "bypass"):
+        if runs:
+            inside(cache_view, "rm left right unique")
+        flag = " --warn-missing" if decision == "bypass" else ""
+        result = task(cache_view, f"run alpha beta{flag}")
+        assert {a["taskId"]: a["cache"] for a in result["attempts"]} == {
+            "alpha": decision,
+            "beta": decision,
+        }, result
+        runs.append(result["runId"])
+    before = api(origin, "cache?offset=0&limit=50")
+    assert before["project"] == "page-cache" and before["server"]["uptimeMs"] >= 0
+    history = before["history"]
+    assert history["runCount"] == 3 and history["activeRunCount"] == 0, history
+    assert history["hit"] == history["miss"] == history["bypass"] == 2, history
+    assert history["reuseRate"] == 0.5 and [r["runId"] for r in history["trend"]] == runs
+    inventory = before["inventory"]
+    assert inventory["entryCount"] == inventory["artifactCount"] == 2, inventory
+    assert inventory["artifactBytes"] == shared + 7 and inventory["logicalBytes"] == 2 * shared + 7
+    ids = {entry["taskId"]: entry["id"] for entry in inventory["entries"]}
+    assert set(ids) == {"alpha", "beta"} and len(set(ids.values())) == 2, ids
+    selection = {"project": "page-cache", "ids": [ids["alpha"]]}
+    whole = {"project": "page-cache", "all": True}
+    api(origin, "cache/preview", whole, request_origin="http://localhost", error=(403, "forbidden"))
+    api(origin, "cache/preview", {**whole, "project": "guest-check"}, error=(403, "forbidden"))
+    unconfirmed = api(origin, "cache/preview", selection)
+    api(
+        origin,
+        "cache/evict",
+        {**selection, "token": unconfirmed["token"]},
+        error=(400, "invalid_request"),
+    )
+    stale = api(origin, "cache/preview", whole)
+    preview = api(origin, "cache/preview", selection)
+    assert preview["entries"] == 1 and preview["reclaimableBytes"] == 7, preview
+    assert preview["sharedBytes"] == shared and not preview["failures"] and not preview["skipped"]
+    assert api(origin, "cache")["inventory"] == inventory
+    evicted = api(origin, "cache/evict", {**selection, "token": preview["token"], "confirm": True})
+    assert evicted["entries"] == 1 and evicted["reclaimedBytes"] == 7, evicted
+    assert not evicted["skipped"] and not evicted["failures"], evicted
+    api(
+        origin,
+        "cache/evict",
+        {**whole, "token": stale["token"], "confirm": True},
+        error=(409, "stale_preview"),
+    )
+    after = api(origin, "cache")
+    assert after["history"] == history, after
+    remaining = after["inventory"]
+    assert remaining["entryCount"] == remaining["artifactCount"] == 1, remaining
+    assert remaining["artifactBytes"] == shared and remaining["entries"][0]["id"] == ids["beta"]
+    logs = api(origin, f"runs/{runs[0]}/logs?task=alpha&attempt=1&stream=stdout")
+    assert logs["text"] == "produced\n", logs
+    inside(cache_view, 'cmp README left; cmp README right; test "$(cat unique)" = private')
+    denied = task(cache_view, "run reader", "failed")
+    assert "missing dependency" in denied["message"] and "unique" in denied["message"], denied
+    inside(cache_view, "rm left right unique")
+    rebuilt = task(cache_view, "run alpha beta")
+    assert {a["taskId"]: a["cache"] for a in rebuilt["attempts"]} == {
+        "alpha": "miss",
+        "beta": "hit",
+    }, rebuilt
+    inside(cache_view, "cmp README right; git diff --exit-code -- README")
+    print("task_08_project_cache", history, evicted)
+    machine.succeed("systemctl stop cache-dashboard.service")
+
+with subtest("wt_03_dashboard_worktrees"):
+    home = worktree("project-home", "project")
+    commit = inside(home, "git rev-parse HEAD").strip()
+    assert re.fullmatch("[0-9a-f]{40}", commit), commit
+    machine.succeed(agent("yeti create project main bob-only", user="bob"))
+    origin = start_dashboard(home, "worktree-dashboard")
+    inside("/", f"curl -fsS {origin}/worktrees.js -o /dev/null")
+    initial_rows = project_worktrees(origin, commit)
+    assert set(initial_rows) == {"project-home"}, initial_rows
+    current = initial_rows["project-home"]
+    assert current["id"] == home.split("/")[-2]
+    api(origin, "worktrees/remove", removal(current, True), error=(403, "forbidden"))
+    create = {"repo": "project", "name": "replace", "revision": "main"}
+    api(origin, "worktrees/create", {**create, "repo": "demo"}, error=(403, "forbidden"))
+    api(
+        origin,
+        "worktrees/create",
+        create,
+        request_origin="http://localhost",
+        error=(403, "forbidden"),
+    )
+    for name in ("replace", "project-edit"):
+        created = api(origin, "worktrees/create", {**create, "name": name})
+        assert created == {"repo": "project", "name": name, "state": "ready", "commit": commit}
+    rows = project_worktrees(origin, commit)
+    assert set(rows) == {"project-home", "replace", "project-edit"}, rows
+    edit = rows["project-edit"]
+    private = f"/var/lib/yeti/views/{edit['id']}/view"
+    upper = f"/var/lib/yeti/layers/{edit['id']}/upper/payload"
+    machine.succeed(f"test ! -e {upper}")
+    inside(private, "printf x | dd of=payload bs=1 count=1 conv=notrunc,fsync status=none")
+    machine.succeed(f"test -f {upper}")
+    changed = project_worktrees(origin, commit)
+    growth = changed["project-edit"]["privateBytes"] - edit["privateBytes"]
+    assert growth >= allocated(upper) > 0, changed
+    for name in ("project-home", "replace"):
+        assert changed[name]["privateBytes"] == rows[name]["privateBytes"], changed
+    inside(home, "cmp -n 1048576 payload /dev/zero")
+    api(origin, "worktrees/remove", removal(edit), error=(409, "needs_retention"))
+    inside(private, 'test "$(head -c 1 payload)" = x')
+    prior = rows["replace"]
+    for invalid in ({"id": None}, {"confirm": False}, {"force": True}):
+        api(origin, "worktrees/remove", removal(prior) | invalid, error=(400, "invalid_request"))
+    busy = f"/var/lib/yeti/views/{prior['id']}/view"
+    machine.succeed(
+        "systemd-run --unit=wt-holder --service-type=exec --uid=alice --gid=alice "
+        f"--working-directory={busy} /run/current-system/sw/bin/sleep 60"
+    )
+    try:
+        api(origin, "worktrees/remove", removal(prior), error=(409, "busy"))
+    finally:
+        machine.succeed("systemctl stop wt-holder.service")
+    removed = api(origin, "worktrees/remove", removal(prior))
+    assert removed == {"name": "replace", "retained": False}, removed
+    api(origin, "worktrees/create", create)
+    replacement = project_worktrees(origin, commit)["replace"]
+    assert replacement["id"] != prior["id"]
+    api(origin, "worktrees/remove", removal(prior), error=(409, "conflict"))
+    machine.succeed("systemctl stop yetid.service")
+    try:
+        api(origin, "worktrees", error=(503, "unavailable"))
+    finally:
+        machine.succeed("systemctl start yetid.service yeti-fspyd.service")
+    machine.wait_until_succeeds(agent("yeti list"), timeout=datetime.timedelta(seconds=45))
+    restarted = project_worktrees(origin, commit)
+    for row in (current, replacement, edit):
+        found = restarted[row["name"]]
+        assert found["id"] == row["id"] and found["createdMs"] == row["createdMs"], found
+    saved = api(origin, "worktrees/remove", removal(edit, True))
+    assert saved == {"name": "project-edit", "retained": True}, saved
+    inside("/", 'test "$(head -c 1 /var/lib/yeti/saved/1001/project-edit-*/payload)" = x')
+    assert set(project_worktrees(origin, commit)) == {"project-home", "replace"}
+    machine.succeed(agent("yeti inspect bob-only", user="bob"))
+    print("wt_03_dashboard_worktrees", "copy-up bytes", growth, "base", commit)
+    machine.succeed("systemctl stop worktree-dashboard.service")

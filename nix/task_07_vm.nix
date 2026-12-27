@@ -36,6 +36,10 @@
         path = "/var/lib/repos/yeti";
         uids = [ 1001 ];
       };
+      repositories.project = {
+        path = "/var/lib/repos/project";
+        uids = [ 1001 1002 ];
+      };
     };
     systemd.services.task-demo = {
       requiredBy = [ "yetid.service" ];
@@ -61,6 +65,15 @@
         git init -b main
         git add -f -- .
         git -c user.name=Operator -c user.email=operator@example.org commit -qm "FACT-02 guest snapshot"
+
+        install -d -m 0700 /var/lib/repos/project
+        cd /var/lib/repos/project
+        git init -b main
+        mkdir .yeti
+        echo '{"version":1,"project":"dashboard-check"}' > .yeti/task.json
+        dd if=/dev/zero of=payload bs=1M count=1 status=none
+        git add .yeti/task.json payload
+        git -c user.name=Operator -c user.email=operator@example.org commit -qm "WT-03 copy-up fixture"
       '';
     };
   };

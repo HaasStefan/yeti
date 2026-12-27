@@ -139,3 +139,44 @@ Report remaining research separately. Do not require
 Before release, review the feature map links to code and executable
 tests by hand. Do not add a feature map check to continuous integration.
 Follow the [review steps](https://github.com/HaasStefan/yeti/blob/main/CONTRIBUTING.md) before merge.
+
+## FACT-02: Repository checks
+
+[Feature map](../feature-map.md) · Implemented · KVM check pending · [#45](https://github.com/HaasStefan/yeti/issues/45)
+
+Run [Yeti Task](../task.md) on Yeti itself in the `task_07_vm` job.
+Use the checkout for the pull request or push to `main`. Reject a
+missing flake revision or one that differs from `git rev-parse HEAD`.
+Log the checkout revision and task IDs. The guest creates a separate
+commit from the flake source. Build Yeti and the file observer with Nix
+first. Keep the Cargo build, KVM setup and FACT-01 checks outside the graph.
+Do not require an earlier Yeti binary, remote cache or distributed workers.
+
+Use the [settings schema](/schemas/task-v1.schema.json) and
+[graph schema](/schemas/task-graph-v1.schema.json) for project `yeti`.
+Run at most two commands at once in the four-CPU guest. Use the pinned
+tools without network access. Select `rustfmt` in this repository's
+[container settings](/schemas/container-v1.schema.json). Build a
+[matching guest image](../containers.md#add-guest-tools) for contributors.
+Keep the default image for other projects unchanged.
+
+| Task | Kind | Check |
+| --- | --- | --- |
+| `rust:fmt` | `lint` | Run `rustfmt --check --edition 2024` on the library and binary roots in the main Cargo workspace. This excludes integration test roots and the separate observer workspace. |
+| `dashboard:test` | `test` | Run `node --test --experimental-test-isolation=none 'packages/task/web/tests/*.test.mjs'` with Node.js 22. |
+
+Run `nix build --no-update-lock-file --no-link -L .#task_07_vm` on the
+[KVM builder](#inputs-and-checks). In `fact_02_yeti_self_test`, require
+these results from `yeti task run` with [file observation](task-observation.md):
+
+1. Run both commands in a fresh Yeti worktree with an empty project cache.
+   Both must pass.
+2. In a second worktree at the same commit, require two local cache hits.
+3. Make a correctly formatted change to `packages/task/src/lib.rs` in the
+   second worktree. Only `rust:fmt` must run again. It must pass.
+4. Introduce a formatting error in that file. Require a failed run and
+   a formatting difference for that file. Keep the first worktree and
+   base unchanged.
+
+Fail the job if any result differs. Check the task log and observer
+errors. Fix the source or guest setup and repeat the VM check.

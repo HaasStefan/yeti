@@ -11,6 +11,7 @@ checks passed. Neither status confirms a release.
 | ID | Specification | State | Issue |
 | --- | --- | --- | --- |
 | FACT-01 | [Software factory](specs/factory.md) | Implemented | [#15](https://github.com/HaasStefan/yeti/issues/15) |
+| FACT-02 | [Repository checks](specs/factory.md#fact-02-repository-checks) | Implemented | [#45](https://github.com/HaasStefan/yeti/issues/45) |
 | DOCS-01 | [Website brand](specs/brand.md) | Implemented | [#16](https://github.com/HaasStefan/yeti/issues/16) |
 | DOCS-02 | [Roadmap](specs/brand.md#docs-02-roadmap) | Verified | [#21](https://github.com/HaasStefan/yeti/issues/21) |
 | ENV-01 | [NixOS machine](specs/environment.md) | Implemented | [#4](https://github.com/HaasStefan/yeti/issues/4) |
@@ -30,14 +31,14 @@ checks passed. Neither status confirms a release.
 | CON-03 | [Host lifecycle](specs/containers.md#con-03-host-lifecycle) · [Commands](specs/cli.md#container-commands) | Verified | [#31](https://github.com/HaasStefan/yeti/issues/31) |
 | CON-04 | [Git exchange](specs/containers.md#con-04-git-exchange) | Verified | [#32](https://github.com/HaasStefan/yeti/issues/32) |
 | CON-05 | [Platform verification](specs/containers.md#con-05-platform-verification) | Verified | [#33](https://github.com/HaasStefan/yeti/issues/33) |
-| TASK-01 | [Yeti Task](specs/task.md) · [Guide](task.md) · [Interface](specs/task-runtime.md) | In progress | [#19](https://github.com/HaasStefan/yeti/issues/19) |
-| TASK-02 | [Run history](specs/task-insights.md) · [Waterfalls](specs/task-insights.md#waterfall-controls) · [Text logs](specs/task-insights.md#logs) · [Dependencies](specs/task-insights.md#graph-inspector) · [Filters and task kinds](specs/task-insights.md#filters-and-colors) · [Dashboard API](specs/task-api.md) | In progress | [#28](https://github.com/HaasStefan/yeti/issues/28) |
-| TASK-03 | [TypeScript graph and commands](specs/task.md#task-graph) | In progress | [#39](https://github.com/HaasStefan/yeti/issues/39) |
-| TASK-04 | [Guest file observation](specs/task-observation.md) | In progress | [#38](https://github.com/HaasStefan/yeti/issues/38) |
-| TASK-05 | [SQLite history and local cache](specs/task.md#local-cache) | In progress | [#37](https://github.com/HaasStefan/yeti/issues/37) |
-| TASK-06 | [Scheduling](specs/task.md#scheduling) · [Bounds](specs/task.md#schedule-verification) | In progress | [#40](https://github.com/HaasStefan/yeti/issues/40) |
-| TASK-07 | [Repository build checks](specs/task-fixtures.md) | In progress | [#41](https://github.com/HaasStefan/yeti/issues/41) |
-| CI-01 | [Yeti CI: remote cache and distributed execution](specs/task.md#distributed-execution) | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |
+| TASK-01 | [Yeti Task](specs/task.md) · [Guide](task.md) · [Interface](specs/task-runtime.md) | Implemented | [#19](https://github.com/HaasStefan/yeti/issues/19) |
+| TASK-02 | [Run history](specs/task-insights.md) · [Waterfalls](specs/task-insights.md#waterfall-controls) · [Text logs](specs/task-insights.md#logs) · [Dependencies](specs/task-insights.md#graph-inspector) · [Filters and task kinds](specs/task-insights.md#filters-and-colors) · [Dashboard API](specs/task-api.md) | Implemented | [#28](https://github.com/HaasStefan/yeti/issues/28) |
+| TASK-03 | [TypeScript graph and commands](specs/task.md#task-graph) | Implemented | [#39](https://github.com/HaasStefan/yeti/issues/39) |
+| TASK-04 | [Guest file observation](specs/task-observation.md) | Implemented | [#38](https://github.com/HaasStefan/yeti/issues/38) |
+| TASK-05 | [SQLite history and local cache](specs/task.md#local-cache) | Implemented | [#37](https://github.com/HaasStefan/yeti/issues/37) |
+| TASK-06 | [Scheduling](specs/task.md#scheduling) · [Bounds](specs/task.md#schedule-verification) | Implemented | [#40](https://github.com/HaasStefan/yeti/issues/40) |
+| TASK-07 | [Repository build checks](specs/task-fixtures.md) | Implemented | [#41](https://github.com/HaasStefan/yeti/issues/41) |
+| CI-01 | [Yeti CI: remote cache and distributed execution](specs/ci.md) | Planned | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
 
@@ -62,6 +63,7 @@ passed at `ec3d055`. See the [verified hosts and accelerators](specs/containers.
 | ID | Code | Checks |
 | --- | --- | --- |
 | FACT-01 | [flake.nix](https://github.com/HaasStefan/yeti/blob/main/flake.nix) · [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
+| FACT-02 | [Graph](https://github.com/HaasStefan/yeti/blob/main/.yeti/tasks.ts) · [Settings](https://github.com/HaasStefan/yeti/blob/main/.yeti/task.json) · [Container](https://github.com/HaasStefan/yeti/blob/main/.yeti/container.json) · [Guest](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.nix) | [fact_02_yeti_self_test](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py) in [task_07_vm](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/task.yml) · KVM check pending |
 | DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) · [docs_01_index.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_index.css) · [docs_01_kit.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_kit.css) · [docs_01_stage.ts](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_stage.ts) · [docs_01_frozen.vue](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_frozen.vue) · [docs_01_syntax.mts](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/docs_01_syntax.mts) | [Manual checks](specs/brand.md#manual-checks) |
 | DOCS-02 | [Roadmap](roadmap.md) · [docs_02_roadmap.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_02_roadmap.css) | [Roadmap checks](specs/brand.md#roadmap-checks) passed in both themes |
 | ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) · [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) | [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py) · `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
@@ -89,31 +91,28 @@ passed at `ec3d055`. See the [verified hosts and accelerators](specs/containers.
 
 ## Yeti Task
 
-**Partial guest validation.** The [VM job at `79da965`](https://github.com/HaasStefan/yeti/actions/runs/52150955059/job/161261508783)
-failed at `task_07_polyglot`.
-These [guest subtests](https://github.com/HaasStefan/yeti/blob/79da965e6da96d281ba7f885ad18b03ed4432896/nix/task_07_vm.py)
-passed before the failure:
+Both jobs in the [Task workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/task.yml)
+passed [at `ca8c283`](https://github.com/HaasStefan/yeti/actions/runs/52157085085).
 
-- `task_04_aya_observations` (all three observer tests),
-  `task_04_incomplete_observation` and `task_03_typescript_graph`.
-- `task_05_replay_and_invalidation`, `task_01_failure_and_history`
-  and `task_05_cache_clear`.
-- `task_02_dashboard_api` and `task_02_worker_lint_overlap`. The
-  [four shell checks](specs/task-insights.md#guest-results) overlapped
-  for 3,085 ms. Filtering and pagination preserved their virtual lanes.
+- The [scheduler job](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257462)
+  checked 2,524,365 safety states and 2,237,129 optimum comparisons
+  [within the model bounds](specs/task.md#schedule-verification).
+  See the [Nix check](https://github.com/HaasStefan/yeti/blob/main/nix/task_06_schedule.nix).
+- The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52157085085/job/161281257759)
+  passed guest activation and all nine subsequent [VM subtests](https://github.com/HaasStefan/yeti/blob/ca8c28356193f30b6f3a76051212956d4aa01fa6/nix/task_07_vm.py)
+  in the [x86-64 NixOS guest](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.nix).
+  These include the [Aya probe](specs/task-observation.md#guest-checks),
+  TypeScript graph, cache replay, invalidation, history, cache clearing,
+  [dashboard API and worker lanes](specs/task-insights.md#guest-results)
+  and all six [fixture cases](specs/task-fixtures.md#guest-results).
 
-**Host bridge verified.** The [native run at `d39aaa4`](https://github.com/HaasStefan/yeti/actions/runs/52152059586)
+The [native run at `d39aaa4`](https://github.com/HaasStefan/yeti/actions/runs/52152059586)
 passed `task_02_dashboard` on Linux, macOS and Windows. The
-[bridge checks](specs/task-insights.md#host-results) do not verify
-the later browser controls, charts or polyglot builds.
-
-The [Task workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/task.yml)
-separates the [scheduler check](https://github.com/HaasStefan/yeti/blob/main/nix/task_06_schedule.nix)
-from the [NixOS VM](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.nix).
-The [local Rust checks](specs/task.md#schedule-verification) covered
-2,524,365 safety states and 2,237,129 optimum comparisons. Neither these
-checks, the native fixtures nor the OBS-01 and CACHE-01 trials verify
-the [VM subtests](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py).
+[host bridge](specs/task-insights.md#host-results) and [browser checks](specs/task-insights.md#browser-results)
+are separate. The KVM job did not cover the later
+[guest-wide measurements](specs/task-insights.md#measurements),
+[fixed charts](specs/task-insights.md#waterfall-controls) or
+[retry display](specs/task-insights.md#retries).
 
 | ID | Code | Named checks | VM subtests |
 | --- | --- | --- | --- |
@@ -121,9 +120,11 @@ the [VM subtests](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py
 | TASK-01 | [Batch dispatch](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/dispatch.rs) · [Writer checks](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/evidence.rs) | [Engine regressions](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/tests.rs): `task_01_batches_replay_and_capture_around_concurrent_file_churn`, `task_01_retires_obsolete_claims_without_overwriting_other_views`, `task_01_only_retries_safe_resource_failures` | Local tests |
 | TASK-02 | [Server](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server.rs) · [Log API](specs/task-api.md#history) | [Server tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs): `task_02_offline_brand_assets`, `task_02_project_history_events_and_logs`, `task_02_diamond_frozen_pages_filters_and_delta`, `task_02_large_dag_serial_oracle_and_cancellation` | `task_02_dashboard_api` |
 | TASK-02 | [Text logs](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [Log tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_logs.test.mjs): `task_02_log_groups`, `task_02_log_streams`, `task_02_log_cancellation` | Local tests |
-| TASK-02 | [Waterfalls](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) · [Theme](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/theme.js) | [Timeline tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_cursor`, `task_02_time_range`, `task_02_retry_connector` · [task_02_theme](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_theme.test.mjs) (system preference, saved choice and unavailable storage) | Local tests |
+| TASK-02 | [Waterfalls](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) · [Theme](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/theme.js) | [Timeline tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_cursor`, `task_02_time_range`, `task_02_live_overview`, `task_02_retry_connector`, `task_02_dependency_focus`, `task_02_task_cursor`, `task_02_viewport` · [task_02_theme](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_theme.test.mjs) (system preference, saved choice and unavailable storage) | Local tests |
 | TASK-02 | [Worker lanes](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/history.rs) · [Dashboard](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [task_02_virtual_workers_across_filters_pages_and_retries](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs) · [Dashboard tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_workers`, `task_02_colors`, `task_02_filters`, `task_02_selection` | [task_02_worker_lint_overlap](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py) · [Guest results](specs/task-insights.md#guest-results) |
-| TASK-02 | [Guest samples](https://github.com/HaasStefan/yeti/blob/main/packages/fspy/src/task_04/limits.rs) · [Engine events](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine.rs) · [Resource charts](specs/task-insights.md#resource-charts) | [task_04_requires_consistent_cgroup_samples](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_04_spy/evidence.rs) · [task_01_resource_timeline_uses_cgroup_origin_and_separate_totals](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/tests.rs) · [Dashboard tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_resource` (intervals and overlap, gaps and resets, retries and peaks) | [task_04_samples_running_guest_cgroup](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_04_spy.rs) in `task_04_aya_observations` |
+| TASK-02 | [Attempt samples](https://github.com/HaasStefan/yeti/blob/main/packages/fspy/src/task_04/limits.rs) · [Engine events](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine.rs) · [Resource charts](specs/task-insights.md#resource-charts) | [task_04_requires_consistent_cgroup_samples](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_04_spy/evidence.rs) · [task_01_resource_timeline_uses_cgroup_origin_and_separate_totals](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/tests.rs) · [Dashboard tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_resource` (intervals and overlap, gaps and resets, retries and peaks) | [task_04_samples_running_guest_cgroup](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_04_spy.rs) in `task_04_aya_observations` |
+| TASK-02 | [Guest sampler](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/guest.rs) | [Sampler tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/guest/tests.rs): `task_02_guest_resource_counters`, `task_02_guest_resource_spans_idle_cache_and_failure`, `task_02_guest_resource_loss_has_no_fabricated_tail` | KVM check pending |
+| TASK-02 | [Guest history](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_05_history.rs) · [Chart data](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [History tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_05_history.rs): `task_02_guest_resources_share_event_sequence`, `task_02_guest_writer_rejects_invalid_or_closed_runs` · [Chart tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_guest_resource`, `task_02_idle_baseline` | Local tests |
 | TASK-02 | [Host](https://github.com/HaasStefan/yeti/blob/main/packages/cli/src/task_02_dashboard.rs) · [Bridge](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/task_02_bridge.rs) · [Guest](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/guest.rs) | [task_02_dashboard_contract](https://github.com/HaasStefan/yeti/blob/main/packages/cli/tests/con_03_host.rs) · [Bridge tests](https://github.com/HaasStefan/yeti/blob/main/packages/exchange/src/task_02_bridge.rs): `task_02_dashboard_requires_exact_startup`, `task_02_dashboard_parallel_channels` · [task_02_private_guest_socket_and_host_origin](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs) | [con_05_native_lifecycle](https://github.com/HaasStefan/yeti/blob/main/tests/containers/con_05.rs): [task_02_dashboard](specs/task-insights.md#host-results) |
 | TASK-03 | [Resolver](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_03_graph.rs) · [TypeScript](https://github.com/HaasStefan/yeti/blob/main/packages/task/dsl/index.ts) · [CLI](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_cli.rs) | [Graph tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_03_graph.rs): `task_03_typescript_dsl`, `task_03_custom_resolver`, `task_03_invalid_graph` · [task_01_cli_offline_discovery](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_01_cli.rs) | `task_03_typescript_graph` |
 | TASK-04 | [Client](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_04_spy.rs) · [Service](https://github.com/HaasStefan/yeti/blob/main/packages/fspy/src/task_04.rs) · [Aya probe](https://github.com/HaasStefan/yeti/blob/main/packages/fspy/probe/src/main.rs) · [Build](https://github.com/HaasStefan/yeti/blob/main/nix/task_04_fspy.nix) | [Observer tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_04_spy.rs): `task_04_observes_guest_descendants`, `task_04_concurrent_independent_writers_recheck_inputs` · [Guest access checks](https://github.com/HaasStefan/yeti/blob/main/nix/task_04_guest.py) | `task_04_aya_observations`, `task_04_incomplete_observation` |

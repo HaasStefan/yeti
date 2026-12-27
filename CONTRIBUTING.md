@@ -18,9 +18,57 @@ only, not TOML. Validate it against versioned JSON Schemas that we
 maintain and publish from this repository.
 
 Keep native tool files such as `Cargo.toml` and `flake.nix` in their
-own formats and locations. The proposed [Yeti Task resolvers and graph
+own formats and locations. The [Yeti Task resolvers and graph
 language](docs/specs/task.md#task-graph) build the graph. They are
 TypeScript code, not configuration.
+
+## Run Yeti Task on this repository
+
+[FACT-02](docs/specs/factory.md#fact-02-repository-checks) runs two
+checks from the [repository graph](.yeti/tasks.ts). `rust:fmt` checks
+the library and binary roots in the main Cargo workspace. Update the
+list when you add a target. `dashboard:test` runs all
+`packages/task/web/tests/*.test.mjs` files with Node.js 22.
+
+To repeat the CI check, start with a clean checkout on a
+[Linux KVM builder](docs/specs/factory.md#inputs-and-checks):
+
+```sh
+nix build --no-update-lock-file --no-link -L .#task_07_vm
+```
+
+In `fact_02_yeti_self_test`, expect two commands to pass, then two
+cache hits in a second worktree. A valid Rust edit must rerun only
+`rust:fmt`. A formatting error must fail that check without changing
+the base. Nix builds Yeti and sets up the VM before Task runs. Keep
+`nix flake check` as an independent check of the full workspace.
+
+To run the graph in a [Yeti Container](docs/containers.md), build the
+client and image from the same revision. On the Linux image builder,
+use the [repository packages](.yeti/container.json) instead of the
+default image:
+
+```sh
+nix build --no-update-lock-file -L --impure --expr '
+  (builtins.getFlake (toString ./.)).lib.containerImage {
+    system = builtins.currentSystem;
+    packages = (builtins.fromJSON (builtins.readFile ./.yeti/container.json)).packages;
+  }'
+```
+
+[Package and extract the image](docs/containers.md#build-the-guest-image).
+Expect `rustfmt` in `image.json`. Set `YETI_IMAGE_DIR` to the extracted
+directory. From the Yeti checkout on the host, use a fresh VM:
+
+```sh
+yeti up
+yeti vm -- create repo main check
+yeti exec check -- yeti task graph
+yeti exec check -- yeti task run
+```
+
+Check `data.exit_code` for zero. In `data.stdout`, expect both task IDs
+and a successful run. On failure, [inspect the task logs](docs/task.md#inspect-a-run).
 
 ## Connect code and tests
 

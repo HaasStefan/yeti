@@ -1,0 +1,22 @@
+[workspace]
+members = ["probe"]
+resolver = "3"
+
+[package]
+name = "yeti-fspyd"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+publish = false
+
+[dependencies]
+anyhow = "1"
+aya = "=0.14.0"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1

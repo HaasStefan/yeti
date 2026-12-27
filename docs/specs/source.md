@@ -1,11 +1,18 @@
 # WT-01: Committed source
 
-[Feature map](../feature-map.md) · Planned
+[Feature map](../feature-map.md) · In progress · [#5](https://github.com/HaasStefan/yeti/issues/5)
 
 A **base** is the file tree from one commit. The [daemon](daemon.md)
 selects an operator-registered repository and checks the caller's access.
 Resolve the requested revision once to a full commit ID. Use the repository
 identity and that ID as the base key. Report the ID to the caller.
+
+Use a local branch name, a tag name or a full commit ID. Use
+`refs/heads/NAME` or `refs/tags/NAME` to select one of two equal names.
+Accept annotated tags that point to commits. Reject revision expressions,
+options and shortened object IDs. The service must control the registered
+repository, its configuration and the search path for Git. Use a complete
+local repository. Do not fetch missing objects.
 
 ## Import
 
@@ -21,7 +28,12 @@ identity and that ID as the base key. Report the ID to the caller.
    outputs or caches from the working directory. A file tracked in the
    commit is source, even if an ignore rule now matches it.
 4. Build a private staging tree and its [Git object store](git.md).
-   Check the tree against the commit. Seal both before publication.
+   Check the objects in a separate repository with `git fsck --strict`.
+   Extract the files from those objects. Check each link target one
+   component at a time. Expand links before you process `..`. Reject
+   absolute targets, loops, more than 40 expansions and paths into `.git`.
+   A relative target can name a file that does not exist.
+   Seal both before publication.
    Publish the complete generation with one atomic rename on the same
    filesystem. Serialize publication per key. Reuse the winner.
 
@@ -30,6 +42,23 @@ source to OverlayFS only through a read-only mount. Do not use hard links
 to a checkout. Do not grant agents another writable path to the same
 files. Never update a published base in place. Refuse collection while
 any workspace or pending operation holds a reference.
+
+## Service interface
+
+Call `resolve` once. Pass its result to `prepare` with the full base path.
+Create the parent directory first. Keep it private. Use one lock file per
+commit in that directory. Do not delete a lock file during service use.
+Only reuse a published generation with a matching completion record.
+An interrupted import can leave a private staging directory. Remove it
+only when no importer can use it. Do not repair a damaged base in place.
+
+The service runs as root. Set directories and executable files to `0755`.
+Set other source files to `0644`. These modes do not seal the files.
+Before it grants access, the daemon must mount the source read-only
+and protect the [object path](git.md).
+The import needs space for the tree and a complete Git pack. A pack
+stores Git objects in one file. Stream file contents. Keep the list of
+entries in memory. Do not use the working directory as a fallback.
 
 ## VM checks
 

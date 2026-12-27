@@ -107,8 +107,10 @@ pub(super) fn permit(nr: i64, a: [u64; 6]) -> Result<()> {
         | SYS_gettid
         | SYS_getuid
         | SYS_geteuid
+        | SYS_getresuid
         | SYS_getgid
         | SYS_getegid
+        | SYS_getresgid
         | SYS_getgroups
         | SYS_getpgid
         | SYS_setpgid
@@ -446,6 +448,63 @@ fn is_readlink(nr: i64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_04_shell_identity_queries_cannot_change_credentials() -> Result<()> {
+        for query in [
+            SYS_getuid,
+            SYS_geteuid,
+            SYS_getresuid,
+            SYS_getgid,
+            SYS_getegid,
+            SYS_getresgid,
+            SYS_getgroups,
+        ] {
+            permit(query, [0; 6])?;
+        }
+        for change in [
+            SYS_setuid,
+            SYS_setreuid,
+            SYS_setresuid,
+            SYS_setfsuid,
+            SYS_setgid,
+            SYS_setregid,
+            SYS_setresgid,
+            SYS_setfsgid,
+            SYS_setgroups,
+            SYS_capset,
+        ] {
+            assert!(permit(change, [0; 6]).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn task_04_runtime_primitives_keep_guest_boundaries() -> Result<()> {
+        for nr in [
+            SYS_futex,
+            SYS_rseq,
+            SYS_sched_getaffinity,
+            SYS_epoll_pwait,
+            SYS_getrandom,
+        ] {
+            permit(nr, [0; 6])?;
+        }
+        permit(SYS_prlimit64, [0; 6])?;
+        assert!(permit(SYS_prlimit64, [1; 6]).is_err());
+        assert!(permit(SYS_socket, [AF_INET as u64; 6]).is_err());
+        for nr in [
+            SYS_connect,
+            SYS_setns,
+            SYS_unshare,
+            SYS_mount,
+            SYS_ptrace,
+            SYS_bpf,
+        ] {
+            assert!(permit(nr, [0; 6]).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn task_04_shell_terminal_queries_on_non_terminals() -> Result<()> {

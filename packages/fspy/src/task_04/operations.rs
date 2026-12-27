@@ -282,11 +282,35 @@ fn normalize(path: &Path) -> Result<Option<String>> {
 pub(super) struct Operation {
     pub nr: i64,
     paths: Vec<(String, &'static str)>,
-    opened: Option<String>,
+    opened: Option<(String, i32)>,
     terminal_query: bool,
 }
 
 impl Operation {
+    fn open(nr: i64, name: Option<String>, flags: i32) -> Result<Self> {
+        let flags = if flags & O_PATH != 0 { O_PATH } else { flags };
+        ensure!(flags & O_TMPFILE != O_TMPFILE, "unsupported anonymous file");
+        let mut paths = Vec::new();
+        if let Some(path) = &name {
+            if flags & (O_CREAT | O_TRUNC) != 0 {
+                paths.push((path.clone(), "write"));
+            }
+            if flags & O_PATH != 0 {
+                paths.push((path.clone(), "metadata"));
+            } else if flags & O_ACCMODE != O_WRONLY {
+                paths.push((path.clone(), "read"));
+            } else if flags & (O_CREAT | O_TRUNC) == 0 {
+                paths.push((path.clone(), "metadata"));
+            }
+        }
+        Ok(Self {
+            nr,
+            paths,
+            opened: name.map(|path| (path, flags)),
+            terminal_query: false,
+        })
+    }
+
     fn ioctl(request: u64, path: Option<String>) -> Result<Self> {
         let request = c_ulong::from(request as u32);
         let mut paths = Vec::new();
@@ -333,27 +357,10 @@ impl Operation {
                 paths.push((path, kind));
             }
         };
-        let mut opened = None;
-        let mut open = |name: Option<String>, flags: i32| -> Result<()> {
-            ensure!(flags & O_TMPFILE != O_TMPFILE, "unsupported anonymous file");
-            opened = name.clone();
-            if flags & (O_CREAT | O_TRUNC) != 0 {
-                add(name.clone(), "write");
-            }
-            if flags & O_PATH != 0 {
-                add(name.clone(), "metadata");
-            } else if flags & O_ACCMODE != O_WRONLY {
-                add(name.clone(), "read");
-            }
-            if flags & (O_CREAT | O_TRUNC) == 0 && flags & O_ACCMODE == O_WRONLY {
-                add(name, "metadata");
-            }
-            Ok(())
-        };
         match nr {
             SYS_ioctl => return Self::ioctl(a[1], fd(0)?),
             SYS_execve => add(path()?, "read"),
-            SYS_openat => open(relative()?, a[2] as i32)?,
+            SYS_openat => return Self::open(nr, relative()?, a[2] as i32),
             SYS_newfstatat | SYS_statx | SYS_faccessat | SYS_faccessat2 | SYS_readlinkat => {
                 add(relative()?, "metadata")
             }
@@ -381,9 +388,9 @@ impl Operation {
                 add(fd(2)?, "write");
             }
             #[cfg(target_arch = "x86_64")]
-            SYS_open => open(path()?, a[1] as i32)?,
+            SYS_open => return Self::open(nr, path()?, a[1] as i32),
             #[cfg(target_arch = "x86_64")]
-            SYS_creat => open(path()?, O_CREAT | O_TRUNC | O_WRONLY)?,
+            SYS_creat => return Self::open(nr, path()?, O_CREAT | O_TRUNC | O_WRONLY),
             #[cfg(target_arch = "x86_64")]
             SYS_stat | SYS_lstat | SYS_access | SYS_readlink => add(path()?, "metadata"),
             #[cfg(target_arch = "x86_64")]
@@ -400,9 +407,39 @@ impl Operation {
         Ok(Self {
             nr,
             paths,
-            opened,
+            opened: None,
             terminal_query: false,
         })
+    }
+
+    fn missing(&self, events: &mut Vec<(String, &'static str)>) -> Result<()> {
+        let (path, creates) = if let Some((path, flags)) = &self.opened {
+            (path, flags & O_CREAT != 0)
+        } else {
+            let [(path, _)] = self.paths.as_slice() else {
+                bail!("ambiguous missing operand for syscall {}", self.nr)
+            };
+            let creates = match self.nr {
+                nr if is_mkdir(nr) => true,
+                SYS_execve | SYS_chdir | SYS_newfstatat | SYS_statx | SYS_faccessat
+                | SYS_faccessat2 | SYS_readlinkat | SYS_truncate | SYS_fchmodat | SYS_fchmodat2
+                | SYS_utimensat | SYS_unlinkat => false,
+                #[cfg(target_arch = "x86_64")]
+                SYS_stat | SYS_lstat | SYS_access | SYS_readlink | SYS_chmod | SYS_rmdir
+                | SYS_unlink => false,
+                _ => bail!("unresolved missing operand for syscall {}", self.nr),
+            };
+            (path, creates)
+        };
+        ensure!(path != ".", "workspace root disappeared");
+        if creates {
+            let (parent, _) = path
+                .rsplit_once('/')
+                .context("missing create parent at workspace root")?;
+            events.push((parent.to_owned(), "absent"));
+        }
+        events.push((path.clone(), "absent"));
+        Ok(())
     }
 
     pub fn finish(
@@ -417,7 +454,7 @@ impl Operation {
                 "unexpected terminal query outcome {ret}"
             );
         } else if ret >= 0 {
-            if let Some(path) = self.opened {
+            if let Some((path, _)) = self.opened {
                 ensure!(
                     normalize(&descriptor(pid, ret as i32)?)? == Some(path),
                     "opened path does not match requested path"
@@ -433,15 +470,10 @@ impl Operation {
                     "unsupported workspace copy_file_range outcome {ret}"
                 );
             } else if ret == -i64::from(ENOENT) {
-                let (path, kind) = &self.paths[0];
-                ensure!(
-                    self.paths.iter().all(|(name, _)| name == path)
-                        && matches!(*kind, "metadata" | "read" | "delete"),
-                    "ambiguous absent path"
-                );
-                events.push((path.clone(), "absent"));
+                self.missing(events)?;
             } else if self.paths.len() == 1
-                && (ret == -i64::from(EEXIST) || ret == -i64::from(EINVAL) && is_readlink(self.nr))
+                && (ret == -i64::from(EEXIST) && (self.opened.is_some() || is_mkdir(self.nr))
+                    || ret == -i64::from(EINVAL) && is_readlink(self.nr))
             {
                 events.push((self.paths[0].0.clone(), "metadata"));
             } else {
@@ -456,6 +488,14 @@ impl Operation {
     }
 }
 
+fn is_mkdir(nr: i64) -> bool {
+    #[cfg(target_arch = "x86_64")]
+    if nr == SYS_mkdir {
+        return true;
+    }
+    nr == SYS_mkdirat
+}
+
 fn is_readlink(nr: i64) -> bool {
     #[cfg(target_arch = "x86_64")]
     if nr == SYS_readlink {
@@ -467,6 +507,52 @@ fn is_readlink(nr: i64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_04_missing_create_tracks_parent_and_leaf_without_writes() -> Result<()> {
+        let path = "dist/cart.js";
+        for flags in [O_WRONLY | O_CREAT | O_TRUNC, O_RDWR | O_CREAT] {
+            let mut events = Vec::new();
+            Operation::open(SYS_openat, Some(path.into()), flags)?.finish(
+                0,
+                -i64::from(ENOENT),
+                &mut events,
+            )?;
+            assert_eq!(events, [("dist".into(), "absent"), (path.into(), "absent")]);
+        }
+        let mut events = Vec::new();
+        Operation::open(SYS_openat, Some(path.into()), O_RDWR | O_TRUNC)?.finish(
+            0,
+            -i64::from(ENOENT),
+            &mut events,
+        )?;
+        assert_eq!(events, [(path.into(), "absent")]);
+        assert!(
+            Operation::open(SYS_openat, Some("file".into()), O_CREAT | O_WRONLY)?
+                .finish(0, -i64::from(ENOENT), &mut events)
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn task_04_missing_rename_never_guesses_the_absent_operand() {
+        for paths in [
+            vec![("before".into(), "delete"), ("after".into(), "write")],
+            vec![("before".into(), "delete")],
+            vec![("after".into(), "write")],
+        ] {
+            let op = Operation {
+                nr: SYS_renameat2,
+                paths,
+                opened: None,
+                terminal_query: false,
+            };
+            let mut events = Vec::new();
+            assert!(op.finish(0, -i64::from(ENOENT), &mut events).is_err());
+            assert!(events.is_empty());
+        }
+    }
 
     #[test]
     fn task_04_signals_stay_in_the_callers_thread_group() -> Result<()> {

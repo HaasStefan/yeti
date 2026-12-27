@@ -294,6 +294,57 @@ mod tests {
     }
 
     #[test]
+    fn task_04_cache_replays_create_retry_only_with_missing_parent() -> Result<()> {
+        use crate::task_05_cache::Cache;
+
+        let view = tempfile::tempdir_in(".")?;
+        let state = tempfile::tempdir_in(".")?;
+        let root = view.path();
+        let cache = Cache::open_for(state.path(), "cart", root)?;
+        let before = Snapshot::capture(root)?;
+        fs::create_dir(root.join("dist"))?;
+        fs::write(root.join("dist/cart.js"), "compiled")?;
+        let result = before.finish(
+            root,
+            reply(
+                json!([
+                    ["dist", "absent"],
+                    ["dist/cart.js", "absent"],
+                    ["dist", "write"],
+                    ["dist", "metadata"],
+                    ["dist/cart.js", "write"],
+                    ["dist/cart.js", "read"]
+                ]),
+                6,
+            ),
+        )?;
+        for path in ["dist", "dist/cart.js"] {
+            assert!(result.observations.contains(&Observation {
+                path: path.into(),
+                kind: Access::Absent,
+                digest: None,
+            }));
+            assert!(
+                result
+                    .observations
+                    .contains(&observe(root, path, Access::Write)?)
+            );
+        }
+        let entry = cache.stage(root, "weak", "cart:build", &result.observations)?;
+        cache.publish(vec![entry])?;
+        assert!(cache.lookup(root, "weak")?.is_none());
+        fs::remove_file(root.join("dist/cart.js"))?;
+        assert!(cache.lookup(root, "weak")?.is_none());
+        fs::remove_dir(root.join("dist"))?;
+        let hit = cache
+            .lookup(root, "weak")?
+            .context("missing clean-view hit")?;
+        cache.replay(root, &hit)?;
+        assert_eq!(fs::read(root.join("dist/cart.js"))?, b"compiled");
+        Ok(())
+    }
+
+    #[test]
     fn task_04_rejects_missing_evidence_and_changed_inputs() -> Result<()> {
         let temp = tempfile::tempdir_in(".")?;
         let root = temp.path();

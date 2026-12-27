@@ -53,6 +53,14 @@ or `EXDEV`, it copied no bytes. Keep the observed opens. Do not infer a
 read or write from that failed copy. Observe any fallback reads and
 writes normally. Reject other errors for a workspace copy.
 
+For a single-path `ENOENT` result, keep the missing path as an input.
+If `open` with `O_CREAT`, `creat` or `mkdir` fails because the parent
+is missing, keep the absent parent as an input too. A failed create
+does not count as a write. If the task creates the directory and file
+on retry, keep both initial absences and both final outputs. Reuse the
+entry only when the initial absences match. Reject failed renames if
+the observer cannot identify the missing operand.
+
 Shells and Node.js can query terminal attributes on standard streams
 and redirected files. Check the Linux 32-bit `ioctl` request number and
 the kernel result. Accept `ENOTTY` for known terminal queries. Do not

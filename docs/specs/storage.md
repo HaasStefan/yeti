@@ -1,3 +1,7 @@
+<script setup>
+import Perf02Charts from '../.vitepress/theme/Perf02Charts.vue'
+</script>
+
 # PERF-01: Large repository benchmarks
 
 [Feature map](../feature-map.md) · Implemented · [#11](https://github.com/HaasStefan/yeti/issues/11)
@@ -7,13 +11,17 @@
 In this test of [Yeti `cab4d2f`](https://github.com/HaasStefan/yeti/commit/cab4d2fd15c0beab97bbaa7c7e9d056ae2b49c64),
 Yeti used more disk space than Git for one workspace and less for two.
 After the build, 16 workspaces needed 87.8% less additional space with Yeti.
+Yeti took longer to create one or two workspaces, but less time to create 16.
 
-The table shows the extra space allocated above the original repository
-in mebibytes (MiB). Each value is the median of three trials.
+The disk chart and table show the extra space allocated above the original
+repository in mebibytes (MiB). Each value is the median of three trials.
+The time chart shows seconds for all workspaces, including disk flushes.
 Each workspace changed one byte, rewrote its own 8 MiB binary and
 built a small Rust program. The
 repository had 50,003 synthetic tracked files. The build did not
 compile the 50,000 generated modules.
+
+<Perf02Charts />
 
 | Workspaces | Method | After creation | After rewrite | After build |
 | ---: | --- | ---: | ---: | ---: |
@@ -195,3 +203,24 @@ cost per additional workspace. Reject missing, duplicate or incompatible
 records. Fail on lost data or failed operations, not a performance
 threshold. Explain both savings and regressions, including import costs,
 copy-up, private Git data, outputs and uncollected bases.
+
+## PERF-02: Benchmark charts
+
+[Feature map](../feature-map.md) · Verified · [#34](https://github.com/HaasStefan/yeti/issues/34)
+
+Use only the [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
+for the [measured results](#measured-disk-use). Compare Git and Yeti at
+1, 2 and 16 workspaces. Use the median `delta_bytes` for disk allocation
+and the median `total_ns` for elapsed time. Start both scales at zero.
+Keep each scale fixed across methods, counts and stages.
+
+### Chart checks
+
+1. Build the site. Without JavaScript, expect disk use after the build
+   and creation time. Check the values against the table and run summary.
+2. Use the keyboard to select creation, rewrite and build for disk use,
+   then create, build and cleanup for time. Check each value to one
+   decimal place in MiB or two decimal places in seconds.
+3. Check both themes on a phone and a desktop. Expect visible focus,
+   distinct bar patterns and readable labels without hover or scrolling
+   sideways.

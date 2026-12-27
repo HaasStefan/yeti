@@ -21,9 +21,14 @@ checks passed. Neither status confirms a release.
 | AX-01 | [Offline discovery](specs/cli.md#ax-01-offline-discovery) | Implemented | [#25](https://github.com/HaasStefan/yeti/issues/25) |
 | VERIFY-01 | [Removal safety and crash recovery](specs/verification.md) | Implemented | [#26](https://github.com/HaasStefan/yeti/issues/26) |
 | PERF-01 | [Large repository benchmarks](specs/storage.md) | Implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
+| PERF-02 | [Benchmark charts](specs/storage.md#perf-02-benchmark-charts) | Verified | [#34](https://github.com/HaasStefan/yeti/issues/34) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
-| CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
+| CON-01 | [Yeti Containers](specs/containers.md) | In progress | [#20](https://github.com/HaasStefan/yeti/issues/20) |
+| CON-02 | [Boot image](specs/containers.md#con-02-boot-image) | In progress | [#30](https://github.com/HaasStefan/yeti/issues/30) |
+| CON-03 | [Host lifecycle](specs/containers.md#con-03-host-lifecycle) | In progress | [#31](https://github.com/HaasStefan/yeti/issues/31) |
+| CON-04 | [Git exchange](specs/containers.md#con-04-git-exchange) | In progress | [#32](https://github.com/HaasStefan/yeti/issues/32) |
+| CON-05 | [Platform verification](specs/containers.md#con-05-platform-verification) | In progress | [#33](https://github.com/HaasStefan/yeti/issues/33) |
 | TASK-01 | [Yeti Task](specs/task.md) | **Blocked** | [#19](https://github.com/HaasStefan/yeti/issues/19) |
 | TASK-02 | [Run history and task graph inspector](specs/task-insights.md) | **Blocked** | [#28](https://github.com/HaasStefan/yeti/issues/28) |
 | CI-01 | [Yeti CI: remote cache and distributed execution](specs/task.md#distributed-execution) | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |
@@ -55,3 +60,4 @@ produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use)
 | VERIFY-01 | [verify_01_removal](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/verify_01_removal.rs) | [verify_01_removal](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/verify_01_removal.rs): `verify_01_removal_fixed_point`, `verify_01_detects_discarding_changes` · [verify_01_interrupted_retention](https://github.com/HaasStefan/yeti/blob/main/nix/d_01_vm.py) · [verify_01_interrupt.py](https://github.com/HaasStefan/yeti/blob/main/nix/verify_01_interrupt.py) |
 | PERF-01 | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/perf_01.rs) · [disk.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/disk.rs) · [report.rs](https://github.com/HaasStefan/yeti/blob/main/benchmarks/src/report.rs) | [perf_01](https://github.com/HaasStefan/yeti/blob/main/benchmarks/tests/perf_01.rs): `perf_01_linked_worktrees`, `perf_01_full_source`, `perf_01_rejects_incomplete_release` |
 | PERF-01 | [perf_01.nix](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01.nix) · [benchmarks.yml](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/benchmarks.yml) | [perf_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/perf_01_vm.py) · `perf_01_smoke`, `perf_01_full` · [Reports](https://github.com/HaasStefan/yeti/actions/workflows/benchmarks.yml) |
+| PERF-02 | [Perf02Charts.vue](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/Perf02Charts.vue) | [Chart checks](specs/storage.md#chart-checks) passed in both themes |

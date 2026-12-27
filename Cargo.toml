@@ -6,6 +6,7 @@ members = [
     "packages/daemon",
     "packages/exchange",
     "packages/protocol",
+    "packages/task",
     "packages/worktree",
 ]
 resolver = "3"

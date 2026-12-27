@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Yeti Task</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preload" href="/fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/commit-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <path id="timeline" d="M3 5h8m-5 7h11m-4 7h8" stroke-width="3"/>
+      <path id="parallel" d="M3 5h5m5 0h8M3 12h11m4 0h3M3 19h3m5 0h10" stroke-width="3"/>
+      <path id="network" d="M8 3h8v5H8zM2 16h8v5H2zM14 16h8v5h-8zM12 8v4M6 16v-4h12v4"/>
+      <path id="history" d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/>
+      <path id="columns" d="M3 8h17l-4-4M21 16H4l4 4"/>
+      <path id="funnel" d="M2 5h20M6 12h12m-8 7h4"/>
+      <path id="find" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/>
+      <path id="projectIcon" d="M3 5a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v16H5a2 2 0 0 1-2-2zm0 13a2 2 0 0 1 2-2h14M7 7h5"/>
+      <path id="commit" d="M2 12h5m10 0h5m-5 0a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z"/>
+      <path id="calendar" d="M4 5h16v15H4zM8 3v4m8-4v4M4 10h16"/>
+      <path id="restart" d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/>
+      <path id="server" d="M2 4h20v13H2zM8 21h8m-4-4v4"/>
+      <path id="sliders" d="M3 7h3m5 0h10M3 17h10m5 0h3M6 4h5v6H6zm7 10h5v6h-5z"/>
+      <path id="terminal" d="m4 6 6 6-6 6m8 0h8"/>
+      <path id="right" d="m9 5 7 7-7 7"/>
+      <path id="down" d="m6 9 6 6 6-6"/>
+      <path id="cross" d="m6 6 12 12m0-12L6 18"/>
+      <path id="check" d="m5 12 5 5 9-10"/>
+      <path id="clock" d="M12 6v6l4 2M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20"/>
+      <path id="code" d="m7 6-5 6 5 6M17 6l5 6-5 6M14 3l-4 18"/>
+      <path id="box" d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/>
+      <path id="layers" d="m2 8 10-5 10 5-10 5zM2 13l10 5 10-5"/>
+      <path id="list" d="m2 7 2 2 4-5m-6 12 2 2 4-5m4-6h10m-10 9h10"/>
+      <path id="flask" d="M8 3h8m-6 0v7l-7 11h18l-7-11V3M8 15h8"/>
+    </defs>
+  </svg>
+  <aside id="rail" aria-label="Run history">
+    <div class="brand"><img src="/brand/yeti-logo-ink.svg" height="26" alt="Yeti"><span>Task</span></div>
+    <div class="project"><svg aria-hidden="true"><use href="#projectIcon"/></svg><span id="project"></span></div>
+    <button id="runs"><svg aria-hidden="true"><use href="#history"/></svg>Runs<svg aria-hidden="true"><use href="#down"/></svg></button>
+    <div class="historyHead"><h2>Run history</h2><button id="latest" hidden>Latest</button></div>
+    <div id="historyList"></div>
+    <button id="refresh" title="Refresh runs and reconnect"><svg aria-hidden="true"><use href="#server"/></svg><span id="connectionState">Connecting</span><svg class="push" aria-hidden="true"><use href="#restart"/></svg></button>
+  </aside>
+  <main>
+    <noscript>Enable JavaScript to inspect local runs.</noscript>
+    <div id="connection" role="alert" hidden></div>
+    <section id="welcome" class="empty" aria-live="polite">Loading local runs…</section>
+    <section id="dashboard" aria-label="Task run" hidden>
+      <header>
+        <div class="runbar">
+          <h1 id="run"></h1>
+          <div id="outcome"></div>
+          <button id="compare" class="push framed" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#columns"/></svg>Compare</button>
+        </div>
+        <div id="summary"></div>
+      </header>
+      <div class="tools">
+        <nav aria-label="Run views">
+          <button id="waterfall" aria-pressed="true"><svg aria-hidden="true"><use href="#timeline"/></svg>Waterfall</button>
+          <button id="workers" aria-pressed="false"><svg aria-hidden="true"><use href="#parallel"/></svg>Workers</button>
+          <button id="graph" aria-pressed="false"><svg aria-hidden="true"><use href="#network"/></svg>Graph</button>
+        </nav>
+        <form id="search">
+          <svg aria-hidden="true"><use href="#find"/></svg>
+          <input id="terms" aria-label="Search task ID or name, or enter filters" aria-describedby="filterHelp"
+            placeholder="Filter tasks" autocomplete="off" spellcheck="false" list="fields">
+          <datalist id="fields"></datalist>
+          <kbd>/</kbd>
+          <button type="submit">Apply</button>
+          <button id="clear" type="button" aria-label="Clear filters" hidden><svg aria-hidden="true"><use href="#cross"/></svg></button>
+          <div id="filterHelp">
+            Filter by ID or name. Combine exact terms with spaces.
+            <code>package:web tag:ci kind:build labels.owner:ui</code>
+            <code>name:"Build web" state:failed cache:miss</code>
+            Use <code>?</code> for missing values.
+          </div>
+        </form>
+        <details id="colors" class="menu">
+          <summary><svg aria-hidden="true"><use href="#sliders"/></svg>Color<span id="group"></span><svg aria-hidden="true"><use href="#down"/></svg></summary>
+          <div class="popover">
+            <label>Color by<select id="color"></select></label>
+            <div id="key" role="group" aria-label="Color key"></div>
+          </div>
+        </details>
+      </div>
+      <div id="filters" class="wrap"></div>
+      <div id="notice" role="alert" hidden></div>
+      <div class="workspace">
+        <div id="visual">
+          <div id="graphTools" hidden>
+            <details id="paths" class="menu">
+              <summary><svg aria-hidden="true"><use href="#funnel"/></svg>Paths<svg aria-hidden="true"><use href="#down"/></svg></summary>
+              <form id="anchors" class="popover">
+                <label>From <input id="from" list="tasks" placeholder="Task ID" spellcheck="false" autocomplete="off"></label>
+                <label>To <input id="to" list="tasks" placeholder="Task ID" spellcheck="false" autocomplete="off"></label>
+                <datalist id="tasks"></datalist>
+                <label>Scope<select id="direction">
+                  <option value="all">All tasks</option>
+                  <option value="both">Both directions</option>
+                  <option value="upstream">Upstream</option>
+                  <option value="downstream">Downstream</option>
+                </select></label>
+                <div class="depth">
+                  <label for="depth">Depth</label>
+                  <button type="button" id="less" aria-label="Decrease depth">−</button>
+                  <input id="depth" aria-label="Hop limit" type="number" min="0" max="100000" value="3" required> hops
+                  <button type="button" id="more" aria-label="Increase depth">+</button>
+                </div>
+                <div class="row"><button type="button" id="resetGraph">Reset</button><button type="submit" class="push primary">Show paths</button></div>
+              </form>
+            </details>
+            <span id="scope"></span>
+            <div id="zoom" class="push">
+              <button id="smaller" aria-label="Zoom out">−</button>
+              <button id="fit" title="Fit graph to viewport">Fit</button>
+              <button id="larger" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div id="page" aria-live="polite"></div>
+          <div id="canvas" tabindex="0" role="region" aria-label="Task waterfall"></div>
+          <div id="connections"></div>
+          <div id="patterns" role="group" aria-label="Span patterns"></div>
+          <div id="workerTip" hidden></div>
+        </div>
+        <aside id="inspector" aria-label="Selected task" hidden>
+          <div id="taskHeader"></div>
+          <div id="taskBody">
+            <section id="facts"></section>
+            <section id="output" aria-label="Task logs" hidden></section>
+            <section id="comparison" aria-label="Compare runs" hidden></section>
+            <div id="details"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <dialog id="picker" aria-labelledby="pickerTitle">
+    <div class="dialogTitle">
+      <h2 id="pickerTitle">Select run</h2>
+      <form method="dialog"><button class="plain" aria-label="Close"><svg aria-hidden="true"><use href="#cross"/></svg></button></form>
+    </div>
+    <div id="choices"></div>
+    <div id="historyMessage" role="status"></div>
+    <button id="older">Older runs</button>
+  </dialog>
+</body>
+</html>

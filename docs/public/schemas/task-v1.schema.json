@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haasstefan.github.io/yeti/schemas/task-v1.schema.json",
+  "title": "Yeti Task settings v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "project"],
+  "properties": {
+    "version": { "const": 1 },
+    "project": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(?![\\s\\S])" },
+    "cpu": { "type": "integer", "minimum": 1, "maximum": 4294967295, "default": 2 },
+    "memoryMiB": { "type": "integer", "minimum": 1, "maximum": 18446744073709551615, "default": 2048 },
+    "maxParallelism": { "type": "integer", "minimum": 1, "maximum": 18446744073709551615, "default": 2 },
+    "maxRetries": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 1 },
+    "missingDependency": { "enum": ["error", "warn"], "default": "error" },
+    "doubleWrite": { "enum": ["error", "warn"], "default": "error" }
+  }
+}

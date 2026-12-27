@@ -4,8 +4,8 @@
 
 See the [Task guide](../task.md#inspect-a-run) and the
 [dashboard API](task-api.md). The [local HTTP measurements](task-api.md#local-http-measurements)
-cover the server, not a browser or guest. The [guest checks](../feature-map.md#yeti-task)
-are pending. The requirements and examples below are not test results.
+cover the server. The [guest results](#guest-results) cover the dashboard
+API and worker lanes, not the host bridge or browser.
 
 ## Local service
 
@@ -216,16 +216,30 @@ Count removed file bytes, not changes in free space on the disk.
 Allow a safe retry. Require a separate explicit request to delete
 history. Never delete an active run.
 
+## Guest results
+
+At `79da965`, `task_02_dashboard_api` and `task_02_worker_lint_overlap`
+passed in the [NixOS guest](https://github.com/HaasStefan/yeti/actions/runs/52150955059/job/161261508783).
+The [worker test](https://github.com/HaasStefan/yeti/blob/79da965e6da96d281ba7f885ad18b03ed4432896/nix/task_07_vm.py)
+ran four shell syntax checks without cache hits. The first and last
+`resource` events give the cgroup sample times from run start.
+
+| Task | Virtual lane | First sample (ms) | Last sample (ms) |
+| --- | ---: | ---: | ---: |
+| `lint:a` | 1 | 124 | 3308 |
+| `lint:b` | 2 | 112 | 3253 |
+| `lint:c` | 3 | 112 | 3209 |
+| `lint:d` | 4 | 113 | 3253 |
+
+All four intervals overlapped for **3,085 ms**, from 124 to 3209 ms.
+The API kept the same lanes on pages of one task each. Filtering to
+`lint:d` kept it on lane 4. This measures overlap, not CPU utilization.
+
+The [full job](../feature-map.md#yeti-task) failed at `task_07_polyglot`.
+Host bridge validation is pending.
+
 ## Acceptance checks
 
-- **Guest validation pending:** `task_02_worker_lint_overlap` in the
-  [Task VM](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py)
-  runs four independent shell syntax checks in a fresh worktree. Hold
-  each input pipe open briefly to keep the checks active. Give each
-  task one CPU and 128 MiB. Allow four tasks at once. Use the first
-  and last `resource` events for each attempt to check that all four
-  measured intervals overlap. Expect lanes 1 through 4. Page the lint
-  tasks and filter to the task on lane 4. Expect no lane changes.
 - Start four tasks of kind `lint` at the same time. In **Workers**,
   expect four distinct lanes with the same color. Filter to one task
   and page one task at a time. Expect the original lane in each case.

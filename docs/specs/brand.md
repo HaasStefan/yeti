@@ -1,6 +1,6 @@
 # DOCS-01: Website brand
 
-[Feature map](../feature-map.md) · In progress · [#16](https://github.com/HaasStefan/yeti/issues/16)
+[Feature map](../feature-map.md) · Verified · [#16](https://github.com/HaasStefan/yeti/issues/16)
 
 Use the white Yeti on the home page and in the README. Use its face
 for the transparent browser tab icon. Use black, white and neutral gray

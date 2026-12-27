@@ -312,7 +312,7 @@ fn write_tree(
         ensure!(bytes.limit() == 0, "short blob");
         let mut end = [0];
         data.read_exact(&mut end)?;
-        ensure!(end == [b'\n'], "invalid blob framing");
+        ensure!(end[0] == b'\n', "invalid blob framing");
     }
     for (path, target) in &links {
         symlink(target, path)?;

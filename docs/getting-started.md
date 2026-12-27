@@ -109,8 +109,10 @@ findmnt --mountpoint /var/lib/yeti -o FSTYPE,OPTIONS,PROPAGATION
 ```
 
 The module installs Git and Yeti and starts `yetid.service` as root.
-The service makes the mount private. Expect `active` and an `ext4`
-mount with `rw`, `nodev`, `nosuid` and `private` propagation.
+Expect `active` and an `ext4` mount with `rw`, `nodev`, `nosuid` and
+`shared` propagation. This lets systemd services see when the host
+unmounts a workspace.
+
 If startup fails, check `sudo journalctl -b -u yetid.service` for a
 mount, repository permission or OverlayFS error. After you fix the cause,
 run `sudo systemctl start yetid.service` and check again.

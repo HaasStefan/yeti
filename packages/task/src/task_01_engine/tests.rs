@@ -34,7 +34,7 @@ fn config() -> Config {
     from_value(json!({"version":1,"project":"test"})).unwrap()
 }
 
-fn success(observations: Vec<Observation>) -> Execution {
+pub(super) fn success(observations: Vec<Observation>) -> Execution {
     Execution {
         exit_code: 0,
         stdout: String::new(),

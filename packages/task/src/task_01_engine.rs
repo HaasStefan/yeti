@@ -1,5 +1,6 @@
 mod dispatch;
 mod evidence;
+mod guest;
 mod identity;
 #[cfg(test)]
 mod tests;
@@ -120,6 +121,18 @@ fn run_batches(
     targets: &[String],
     capture: &Capture<'_>,
 ) -> Result<Value> {
+    run_monitored(root, state, config, graph, targets, capture, guest::detect)
+}
+
+fn run_monitored(
+    root: &Path,
+    state: &Path,
+    config: &Config,
+    graph: &Graph,
+    targets: &[String],
+    capture: &Capture<'_>,
+    detect: fn() -> Result<Option<guest::Source>>,
+) -> Result<Value> {
     ensure!(config.version == 1, "task settings version must be 1");
     config.validate()?;
     let mut graph = graph.clone();
@@ -141,6 +154,7 @@ fn run_batches(
     let cache = Cache::open_for(state, &config.project, root)?;
     let prior = cache.writers_for(&keys.weak)?;
     let revision = revision(root)?;
+    let source = detect();
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
     let clock = Instant::now();
     let run = Run {
@@ -153,20 +167,33 @@ fn run_batches(
         graph,
     };
     store.begin_with_signatures(&run, &keys.weak)?;
-    let mut build = Build {
-        root,
-        config,
-        run: &run,
-        clock,
-        store,
-        cache,
-        keys,
-        evidence: Evidence::new(config, &run.graph, prior),
-        pending: Vec::new(),
-        done: BTreeSet::new(),
-        retries: BTreeMap::new(),
+    let ((build, result), measured) = guest::monitor(source, &store, &run.id, clock, || {
+        let mut build = Build {
+            root,
+            config,
+            run: &run,
+            clock,
+            store: &store,
+            cache,
+            keys,
+            evidence: Evidence::new(config, &run.graph, prior),
+            pending: Vec::new(),
+            done: BTreeSet::new(),
+            retries: BTreeMap::new(),
+        };
+        let result = build.schedule(&selected, targets, capture);
+        (build, result)
+    });
+    let (elapsed_ms, unavailable) = match measured {
+        Ok(end) => (end, None),
+        Err(error) => (
+            clock.elapsed().as_millis() as u64,
+            Some(redact(
+                &run.graph,
+                &format!("guest telemetry unavailable: {error:#}"),
+            )),
+        ),
     };
-    let result = build.schedule(&selected, targets, capture);
     let state = if result.is_ok() {
         "succeeded"
     } else {
@@ -175,29 +202,30 @@ fn run_batches(
     let failure = result
         .err()
         .map(|error| RunFailure::reason(&run.graph, &error));
-    let event = build.emit(
-        None,
-        None,
-        "finished",
-        json!({"state":state,"reason":failure}),
-    );
-    let finish = build
-        .store
-        .finish(&run.id, state, run.started_ms + build.elapsed());
+    let terminal = |kind, data| build.emit_at(None, None, elapsed_ms, kind, data);
+    let telemetry = unavailable.as_ref().map_or(Ok(()), |reason| {
+        terminal("guestResourceUnavailable", json!({"reason":reason}))
+    });
+    let event = terminal("finished", json!({"state":state,"reason":failure}));
+    let finish = store.finish(&run.id, state, run.started_ms + elapsed_ms);
     if let Some(reason) = failure {
         let mut message = format!(
             "run {} failed: {reason}; inspect `yeti task logs {}`",
             run.id, run.id
         );
-        for error in [event, finish].into_iter().filter_map(Result::err) {
+        for error in [telemetry, event, finish]
+            .into_iter()
+            .filter_map(Result::err)
+        {
             let detail = redact(&run.graph, &format!("{error:#}"));
             message.push_str(&format!("; saving history failed: {detail}"));
         }
         bail!(RunFailure(message));
     }
+    telemetry?;
     event?;
     finish?;
-    let mut attempts = build.store.attempts(&run.id)?;
+    let mut attempts = store.attempts(&run.id)?;
     for attempt in &mut attempts {
         attempt.stdout.clear();
         attempt.stderr.clear();
@@ -207,6 +235,7 @@ fn run_batches(
         .warnings
         .iter()
         .map(|s| redact(&run.graph, s))
+        .chain(unavailable)
         .collect();
     let conditional: Vec<_> = build.keys.conditional.intersection(&build.done).collect();
     Ok(
@@ -219,7 +248,7 @@ struct Build<'a> {
     config: &'a Config,
     run: &'a Run,
     clock: Instant,
-    store: Store,
+    store: &'a Store,
     cache: Cache,
     keys: Identities,
     evidence: Evidence<'a>,

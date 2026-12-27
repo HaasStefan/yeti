@@ -1,7 +1,7 @@
 # Yeti feature map
 
 Yeti Worktrees runs on [NixOS](getting-started.md).
-**TASK-01 implementation is blocked** until both [Worktrees (#14)](https://github.com/HaasStefan/yeti/issues/14)
+**TASK-01 and TASK-02 are blocked** until both [Worktrees (#14)](https://github.com/HaasStefan/yeti/issues/14)
 and [Containers (#20)](https://github.com/HaasStefan/yeti/issues/20) are complete.
 
 **Implemented** means the code exists. **Verified** means the specified
@@ -25,7 +25,8 @@ checks passed. Neither status confirms a release.
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
 | CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
 | TASK-01 | [Yeti Task](specs/task.md) | **Blocked** | [#19](https://github.com/HaasStefan/yeti/issues/19) |
-| CI-01 | Yeti CI: remote cache | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |
+| TASK-02 | [Run history and task graph inspector](specs/task-insights.md) | **Blocked** | [#28](https://github.com/HaasStefan/yeti/issues/28) |
+| CI-01 | [Yeti CI: remote cache and distributed execution](specs/task.md#distributed-execution) | Planned after TASK-01 | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
 

@@ -8,6 +8,7 @@ result yet.
 | ID | Specification | State | Issue |
 | --- | --- | --- | --- |
 | FACT-01 | [Software factory](specs/factory.md) | In progress | [#15](https://github.com/HaasStefan/yeti/issues/15) |
+| DOCS-01 | [Website brand](specs/brand.md) | In progress | [#16](https://github.com/HaasStefan/yeti/issues/16) |
 | ENV-01 | [NixOS machine](specs/environment.md) | In progress | [#4](https://github.com/HaasStefan/yeti/issues/4) |
 | WT-01 | [Committed source](specs/source.md) | In progress | [#5](https://github.com/HaasStefan/yeti/issues/5) |
 | WT-02 | [Writable views](specs/overlay.md) | In progress | [#3](https://github.com/HaasStefan/yeti/issues/3) |

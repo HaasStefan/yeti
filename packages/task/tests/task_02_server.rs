@@ -396,6 +396,123 @@ fn task_02_virtual_workers_across_filters_pages_and_retries() -> Result<()> {
 }
 
 #[test]
+fn task_02_time_range_filtered_snapshot() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    let store = Store::open(&dir.path().join("private/web"))?;
+    let tasks: Vec<_> = (0..103)
+        .map(|i| {
+            let deps = match i {
+                101 => vec!["t000", "t100"],
+                102 => vec!["t101"],
+                _ => vec![],
+            };
+            json!({"id":format!("t{i:03}"),"name":"Build","command":["make"],"deps":deps,
+            "package":if i == 1 { "native" } else { "web" }})
+        })
+        .collect();
+    store.begin(&Run {
+        graph: from_value(json!({"version":1,"tasks":tasks}))?,
+        ..run()
+    })?;
+    let record = |task_id: &str, number, start_ms, end_ms, state: &str| {
+        store.record(&Attempt {
+            task_id: task_id.into(),
+            attempt: number,
+            start_ms,
+            end_ms,
+            state: state.into(),
+            cache: if task_id == "t101" { "hit" } else { "miss" }.into(),
+            stdout: String::new(),
+            ..attempt()
+        })
+    };
+    record("t000", 1, 0, Some(10), "succeeded")?;
+    record("t001", 1, 10, Some(30), "succeeded")?;
+    record("t002", 1, 12, Some(12), "succeeded")?;
+    record("t100", 1, 1, Some(3), "failed")?;
+    record("t100", 2, 10, Some(15), "succeeded")?;
+    record("t101", 1, 15, Some(18), "succeeded")?;
+    record("t102", 1, 18, None, "running")?;
+    let server = Dashboard::start(dir.path(), 2)?;
+    let query = |start, end| {
+        json!({
+            "runId":"42","snapshotVersion":1,"sequence":"latest",
+            "filters":[{"field":"package","value":"web"}],
+            "timeRange":{"startMs":start,"endMs":end}
+        })
+    };
+    let early = server.graph(json!({"requestId":"early","query":query(1,3)}))?;
+    assert_eq!(early["nodes"][0]["id"], "t000");
+    assert_eq!(early["nodes"][1]["id"], "t100");
+    assert_eq!(early["nodes"][1]["attempts"].as_array().unwrap().len(), 2);
+    let first = server.graph(json!({"requestId":"focus","query":query(10,20),"limit":1}))?;
+    assert_eq!(first["nodes"][0], early["nodes"][1]);
+    assert_eq!(first["nodes"][0]["attempts"][1]["worker"], 2);
+    assert_eq!(first["edges"], json!([{"from":"t100","to":"t101"}]));
+    let open = server.graph(json!({"requestId":"open","query":query(20,21)}))?;
+    assert_eq!(open["nodes"][0]["id"], "t102");
+    record("t102", 1, 18, Some(19), "succeeded")?;
+    store.event(&Event {
+        task_id: Some("t102".into()),
+        elapsed_ms: 19,
+        ..event()
+    })?;
+    let next = server.graph(
+        json!({"requestId":"next","viewId":first["viewId"],"cursor":first["next"],"limit":1}),
+    )?;
+    assert_eq!(next["nodes"][0]["id"], "t101");
+    assert_eq!(next["nodes"][0]["cache"], "hit");
+    assert_eq!(next["edges"], json!([{"from":"t101","to":"t102"}]));
+    let last =
+        server.graph(json!({"requestId":"last","viewId":first["viewId"],"cursor":next["next"]}))?;
+    assert_eq!(last["nodes"], open["nodes"]);
+    assert_eq!(last["sequence"], 0);
+    assert!(last["next"].is_null());
+    let delta = server.graph(
+        json!({"requestId":"delta","query":query(15,18),"previousViewId":first["viewId"]}),
+    )?;
+    assert_eq!(delta["removedNodes"], json!(["t100", "t102"]));
+    assert_eq!(delta["removedEdges"].as_array().unwrap().len(), 2);
+    assert_eq!(delta["nodes"], json!([]));
+    let idle = server.graph(json!({"requestId":"idle","query":query(19,30)}))?;
+    assert_eq!(idle["empty"], "no_matches");
+    assert_eq!(idle["edges"], json!([]));
+    let mut gap = query(3, 10);
+    gap["filters"] = json!([{"field":"id","value":"t100"}]);
+    assert_eq!(
+        server.graph(json!({"requestId":"gap","query":gap}))?["empty"],
+        "no_matches"
+    );
+    Ok(())
+}
+
+#[test]
+fn task_02_time_range_rejects_invalid_bounds() -> Result<()> {
+    let dir = tempdir_in(".")?;
+    Store::open(&dir.path().join("private/web"))?.begin(&run())?;
+    let server = Dashboard::start(dir.path(), 1)?;
+    for range in [
+        Value::Null,
+        json!([1, 2]),
+        json!({"startMs":0}),
+        json!({"startMs":-1,"endMs":2}),
+        json!({"startMs":0,"endMs":1.5}),
+        json!({"startMs":"1","endMs":2}),
+        json!({"startMs":2,"endMs":2}),
+        json!({"startMs":3,"endMs":2}),
+        json!({"startMs":1,"endMs":2,"extra":true}),
+    ] {
+        let request = json!({"requestId":"invalid","query":{
+            "runId":"42","snapshotVersion":1,"sequence":"latest","timeRange":range}});
+        assert_eq!(
+            server.api("/api/graph", Some(request), 400)?,
+            "invalid_request"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn task_02_diamond_frozen_pages_filters_and_delta() -> Result<()> {
     let dir = tempdir_in(".")?;
     let store = Store::open(&dir.path().join("private/web"))?;

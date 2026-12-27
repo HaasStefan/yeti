@@ -129,6 +129,24 @@ if found. Ignore late replies. On HTTP 409 refresh the query without a
 cursor or delta base. On HTTP 429 retry later. Reduce the request on
 HTTP 413. Limit JSON requests to 64 KiB.
 
+### Time range
+
+For [waterfall focus](task-insights.md#focus-a-time-range), add
+`"timeRange":{"startMs":2000,"endMs":4000}` inside `query`. This
+selects tasks with an attempt that overlaps the interval from 2 seconds
+up to but not including 4 seconds. Omit `timeRange` for the full run.
+Do not send it for **Logs** or **Dependencies**.
+
+Require both fields as nonnegative integer milliseconds from run start.
+Reject `null`, extra fields and an end at or before the start. Correct
+the interval or omit it. A closed attempt must have positive duration,
+start before the range ends and end after the range starts. An open
+attempt must start before the range ends. Count cache replay and retries.
+
+Combine the range with all filters before pagination. Return all attempts
+for each matching task with their original `worker` numbers. A new
+interval needs a full query, not the previous view's cursor.
+
 ## Local limits
 
 Use up to 100000 tasks and 1000000 edges per snapshot. The graph JSON

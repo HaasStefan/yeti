@@ -27,6 +27,15 @@ pub(super) struct Span {
     exit_code: Option<i32>,
 }
 
+impl Span {
+    pub(super) fn overlaps(&self, start: u64, end: u64) -> bool {
+        self.start_ms < end
+            && self
+                .end_ms
+                .is_none_or(|until| until > start.max(self.start_ms))
+    }
+}
+
 fn assign_workers(spans: &mut [Span], stop: &AtomicBool) -> Result<()> {
     let mut order: Vec<_> = (0..spans.len()).collect();
     order.sort_unstable_by_key(|&i| {

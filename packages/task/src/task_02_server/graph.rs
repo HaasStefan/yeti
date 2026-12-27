@@ -3,7 +3,8 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 use super::history::Span;
@@ -28,10 +29,39 @@ pub(super) struct Query {
     depth: u32,
     #[serde(default)]
     filters: Vec<Filter>,
+    #[serde(default, deserialize_with = "time_range")]
+    time_range: Option<TimeRange>,
     #[serde(default)]
     expanded: Vec<Branch>,
     #[serde(default)]
     collapsed: Vec<Branch>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TimeRange {
+    start_ms: u64,
+    end_ms: u64,
+}
+
+fn time_range<'de, D: Deserializer<'de>>(
+    de: D,
+) -> std::result::Result<Option<TimeRange>, D::Error> {
+    struct Bounds;
+
+    impl<'de> Visitor<'de> for Bounds {
+        type Value = TimeRange;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an object with startMs and endMs")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> std::result::Result<TimeRange, A::Error> {
+            TimeRange::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+
+    de.deserialize_map(Bounds).map(Some)
 }
 
 fn one() -> u32 {
@@ -85,6 +115,13 @@ impl Query {
         }
         if self.filters.len() > 32 {
             return Err(Error::bad("Use at most 32 filters"));
+        }
+        if self
+            .time_range
+            .as_ref()
+            .is_some_and(|r| r.start_ms >= r.end_ms)
+        {
+            return Err(Error::bad("Set timeRange.startMs below timeRange.endMs"));
         }
         for f in &mut self.filters {
             f.field = f.field.nfc().collect();
@@ -384,12 +421,20 @@ impl Index {
                 edges.extend(list.iter().filter(|&&j| allowed(i, j)).map(|&j| (i, j)));
             }
         }
-        if !q.filters.is_empty() {
+        if !q.filters.is_empty() || q.time_range.is_some() {
             visible.par_iter_mut().enumerate().try_for_each(|(i, v)| {
                 check(stop)?;
                 if *v {
-                    let span = spans[ranges[i].clone()].last();
-                    *v = q.filters.iter().all(|f| f.matches(&self.nodes[i], span));
+                    let attempts = &spans[ranges[i].clone()];
+                    *v = q
+                        .filters
+                        .iter()
+                        .all(|f| f.matches(&self.nodes[i], attempts.last()))
+                        && q.time_range.as_ref().is_none_or(|range| {
+                            attempts
+                                .iter()
+                                .any(|span| span.overlaps(range.start_ms, range.end_ms))
+                        });
                 }
                 Ok::<_, Error>(())
             })?;

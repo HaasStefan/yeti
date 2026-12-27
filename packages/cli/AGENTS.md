@@ -4,6 +4,10 @@ Follow the [root instructions](../../AGENTS.md). Compare the
 [command contract](../../docs/specs/cli.md) with the
 [service protocol](../../docs/specs/daemon.md) before changing either.
 
+Keep [AX-01](../../docs/specs/cli.md#ax-01-offline-discovery) offline.
+Check help and schema output byte for byte. Test service replies against
+the schemas in the VM. Keep recovery actions usable without parsing text.
+
 Test commands as an agent, not as the service user. Capture standard
 output, standard error and exit status separately. Parse the JSON and
 check the actual workspace state. Include an unavailable service and

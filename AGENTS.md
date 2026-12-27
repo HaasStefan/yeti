@@ -6,6 +6,8 @@ the relevant specification. Keep product requirements in the specification,
 not in agent instructions.
 
 - Start from a GitHub issue. Change the spec and map before behavior.
+- Prioritize developer and agent experience (DX/AX). Keep CLI output
+  deterministic. Update schemas, examples and recovery actions together.
 - Use stable IDs in code and integration test names. Follow the naming
   rule in the contributor guide. Check links in both directions by hand.
   Do not add a feature map checker.

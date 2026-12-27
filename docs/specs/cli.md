@@ -2,7 +2,9 @@
 
 [Feature map](../feature-map.md) · Implemented · [#8](https://github.com/HaasStefan/yeti/issues/8)
 
-Use the command-line interface (CLI) to send one request to the daemon.
+Use the command-line interface (CLI) to send one request to the daemon
+or [discover commands offline](#ax-01-offline-discovery). Each invocation
+prints one compact JSON object and a line feed on standard output.
 The CLI needs no prompts, elevated privileges or direct access to layers.
 
 | Command | Request fields | Success data |
@@ -33,8 +35,8 @@ use. The CLI stops waiting after 60 seconds. A timeout, lost connection,
 invalid reply or reply for another request gives `unavailable`. This does
 not cancel the operation. The CLI does not retry.
 
-Print one JSON reply on standard output. A record contains `name`, `repo`,
-`commit` (40 or 64 hexadecimal digits), `state` and `path`. Use `creating`,
+A record contains `name`, `repo`, `commit` (40 or 64 hexadecimal digits),
+`state` and `path`. Use `creating`,
 `ready`, `removing` or `recovery` for `state`. Use an absolute path for
 `ready` and null for all other states. Include `failed_step` only in
 `recovery`. List records in ascending order by name. Do not repeat a name.
@@ -71,12 +73,41 @@ workspace with `inspect`.
 Look for the copy under `/var/lib/yeti/saved/UID/`, where `UID` is the
 caller's numeric user ID.
 
+## AX-01: Offline discovery
+
+[Feature map](../feature-map.md) · In progress · [#25](https://github.com/HaasStefan/yeti/issues/25)
+
+Run `yeti --help` or `yeti help` for usage and examples. Run `yeti schema`
+for all four service commands or `yeti schema create` for only `create`.
+These local commands need no service or network. Expect identical bytes
+for the same arguments and binary. An unknown command or extra argument
+returns `invalid` (exit 2).
+
+On success, read `data.version` (1) before using the catalog. For example,
+`yeti schema remove` returns `data.commands.remove` with `usage`, `example`,
+`mutates` and two standalone [JSON Schemas (Draft 2020-12)](https://json-schema.org/draft/2020-12):
+
+- `request` validates the socket request. For `yeti remove fix --retain`,
+  expect `{"version":1,"op":"remove","name":"fix","retain":true}`.
+- `response` validates the complete CLI reply, including `ok` and either
+  `data` or `error` and `message`. The Rust client also checks frame sizes,
+  list order, unique names and agreement with the request.
+
+Use `data.success_exit` for success. On failure, look up the `error` code
+in `data.errors`. Use `exit`, `action` and `retry`, not the text in `message`
+or `guidance`. Never retry automatically. For example, `unavailable`
+gives `check_service_and_inspect` and `after_inspection`. The outcome of
+a change is unknown. Check the service and run `yeti inspect NAME` before
+deciding what to do. A timeout does not cancel the request.
+
 ## Local checks
 
 Run `cargo test --locked -p yeti-cli -p yeti-protocol`. The tests use
 local sockets and do not require mounts. Check the request fields and
 the reply for each command. Reject invalid input before connection.
 Test a missing service, an interrupted reply and a stalled service.
+Compare repeated help and schema output. Check the examples, errors
+and exit statuses without a service.
 These checks do not verify workspace state.
 
 ## VM checks
@@ -87,3 +118,5 @@ agent's work. Test each failure above, including an interrupted reply.
 Remove one changed workspace with retention. Check the saved copy and
 make another commit in the other view. A repeated removal must not
 delete the saved copy.
+Validate actual requests and CLI replies against the published schemas.
+Check that invalid requests and replies fail validation.

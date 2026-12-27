@@ -55,7 +55,9 @@ Serve the official [Yeti logo and fonts](../brand.md) with the dashboard.
 Use Host Grotesk for controls and Commit Mono for code and values.
 Do not require an external asset server.
 
-Provide three tabs: **Waterfall**, **Workers** and **Logs**. Select
+Use [project navigation](task-project.md) for **Runs**, **Cache** and
+**Worktrees**. Within **Runs**, provide three tabs: **Waterfall**,
+**Workers** and **Logs**. Select
 an attempt to inspect its timing, state, cache decision and output.
 Use the Rust [query API](task-api.md#graph) for task search, filtering
 and pagination. Keep graph traversal in the API and graph inspection
@@ -131,6 +133,40 @@ in the time window. Do not change, resize or recenter the caption on
 pan, zoom, focus or hover. A caption can be clipped or entirely off
 screen. Keep the full task name and attempt state accessible.
 
+### Task inspector
+
+Select an attempt in either waterfall to open the side panel over the
+timeline. Opening or closing the panel must not resize, reflow or scroll
+the timeline. Keep the page, range, cursor and filters. Scroll the panel
+independently.
+
+Keep the selected task sharp. Slightly dim other tasks. If using a
+soft blur, keep their labels readable and controls usable. In **Workers**,
+apply the effect to tasks, not whole lanes. Keep keyboard focus visible.
+Do not dim the charts or change the task colors. Remove the effect on
+close. Respect reduced motion. Support Escape and a text **Close**
+control. Return focus to the original control without scrolling.
+
+Open **Activity** and **Metadata** by default. Put **Metadata** last,
+below the diagnostics, comparison and all other sections. Preserve a
+manual collapse through live updates. Use text labels throughout the
+panel, without icons or status dots.
+
+Show **Activity** as a chart, not an event list. Use the task's saved
+times to draw each attempt on one elapsed time axis. Identify the
+selected attempt. Show waiting, execution and cache replay only where
+recorded. For the selected attempt only, plot CPU
+use in cores and current memory in MiB from this attempt's
+[cgroup samples](#measurements). Never use guest-wide readings, another
+attempt's samples or final totals to draw these lines.
+
+For a replay or an attempt without samples, keep the timed phase chart.
+Distinguish missing data from zero. Provide accessible phase names,
+times, values and units without requiring a pointer. Keep the outcome,
+failure or retry reason, cache decision, reservations and available
+fingerprints readable outside the chart. Keep access to the attempt's
+[logs](#logs).
+
 ### Logs
 
 Open **Logs** on the selected run. Show the commands' redacted output
@@ -161,11 +197,16 @@ Use the same elapsed time, visible range and cursor in the task and
 [Workers](#workers) waterfalls. Keep both [resource charts](#resource-charts)
 aligned with the bars when the range or screen width changes.
 
-Scroll only the task or worker rows vertically. Keep the time axis
-fixed above the rows. Keep both resource plots and the range overview
-fixed below the list and visible together.
-Do not cover the last row. Keep the cursor aligned with the time axis,
-visible rows and both plots as the list scrolls or the side panel opens.
+In **Waterfall** and **Workers**, pin the CPU chart, memory chart and
+range slider together at the bottom of the viewport. Keep the divider
+above the CPU chart. Use the same position for a short run, a single
+row, an idle interval or a filter with no matches. Leave unused space
+below the last row, not below the charts. This layout does not apply
+to **Logs**.
+
+Keep the time axis above the rows. Scroll only the rows vertically.
+Do not cover the last row. Keep the cursor, rows, charts and slider
+aligned when scrolling, zooming, filtering or opening the side panel.
 Offer another waterfall page only when more matching tasks remain.
 
 - Show the full run in a compact overview. Drag across it to zoom to a
@@ -443,9 +484,8 @@ used a 1440 × 960 desktop viewport and a 390 × 844 touch viewport.
 With 65 sample tasks, returning from **Logs** restored the previous
 waterfall's scroll position.
 
-Sample run 189 had 77 tasks and 31 virtual lanes. Both charts and the
-overview stayed aligned at the last row on desktop and touch screens.
-Neither waterfall offered an empty page after the last task.
+Sample run 189 had 77 tasks and 31 virtual lanes. Neither waterfall
+offered an empty page after the last task.
 In run 185, **Next** moved from 100 tasks to 18. **Previous** restored
 the first 100 tasks.
 
@@ -461,15 +501,54 @@ and the retry reason.
 During live SQLite updates, the overview passed selection, resizing,
 panning, cancellation and lost pointer capture checks.
 
+### Inspector results
+
+In Chrome on desktop and touch layouts, **Activity** matched the
+35 recorded points for the first Rust attempt and 57 for its retry
+in sample run 188. The retry ran from 15.15 to 23.55 s. Pressing End
+showed 1.367 cores and 547.12 MiB. Replay and the unsampled attempt
+in run 183 showed timing without resource lines.
+
+**Activity** and **Metadata** opened by default. Switching attempts
+kept manually collapsed sections closed. **Metadata** stayed last
+when a comparison opened.
+
+For `build:design` in sample run 189, both curves matched all 62
+recorded points for the retry. Opening and closing the panel kept
+the range, scroll position and bar positions unchanged in both
+waterfalls. The checks covered desktop and touch layouts, both themes
+and reduced motion. The selected task stayed sharp. Closing the
+inspector restored keyboard focus to its bar.
+
+In both waterfalls, the CPU and memory charts and range slider stayed
+fixed on desktop and touch screens. Their positions did not change
+when scrolling, opening the inspector, filtering to one or no rows,
+selecting idle time or switching to a short run.
+
 ## Acceptance checks
 
 These are test requirements. Only the results above and the
 [linked checks](../feature-map.md#yeti-task) report completed work.
 
+- Zoom and scroll each waterfall. Open the [inspector](#task-inspector),
+  compare runs and close it. Expect the same row positions, plot widths,
+  range and cursor. Check that other tasks recede, even on the same
+  worker lane. Repeat on a phone, with both themes and reduced motion.
+  Use the keyboard to close the panel and check focus restoration.
+- Switch between a failure, retry and replay. Compare **Activity** with
+  the saved times and readings for each attempt. Expect no guest values
+  in the chart. Check phase timing without samples and read values with
+  a screen reader. Expect **Activity** and **Metadata** open by default,
+  with **Metadata** last even after opening a comparison.
 - Fill both waterfalls with more rows than fit on screen. Scroll to
   the last row. Expect both plots and the range overview to stay
   visible and the cursor to stay aligned. Open and close the side
   panel. Repeat on a phone and desktop in both themes.
+- In each waterfall, compare a full list, one row, a short run, an
+  idle range and a filter with no matches. Expect the CPU divider,
+  charts and slider at the same bottom positions. Zoom and pan. Check
+  that the same time aligns across rows and charts. Switch to **Logs**
+  and expect the full height for output.
 - Use 77 tasks, 105 edges and a page limit of 100. Expect no second
   page in either waterfall. Check that the page controls fit and
   short replay bars remain easy to select on a touch screen.

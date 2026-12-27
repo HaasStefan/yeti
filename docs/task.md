@@ -111,8 +111,41 @@ for that address and port if local storage is available.
 prints a guest-only URL. For host access, use
 [`yeti dashboard`](specs/task-api.md#guest-forwarding), not `yeti exec`.
 
+### Project pages
+
+**In progress.** Use the sidebar or compact mobile navigation to
+switch between **Runs**, **Cache** and **Worktrees**. You do not
+need to select a run to manage the project.
+
+- [**Cache**](specs/task-project.md#task-08-local-cache) shows local
+  server uptime, stored results and unique artifact bytes. The hit rate
+  uses all retained hits and misses, not bypasses. Select results or
+  the whole cache. Preview the bytes to free and the shared bytes to
+  keep before you confirm. If the preview expires, refresh and start
+  again. Eviction keeps worktree files and run history.
+- [**Worktrees**](specs/task-project.md#wt-03-worktrees) shows your
+  guest worktrees in the current repository. Compare age, state and
+  private disk use. Shared bases count once. Unknown values are not
+  zero. Use a name and revision to create a worktree. Only another
+  `ready` worktree can be removed. Close open files first. Check its
+  name and confirm removal. If it has changes, keep it or choose to
+  retain a copy in the guest.
+
+If a request loses its reply, refresh the page and check the result
+before repeating it. Do not delete files or registry records by hand.
+
+### Inspect a task
+
 In **Waterfall**, select `show` to inspect its duration and cache
 decision. Compare its first run with the replay in `check`.
+
+The [task inspector](specs/task-insights.md#task-inspector) opens over
+the timeline. Other tasks fade slightly. **Activity** shows when each
+attempt ran. Its CPU and memory charts use only the selected command's
+readings, not the whole VM. Focus a chart and use the arrow keys to
+read samples, or press End for the last one. A cache hit shows replay
+timing instead. **Activity** and **Metadata** start open. **Metadata** is last,
+below any comparison. Press Escape to return to the same point.
 
 Open [**Logs**](specs/task-insights.md#logs) for plain text output
 grouped by task and attempt. In the first run, look for the line count
@@ -157,10 +190,12 @@ The charts stay visible even when no tasks match. **Reset** restores
 the full run and your row position. **Logs** keeps the task filters
 but does not use the selected time range.
 
-Scroll the rows to see more tasks. The [charts](specs/task-insights.md#resource-charts)
-and overview stay below the list. The charts show CPU use in cores
-and memory in MiB. Gray, green and red indicate low, middle and high
-values on each scale, not budget limits.
+In **Waterfall** and **Workers**, the [charts](specs/task-insights.md#resource-charts)
+and range slider stay at the bottom of the screen. Scroll the rows
+above them. Even for a short run, one row or no matches, the charts
+stay in place. The charts show CPU use in cores and memory in MiB.
+Gray, green and red indicate low, middle and high values on each
+scale, not budget limits.
 
 - **Guest** shows the whole VM, including idle time and cache replay.
   Readings start about 150 ms apart. Longer runs use wider intervals.

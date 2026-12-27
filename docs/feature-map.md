@@ -17,6 +17,7 @@ checks passed. Neither status confirms a release.
 | ENV-01 | [NixOS machine](specs/environment.md) | Implemented | [#4](https://github.com/HaasStefan/yeti/issues/4) |
 | WT-01 | [Committed source](specs/source.md) | Implemented | [#5](https://github.com/HaasStefan/yeti/issues/5) |
 | WT-02 | [Writable views](specs/overlay.md) | Implemented | [#3](https://github.com/HaasStefan/yeti/issues/3) |
+| WT-03 | [Dashboard worktrees](specs/task-project.md#wt-03-worktrees) | In progress | [#47](https://github.com/HaasStefan/yeti/issues/47) |
 | GIT-01 | [Private Git state](specs/git.md) | Implemented | [#6](https://github.com/HaasStefan/yeti/issues/6) |
 | D-01 | [Daemon and recovery](specs/daemon.md) | Implemented | [#9](https://github.com/HaasStefan/yeti/issues/9) |
 | CLI-01 | [Command line](specs/cli.md) | Implemented | [#8](https://github.com/HaasStefan/yeti/issues/8) |
@@ -38,6 +39,7 @@ checks passed. Neither status confirms a release.
 | TASK-05 | [SQLite history and local cache](specs/task.md#local-cache) | Implemented | [#37](https://github.com/HaasStefan/yeti/issues/37) |
 | TASK-06 | [Scheduling](specs/task.md#scheduling) · [Bounds](specs/task.md#schedule-verification) | Implemented | [#40](https://github.com/HaasStefan/yeti/issues/40) |
 | TASK-07 | [Repository build checks](specs/task-fixtures.md) | Implemented | [#41](https://github.com/HaasStefan/yeti/issues/41) |
+| TASK-08 | [Cache statistics and eviction](specs/task-project.md#task-08-local-cache) · [Project API](specs/task-api.md#project-pages) | In progress | [#46](https://github.com/HaasStefan/yeti/issues/46) |
 | CI-01 | [Yeti CI: remote cache and distributed execution](specs/ci.md) | Planned | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
@@ -117,6 +119,10 @@ are separate from the KVM checks.
 Local checks passed for [chart focus](specs/task-insights.md#focus-a-time-range),
 [panning](specs/task-insights.md#pan-a-zoomed-waterfall) and the
 [time filter](specs/task-api.md#time-range) after this run.
+Local [inspector checks](specs/task-insights.md#inspector-results)
+covered the selected attempt, replay timing, section order and focus.
+The [project page checks](specs/task-project.md#acceptance-checks) for
+TASK-08 and WT-03 still need guest and browser validation.
 
 | ID | Code | Named checks | VM subtests |
 | --- | --- | --- | --- |
@@ -124,6 +130,7 @@ Local checks passed for [chart focus](specs/task-insights.md#focus-a-time-range)
 | TASK-01 | [Batch dispatch](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/dispatch.rs) · [Writer checks](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/evidence.rs) | [Engine regressions](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_01_engine/tests.rs): `task_01_batches_replay_and_capture_around_concurrent_file_churn`, `task_01_retires_obsolete_claims_without_overwriting_other_views`, `task_01_only_retries_safe_resource_failures` | Local tests |
 | TASK-02 | [Server](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server.rs) · [Log API](specs/task-api.md#history) | [Server tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs): `task_02_offline_brand_assets`, `task_02_project_history_events_and_logs`, `task_02_diamond_frozen_pages_filters_and_delta`, `task_02_large_dag_serial_oracle_and_cancellation` | `task_02_dashboard_api` |
 | TASK-02 | [Text logs](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [Log tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_logs.test.mjs): `task_02_log_groups`, `task_02_log_streams`, `task_02_log_cancellation` | Local tests |
+| TASK-02 | [Inspector activity](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [task_02_activity](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_activity.test.mjs): recorded waits and retries, selected attempt samples, replay and missing measurements | Local tests |
 | TASK-02 | [Time filter](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/graph.rs) · [Chart controls](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [Server tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs): `task_02_time_range_filtered_snapshot`, `task_02_time_range_rejects_invalid_bounds` · [Dashboard tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_focus_range`, `task_02_timeline_pan` | Local tests |
 | TASK-02 | [Waterfalls](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) · [Theme](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/theme.js) | [Timeline tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_cursor`, `task_02_time_range`, `task_02_live_overview`, `task_02_caption_midpoint`, `task_02_retry_connector`, `task_02_task_cursor`, `task_02_viewport` · [task_02_theme](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_theme.test.mjs) (system preference, saved choice and unavailable storage) | Local tests |
 | TASK-02 | [Worker lanes](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/history.rs) · [Dashboard](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/app.js) | [task_02_virtual_workers_across_filters_pages_and_retries](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs) · [Dashboard tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/task_02_dashboard.test.mjs): `task_02_workers`, `task_02_colors`, `task_02_filters`, `task_02_selection` | [task_02_worker_lint_overlap](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py) · [Guest results](specs/task-insights.md#guest-results) |

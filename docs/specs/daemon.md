@@ -73,6 +73,50 @@ time. Allow five seconds to read a request and five seconds to send a
 reply. A lost connection does not cancel a request. Limit each user to
 1,024 records so that the list reply fits in one frame.
 
+## WT-03: Dashboard worktrees
+
+[#47](https://github.com/HaasStefan/yeti/issues/47) · [Project pages](task-project.md#wt-03-worktrees) · In progress
+
+Use three additional version 1 operations on the local socket. They
+do not change the CLI catalog or the workspace record in CLI replies.
+`active` is the stable registry ID of the dashboard's ready view, not
+its name. IDs use the workspace name syntax. Under the service lock,
+look up this ID for the peer UID. Require Ready and a current grant for
+its repository. Otherwise return `denied`. Keep the lock for the whole
+operation. Never accept a path, repository or owner in these requests.
+
+| Operation | Fields | Success data |
+| --- | --- | --- |
+| `worktrees` | `active` | `active`, `repo`, `shared_bytes` and `worktrees` |
+| `create_worktree` | `active`, `name`, `revision` | Same as `create` for the active repository |
+| `remove_worktree` | `active`, `name`, `identity`, `retain` | Same as `remove` after the checks below |
+
+List only the peer's records for the active repository. Sort by name.
+Each row has `identity` (stable ID), `name`, `repo`, `commit`, `state`,
+`created_ms` and `private_bytes`. Include the active row exactly once.
+Record creation time as Unix milliseconds at reservation. Preserve it
+across state changes and restarts. Return null for older records with
+no timestamp. Do not infer it from the last registry write.
+
+Measure allocation from file metadata, not logical size. Count 512 bytes
+per allocated block, including directory and link metadata. Count each
+device and inode pair once. For private bytes, use `upper` (including
+private `.git`) and `work` below the record's layers. For shared bytes,
+use `tree` and `objects` once per distinct pinned base in the list.
+Exclude aliases, lower mounts, merged views, retained copies and service
+metadata. Never follow links or cross mounts. These are live estimates,
+not a guarantee of space reclaimed. Bound the walk by depth, entry count
+and elapsed time. If a walk fails or exceeds a limit, return null for
+the affected measurement, not a partial sum.
+
+For removal, match the target name in the same user and repository.
+Return `not_found` for a missing or foreign target. Require the exact
+`identity` and a different Ready record. Return `conflict` for a stale
+ID, the active view or any other state. Only then start
+[safe removal](#safe-removal) with the explicit boolean `retain`.
+Do not downgrade retention or retry Recovery from the dashboard.
+Use `inspect` and the [recovery procedure](#recovery) for blocked views.
+
 ## Lifecycle
 
 Use these paths below `/var/lib/yeti`:

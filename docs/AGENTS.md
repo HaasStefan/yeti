@@ -38,3 +38,9 @@ memory in MiB after an attempt ends. Check gaps and overlapping attempts.
 Compare the same run across views. Check [task labels](specs/task-insights.md#task-labels)
 in both waterfalls, the inspector and logs. Verify that captions stay
 centered on the full bar and accessible names survive clipping.
+
+For [project pages](specs/task-project.md), check the
+[HTTP contract](specs/task-api.md#project-pages) and run navigation
+with and without history. Use only disposable caches and worktrees
+for eviction and removal checks. Report guest and browser results
+separately.

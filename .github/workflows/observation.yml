@@ -1,0 +1,33 @@
+name: OBS-01 diagnostic experiment
+
+on:
+  pull_request:
+    paths:
+      - experiments/observation/**
+      - nix/obs_01*
+      - .github/workflows/observation.yml
+  push:
+    branches: [main]
+    paths:
+      - experiments/observation/**
+      - nix/obs_01*
+      - .github/workflows/observation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  obs_01_vm:
+    if: github.repository == 'HaasStefan/yeti' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          enable_kvm: true
+      - name: Build the probe and run only in the disposable KVM guest
+        run: bash experiments/observation/obs_01.sh

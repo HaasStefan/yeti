@@ -48,6 +48,7 @@ rustPlatform.buildRustPackage {
     runHook preCheck
     export HOME="$NIX_BUILD_TOP/home"
     export TMPDIR="$NIX_BUILD_TOP/test-work"
+    export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
     mkdir -p "$HOME" "$TMPDIR"
     rustc --version
     cc --version
@@ -78,6 +79,7 @@ rustPlatform.buildRustPackage {
     test -x "$out/bin/yetid"
     test -x "$out/bin/yeti-guest"
     test -x "$out/bin/yeti-task"
+    test -x "$out/bin/yeti-ci"
     mkdir -p "$benchmarks/bin"
     mv "$out/bin/yeti-bench" "$benchmarks/bin/"
     test -x "$benchmarks/bin/yeti-bench"

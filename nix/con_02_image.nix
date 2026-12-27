@@ -40,7 +40,7 @@ assert lib.assertMsg (
 ) "Use up to 64 unique top-level package names from the pinned Nixpkgs.";
 pkgs.runCommand "yeti-guest-${arch}" { } ''
   test -x ${toplevel}/init
-  for command in git yeti yetid yeti-guest yeti-task node make cc sh bash systemctl systemd-detect-virt setpriv; do
+  for command in git yeti yetid yeti-guest yeti-task yeti-ci node make cc sh bash systemctl systemd-detect-virt setpriv; do
     test -x "${toplevel}/sw/bin/$command"
   done
   mkdir "$out"

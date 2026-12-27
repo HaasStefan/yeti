@@ -11,9 +11,17 @@ mount operations on behalf of the service.
 Run `yetid --config /etc/yeti/config.json` as root with primary group
 `yeti`. Use the host mount namespace and a trusted search path for Git,
 `mount` from util-linux, `setfacl` from acl and coreutils. Use a dedicated
-private ext4 mount at `/var/lib/yeti` with `nodev` and `nosuid`. Give root
+shared ext4 mount at `/var/lib/yeti` with `nodev` and `nosuid`. Give root
 control of this mount and `/run/yeti`. The service must be the only
 writer of its registry and backing paths.
+
+Require `shared:ID` and no `master:ID` in the mount information for
+the data disk. This lets host unmounts reach services that use a
+separate mount namespace, such as a systemd service with `PrivateTmp`.
+Otherwise an unrelated service can keep a copy of every view.
+The owner gate still limits access. An agent can stop propagation in
+a private namespace. Require the [kernel release check](overlay.md)
+and its `IN_UNMOUNT` event before deleting the layers.
 
 Register complete local repositories in a root-controlled JSON file.
 For example:
@@ -28,6 +36,7 @@ IDs. The operator must control the repository, its parents, Git
 administration files, configuration and objects. Use a bare repository
 or a checkout with its own `.git` directory. Use real directories.
 Require root ownership. Deny writes by the group and other users.
+The repository and its parents can be read-only.
 Keep the repository outside the service directories below. Do not
 register an agent checkout. A grant includes all local history.
 Keep each name bound to one repository. Remove the user's workspaces
@@ -135,6 +144,22 @@ identity and the exclusive kernel checks in [WT-02](overlay.md).
 Use the pinned base, not the current branch.
 Never mount over or remove unknown state.
 
+Take the exclusive data lock and read the registry before cleanup.
+Remove only identified service data:
+
+- Remove interrupted `staging/save-*` copies, `staging/retired-*`
+  generations and `bases/REPO/.import-*` imports. Verify the service
+  name, owner, directory layout and mount boundaries. Never follow a
+  link or remove a published copy from `saved`.
+- Check all records before collecting a complete base. Keep every
+  referenced generation. Check the completion record and pack files.
+  If a layer or view has no record, report it and stop base collection.
+- For a previous `probe-*`, verify the fixture and overlay identity.
+  Close its gate and check release as for a workspace. Keep the probe
+  if a private mount survives or identity is uncertain.
+
+Leave unrecognized data in place. Report the path in the service log.
+
 An interrupted create has not granted access. Retire it only after
 verified release. If identity is incomplete, keep it for operator
 inspection. Never run Git setup again on a published view.
@@ -148,13 +173,19 @@ after renewed access. Never rely on an earlier copy after further edits.
 
 ## Local checks
 
-Run `cargo test --locked -p yeti-daemon --test d_01_recovery`.
+Run `cargo test --locked -p yeti-daemon`.
+Check mount propagation, stale copies and unreferenced bases.
 Expect the tests to reject malformed records and retention downgrades.
 Check that a second record keeps the base pinned. Read the retained
 index and history after deletion of the original test store. These tests
 do not mount a view.
 
 ## VM checks
+
+Start a service with `PrivateTmp` after a workspace exists. Check that
+it does not prevent removal. Stop the daemon during import, retention
+and the startup probe. Restart it. Verify cleanup of known copies and
+preservation of pinned bases, published copies and unknown paths.
 
 Race two creates and a removal. Check that only one create can own a
 name at a time. Test a second UID with the same name and a forged owner.

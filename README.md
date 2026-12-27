@@ -22,8 +22,9 @@ the commit. When an agent edits a file, Linux copies it into that worktree.
   <img src="docs/learn/worktrees.svg" width="480" alt="Agent A changes port to 81 and still sees notes. Agent B deletes notes and still sees port 80. Neither change affects the base.">
 </p>
 
-Even a one-byte edit can copy a whole file. The [benchmark plan](docs/specs/storage.md)
-describes how to compare disk use with Git worktrees.
+Even a one-byte edit can copy a whole file. See the
+[measured disk use](docs/specs/storage.md#measured-disk-use) for 1, 2 and
+16 workspaces compared with Git worktrees.
 
 ## Run the documentation locally
 

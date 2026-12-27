@@ -20,7 +20,7 @@ shipped. **Research** means the experiment has no result yet.
 | AX-01 | [Offline discovery](specs/cli.md#ax-01-offline-discovery) | Implemented | [#25](https://github.com/HaasStefan/yeti/issues/25) |
 | VERIFY-01 | [Removal safety and crash recovery](specs/verification.md) | Implemented | [#26](https://github.com/HaasStefan/yeti/issues/26) |
 | OBS-01 | [Optional eBPF observation](specs/observation.md) | Research | [#1](https://github.com/HaasStefan/yeti/issues/1) |
-| PERF-01 | [Large repository benchmarks](specs/storage.md) | Automation implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
+| PERF-01 | [Large repository benchmarks](specs/storage.md) | Implemented | [#11](https://github.com/HaasStefan/yeti/issues/11) |
 | CACHE-01 | [Prebuilt outputs](specs/cache.md) | Research | [#10](https://github.com/HaasStefan/yeti/issues/10) |
 | CON-01 | [Yeti Containers](specs/containers.md) | Planned | [#20](https://github.com/HaasStefan/yeti/issues/20) |
 
@@ -37,7 +37,8 @@ including four privileged OverlayFS checks.
 
 The PERF-01 source build, [PR smoke test](https://github.com/HaasStefan/yeti/actions/runs/52117388566)
 and [factory checks](https://github.com/HaasStefan/yeti/actions/runs/52117388421)
-passed. Full benchmark results are separate.
+passed. The [full run for `cab4d2f`](https://github.com/HaasStefan/yeti/actions/runs/52117766201)
+produced 18 records. See [measured disk use](specs/storage.md#measured-disk-use).
 
 | ID | Code | Checks |
 | --- | --- | --- |

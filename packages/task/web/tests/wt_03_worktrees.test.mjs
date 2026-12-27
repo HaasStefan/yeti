@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {createRequest, inventory, removalRequest} from "../worktrees.js"
+import {createRequest, diskUsage, inventory, removalRequest} from "../worktrees.js"
 
 const active = {id: "guest-001", name: "main", repo: "demo", state: "ready", commit: "a".repeat(40), privateBytes: 512}
 const other = {...active, id: "guest-002", name: "branch", privateBytes: 1024}
@@ -23,6 +23,41 @@ test("wt_03_inventory requires one verified active worktree in a single reposito
   for (const worktrees of [[], [other], [{...active, state: "recovery"}], [{...active, id: null}],
     [active, {...other, repo: "foreign"}], [active, {...other, id: active.id}], [active, {...other, name: active.name}]]) {
     assert.throws(() => inventory({...data, worktrees}), /verify/)
+  }
+})
+
+test("wt_03_disk_usage counts shared storage once and preserves the full guest capacity", () => {
+  const report = inventory({...data, totalBytes: 16384, availableBytes: 5120})
+  const {parts, totalBytes} = diskUsage(report)
+  assert.deepEqual(parts.map(part => [part.space, part.value]), [
+    ["available", 5120], ["shared", 8192], ["private-0", 1024], ["private-1", 512], ["other", 1536]
+  ])
+  assert.equal(parts.reduce((sum, part) => sum + part.value, 0), totalBytes)
+  assert.equal(totalBytes, 16384)
+  assert.equal(report.rows[0].name, data.active)
+})
+
+test("wt_03_disk_usage groups smaller worktrees without dropping or multiplying allocations", () => {
+  const worktrees = [active, ...Array.from({length: 8}, (_, i) => ({
+    ...other, name: `task-${i}`, id: `id-${i}`, privateBytes: 1024 * (i + 1)
+  }))]
+  const summary = inventory({...data, worktrees, totalBytes: 65536, availableBytes: 0})
+  const {parts} = diskUsage(summary)
+  assert.equal(parts[0].value, 0)
+  assert.deepEqual(parts.slice(2, 6).map(item => item.name), ["task-7", "task-6", "task-5", "task-4"])
+  assert.deepEqual(parts[6], {space: "remaining", name: "5 smaller worktrees", value: 10752})
+  assert.equal(parts.reduce((sum, part) => sum + part.value, 0), 65536)
+})
+
+test("wt_03_disk_usage rejects incomplete or inconsistent numbers instead of rescaling", () => {
+  const full = {...data, totalBytes: 9728, availableBytes: 0}
+  assert.equal(diskUsage(inventory(full)).parts.at(-1).value, 0)
+  for (const invalid of [{totalBytes: null}, {totalBytes: 0}, {totalBytes: Number.MAX_SAFE_INTEGER + 1},
+    {availableBytes: null}, {availableBytes: 1}, {availableBytes: -1}, {sharedBytes: null},
+    {worktrees: [active, {...other, privateBytes: null}]}]) {
+    const result = diskUsage(inventory({...full, ...invalid}))
+    assert.match(result.error, /unavailable/)
+    assert.equal(result.parts, undefined)
   }
 })
 

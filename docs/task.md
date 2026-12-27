@@ -118,18 +118,27 @@ switch between **Runs**, **Cache** and **Worktrees**. You do not
 need to select a run to manage the project.
 
 - [**Cache**](specs/task-project.md#task-08-local-cache) shows local
-  server uptime, stored results and unique artifact bytes. The hit rate
-  uses all retained hits and misses, not bypasses. Select up to 100
-  entries or choose **Preview whole cache**. Check **Reclaimable**
+  server uptime, stored results and unique artifact bytes. Totals and
+  trends count only the first attempt of each task per run. The hit
+  rate excludes bypasses. Select up to 100 entries or choose
+  **Preview whole cache**. Check **Reclaimable**
   and **Shared bytes kept** before confirming. If the preview expires,
   refresh and start again. Eviction keeps worktree files and history.
+  A run marked `running` may have stopped. The server checks the
+  project lock and active artifact leases before preview and eviction.
+  If it reports `busy`, wait for the work to finish, refresh and
+  preview again.
 - [**Worktrees**](specs/task-project.md#wt-03-worktrees) shows your
   guest worktrees in the current repository. Compare age, state and
-  private disk use. Shared bases count once. Unknown values are not
-  zero. Use a name and revision to create a worktree. Only another
+  private disk use. The [disk chart](specs/task-project.md#disk-space)
+  shows the whole guest data disk, even when you filter the list.
+  It counts shared bases once and separates available space from
+  other and reserved space. Select a legend entry for the exact byte
+  count. Unknown values are not zero.
+  Choose **New worktree** and supply a name and revision. Only another
   `ready` worktree can be removed. Close open files first. Check its
-  name and confirm removal. If it has changes, keep it or choose to
-  retain a copy in the guest. The dashboard confirms retention without
+  name and confirm removal. If it has changes, leave it in place or
+  select **Keep a copy**. The dashboard confirms retention without
   showing a path. [Check the saved files](specs/cli.md#exit-status)
   in the guest.
 

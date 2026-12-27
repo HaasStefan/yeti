@@ -17,11 +17,22 @@ Count each stored artifact once, even if several entries use it.
 Label the units and distinguish stored bytes from the
 amount an eviction could free. Do not infer remote service statistics.
 
-Count hits, misses and bypasses over the project's retained history,
-not just the selected run or server lifetime. Divide hits by hits plus
-misses. For example, three hits, one miss and two bypasses give 75%.
-Show no rate when there are no hits or misses. An empty cache can still
-have a history.
+### Decisions and active runs
+
+Count one cache decision per task per run. Use only attempt 1 for
+hits, misses and bypasses in project totals and trends. Retries do not
+perform another lookup. Keep runs with no attempts in the trend with
+zero counts. Divide hits by hits plus misses. Three hits, one miss and
+two bypasses give 75%, even if the miss required a retry. Show no rate
+when there are no hits or misses. An empty cache can still have history.
+
+`activeRunCount` counts records marked `running`. An interrupted run
+can leave such a record. Do not disable preview or eviction because of
+this count. Require the exclusive project `run.lock` and check artifact
+leases at both steps. With the lock free and no active lease, allow
+both steps without changing or deleting the interrupted run's history.
+
+### Eviction
 
 Eviction removes cached results. Select entries or the whole project
 cache. Preview the selection, removable bytes and shared bytes that must
@@ -57,6 +68,32 @@ Count the shared tree and objects once per base commit. Deduplicate by
 device and inode. Count symbolic links without following them. Do not
 scan the merged checkout or multiply shared bytes by the worktree count.
 
+### Disk space
+
+Show a compact donut chart for the guest filesystem at `/var/lib/yeti`.
+Use its full `totalBytes` as the denominator. Compute capacity
+from total blocks and `availableBytes` from blocks available to an
+unprivileged user. Multiply both block counts by the filesystem
+fragment size. Do not use the host disk, apparent checkout size or
+free blocks reserved for the system.
+
+Show available space, private allocations by worktree, shared bases
+once and the remainder as **Other / reserved**. Subtract only known,
+nonoverlapping values from the total. Show up to four of the largest
+private allocations. Combine smaller worktrees in one slice. Keep
+the exact private sizes in the list. Filtering rows must not change
+the chart's totals, allocations or denominator.
+
+Give each slice a text label and byte value. Make all values readable
+without color or hover, with keyboard and touch in both themes. Show
+a measured zero as zero. If no worktrees exist, do not draw a private
+allocation. For unknown values, zero capacity or inconsistent totals,
+show the known figures and explain why the breakdown is unavailable.
+Do not fill in missing values, plot negative space or rescale the
+parts to fit. Offer a refresh for a changing filesystem.
+
+### Create and remove
+
 Require an explicit create action with a name and revision. For removal,
 show the target and retention choice. Confirm before sending. Recheck
 the active and target worktree IDs, names, owner and repository in
@@ -75,18 +112,25 @@ If the reply is lost, check the current state before another request.
 Local Rust tests used a disposable SQLite store and the loopback API.
 Two entries shared one six-byte artifact. Evicting one freed no bytes.
 Evicting the remaining cache freed six bytes. The API refused stale
-previews and active leases. Outside a registered guest, worktree requests
-returned `unavailable`. The [named checks](../feature-map.md#yeti-task)
-do not substitute for a guest run.
+previews, a held project lock and active leases. A `running` record
+alone did not block eviction or change the saved history.
+Outside a registered guest, worktree requests returned `unavailable`.
+The [named checks](../feature-map.md#yeti-task) do not substitute for
+a guest run.
 
 Chrome checks used a disposable local cache on desktop and touch screens.
+In sample runs 183 to 189, first attempts gave 25 hits, 132 misses
+and no bypasses (15.9% reuse). The three retries did not count.
 Ten entries referenced 11 distinct artifacts (17.93 MiB). Evicting
 `build:web` freed 4.5 MiB and kept 1.5 MiB of shared content. Evicting
 the remaining nine entries left the **Workers** filter and zoom intact.
 
 Worktrees browser checks used simulated inventory and changes on
-desktop and mobile in both themes. The local Rust service returned
-HTTP 503 for the unavailable daemon case. No live worktree changed.
+desktop and mobile. The 32 GiB test disk showed 18,432 MiB available,
+2,880 MiB shared, 2,618 MiB private and 8,838 MiB other or reserved.
+The smaller worktrees accounted for 130 MiB of the private total.
+The local Rust service returned HTTP 503 for the unavailable daemon
+case. No live worktree changed.
 
 ## Acceptance checks
 
@@ -98,12 +142,20 @@ are pending. Use disposable data and the real SQLite store.
   Verify the other entry still hits. Check a stale preview and
   refusal of foreign or unconfirmed requests.
   Check retained bytes, actual reclamation, logs and writer evidence.
-  Separately test an active run, lease and failed deletion.
+  Separately test a held lock, an active lease and a failed deletion.
+- Retry a missed task. Expect one miss in both totals and the trend.
+  Leave a `running` record without a lock. Preview and evict an unused
+  entry. Expect the run and its history to remain unchanged.
 - `wt_03_dashboard_worktrees`: Create two worktrees at one commit.
   Edit one. Check private and shared allocations and age after restart.
   Test a second owner and repository, replacement, busy and dirty
   refusals, retention, the active tree and an offline daemon. Separately
   test recovery and unknown values on older records.
+- Compare capacity and available bytes with the guest filesystem.
+  Use two worktrees on one base. Check the shared slice only once.
+  Filter to one row and verify the same disk denominator. Test grouped
+  slices, unknown measurements, zero space available and inconsistent
+  totals. Require a usable text equivalent of the chart.
 - Check both themes, keyboard and touch. Cancel each confirmation.
   Reject a foreign origin, invalid JSON and oversized requests before
   any change. Verify the run tabs still work after each operation.

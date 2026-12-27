@@ -34,11 +34,11 @@ The maximum page size is 100.
 - `server.uptimeMs` measures this local server process.
 - `history` contains `runCount`, `activeRunCount`, `hit`, `miss`,
   `bypass`, `reuseRate` and `trend`. Totals cover the project's retained
-  history. `activeRunCount` counts runs recorded as running. It is not
-  a lock check. Preview and eviction check the project lock. `reuseRate`
+  history. Count only attempt 1 of each task in each run. `reuseRate`
   is the fraction of hits among hits and misses, or `null` if neither
   occurred. `trend` lists up to 20 recent runs, oldest first, with
-  `runId`, `startedMs`, `hit`, `miss` and `bypass`.
+  `runId`, `startedMs`, `hit`, `miss` and `bypass`. Exclude retries
+  here too. Keep runs without attempts with zero counts.
 - `inventory` contains `entryCount`, `artifactCount`, `artifactBytes`,
   `logicalBytes`, `missingCount`, `corruptCount`, `orphanCount`,
   `orphanBytes`, `entries` and `nextOffset`. Count distinct stored
@@ -51,6 +51,11 @@ The maximum page size is 100.
 or unsafe artifacts. If a record cannot be decoded, the server cannot
 prove which artifacts have no references. It reports zero confirmed
 orphans and zero orphan bytes. Do not interpret this as a clean cache.
+
+`history.activeRunCount` counts records marked `running`, including
+possible interruptions. It is informational. Preview and eviction
+require an exclusive `run.lock` and no active artifact leases. A stale
+run record neither blocks these operations nor changes as a result.
 
 Send `POST /api/cache/preview` with `{project,ids}` for 1 to 100
 unique entry IDs across pages, or `{project,all:true}` for the whole
@@ -83,7 +88,14 @@ guest. The project root containing `.yeti/task.json` must resolve to
 checks the active identity, registered repository and peer user ID
 on every request.
 
-`GET /api/worktrees` returns `{project,repo,active,sharedBytes,worktrees}`.
+`GET /api/worktrees` returns `project`, `repo`, `active`, `totalBytes`,
+`availableBytes`, `sharedBytes` and `worktrees`. The
+[disk totals](task-project.md#disk-space) apply to the Yeti data
+filesystem in the guest. `totalBytes` counts all blocks and
+`availableBytes` counts blocks available to unprivileged users, both
+in bytes. Return both as `null` if the filesystem counters are
+unavailable or inconsistent. Never use host measurements.
+
 `active` is the current worktree **name**. Each row has `id`, `name`,
 `repo`, `commit`, `state`, `createdMs`, `ageMs` and `privateBytes`.
 `id` is the stable daemon identity, not the name. It uses 1 to 64

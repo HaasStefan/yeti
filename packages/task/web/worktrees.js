@@ -42,9 +42,43 @@ export function inventory(data) {
   const total = sizes.reduce((sum, value) => sum + value, 0)
   return {
     repo: data.repo, active, rows, sharedBytes: data.sharedBytes,
+    totalBytes: data.totalBytes, availableBytes: data.availableBytes,
     privateBytes: sizes.length === rows.length && known(total) ? total : null,
     largest: Math.max(0, ...sizes), missing: rows.length - sizes.length
   }
+}
+
+export function diskUsage({totalBytes, availableBytes, sharedBytes, privateBytes, rows}) {
+  if (![totalBytes, availableBytes, sharedBytes, privateBytes].every(known)) {
+    return {error: "Disk breakdown unavailable. Some measurements are unknown. Refresh to measure again."}
+  }
+  const remainder = totalBytes - availableBytes - sharedBytes - privateBytes
+  if (!totalBytes || remainder < 0) {
+    return {error: "Disk breakdown unavailable. Capacity and allocations do not agree. Refresh to measure again."}
+  }
+  const ranked = [...rows].sort((a, b) => b.privateBytes - a.privateBytes || a.name.localeCompare(b.name, "en"))
+  const privateParts = ranked.slice(0, 4).map((row, i) =>
+    ({space: `private-${i}`, name: row.name, value: row.privateBytes}))
+  const smaller = ranked.slice(4)
+  if (smaller.length) {
+    const name = smaller.length === 1 ? "1 smaller worktree" : `${smaller.length} smaller worktrees`
+    privateParts.push({space: "remaining", name, value: smaller.reduce((sum, row) => sum + row.privateBytes, 0)})
+  }
+  const parts = [
+    {space: "available", name: "Available", value: availableBytes},
+    {space: "shared", name: "Shared bases", value: sharedBytes},
+    ...privateParts,
+    {space: "other", name: "Other / reserved", value: remainder}
+  ]
+  return {parts, totalBytes}
+}
+
+function diskArc(start, end) {
+  const point = fraction => {
+    const angle = fraction * Math.PI * 2
+    return `${60 + 48 * Math.sin(angle)} ${60 - 48 * Math.cos(angle)}`
+  }
+  return `M${point(start)} A48 48 0 0 1 ${point((start + end) / 2)} A48 48 0 0 1 ${point(end)}`
 }
 
 export function createRequest(repo, name, revision) {
@@ -119,6 +153,78 @@ export function mount(root, {api, signal, el, button}) {
     message.hidden = !text
   }
 
+  function diskPanel() {
+    const {totalBytes, availableBytes, sharedBytes, privateBytes} = snapshot
+    const {parts, error} = diskUsage(snapshot)
+    const panel = el("section", "dataPanel diskUsage")
+    panel.setAttribute("aria-label", "Guest data disk")
+    if (error) {
+      const metric = (label, value) => el("div", "", el("span", "", label), el("strong", "", size(value)))
+      panel.append(el("div", "metrics", metric("Guest disk capacity", totalBytes), metric("Available", availableBytes),
+        metric("Private worktrees", privateBytes), metric("Shared bases", sharedBytes)), el("p", "muted", error))
+      return panel
+    }
+    const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    ring.setAttribute("viewBox", "0 0 120 120")
+    ring.setAttribute("role", "img")
+    ring.setAttribute("aria-label", `Guest data disk: ${bytes(availableBytes)} available of ${bytes(totalBytes)}`)
+    const amount = el("strong")
+    const center = el("small")
+    const donut = el("div", "diskDonut", ring, el("div", "", amount, center))
+    const group = (name, total) => el("div", "diskLegend", el("h2", "", name, size(total)))
+    const disk = group("Guest data disk", totalBytes)
+    const trees = group("Private worktrees", privateBytes)
+    const note = el("small", "muted diskNote")
+    panel.append(donut, disk, trees)
+    let pinned, offset = 0
+    const show = item => {
+      const selected = item ?? pinned
+      amount.textContent = bytes(selected ? selected.value : availableBytes)
+      center.textContent = selected ? selected.percent : "Available"
+      note.textContent = selected ? `${selected.name}: ${numberFormat.format(selected.value)} bytes` : "Each shared base counted once"
+      for (const entry of parts) {
+        entry.control.setAttribute("aria-pressed", entry === pinned)
+        entry.control.classList.toggle("highlight", entry === selected)
+        entry.path?.classList.toggle("highlight", entry === selected)
+      }
+    }
+    for (const item of parts) {
+      const {space, name, value} = item
+      const percent = 100 * value / totalBytes
+      item.percent = percent > 0 && percent < .01 ? "<0.01%" :
+        percent > 99.99 && percent < 100 ? ">99.99%" : `${numberFormat.format(percent)}%`
+      const pin = () => {
+        pinned = pinned === item ? null : item
+        show()
+      }
+      const control = button(el("span", "", name), pin, "diskKey")
+      control.dataset.space = space
+      control.append(" ", size(value))
+      control.setAttribute("aria-label", `${name} ${bytes(value)}, ${item.percent} of guest disk, ${numberFormat.format(value)} bytes`)
+      control.onfocus = control.onpointerenter = () => show(item)
+      control.onblur = control.onpointerleave = () => show()
+      const group = ["available", "shared", "other"].includes(space) ? disk : trees
+      group.append(control)
+      item.control = control
+      if (value > 0) {
+        const path = document.createElementNS(ring.namespaceURI, "path")
+        path.setAttribute("class", "diskSlice")
+        path.dataset.space = space
+        path.dataset.bytes = value
+        path.setAttribute("d", diskArc(offset / totalBytes, (offset + value) / totalBytes))
+        path.onpointerenter = () => show(item)
+        path.onpointerleave = () => show()
+        path.onclick = pin
+        ring.append(path)
+        item.path = path
+      }
+      offset += value
+    }
+    disk.append(note)
+    show()
+    return panel
+  }
+
   function worktreeRow(row) {
     const name = el("th", "", el("code", "", row.name))
     name.scope = "row"
@@ -155,13 +261,8 @@ export function mount(root, {api, signal, el, button}) {
   }
 
   function render() {
-    const {rows, repo, missing, privateBytes, sharedBytes} = snapshot
+    const {rows, repo} = snapshot
     context.replaceChildren("Repository ", el("code", "", repo))
-    const metric = (label, value, note) => el("div", "", el("span", "", label), el("strong", "", value), el("small", "", note))
-    const summary = el("div", "metrics",
-      metric("Worktrees", rows.length, `${rows.filter(row => row.state === "ready").length} ready`),
-      metric("Private storage", size(privateBytes), missing ? `${missing} unknown` : "All worktrees"),
-      metric("Shared storage", size(sharedBytes), "Each base counted once"))
     const table = el("table", "dataTable worktreeTable")
     table.setAttribute("aria-label", `Worktrees in ${repo}`)
     const headers = ["Name", "State", "Base commit", "Age / Created", "Private storage", "Actions"]
@@ -188,8 +289,8 @@ export function mount(root, {api, signal, el, button}) {
     }
     search.oninput = renderRows
     renderRows()
-    const heading = el("div", "dataHeader", el("h2", "", "Allocation by worktree"), search)
-    content.replaceChildren(summary, el("section", "dataPanel", heading, el("div", "tableScroll", table)))
+    const heading = el("div", "dataHeader", el("h2", "", `Allocation by worktree (${rows.length})`), search)
+    content.replaceChildren(diskPanel(), el("section", "dataPanel", heading, el("div", "tableScroll", table)))
   }
 
   async function read() {

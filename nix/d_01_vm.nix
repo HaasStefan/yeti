@@ -7,6 +7,7 @@
   name = "d_01_vm";
   requiredFeatures.kvm = true;
   qemu.forceAccel = true;
+  extraPythonPackages = ps: [ ps.jsonschema ];
 
   nodes.machine = {
     imports = [

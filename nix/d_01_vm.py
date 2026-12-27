@@ -1,9 +1,12 @@
+import base64
 import datetime
 import json
 import re
 import shlex
 import time
 import typing
+
+from jsonschema import Draft202012Validator
 
 
 root = "/var/lib/yeti"
@@ -12,12 +15,97 @@ timeout = datetime.timedelta(seconds=45)
 codes = {
     "failed": 1,
     "invalid": 2,
+    "unavailable": 3,
     "not_found": 4,
     "denied": 4,
     "conflict": 5,
     "busy": 5,
     "needs_retention": 6,
 }
+
+
+def json_line(output: str):
+    assert output.endswith("\n") and output.count("\n") == 1 and "\r" not in output
+    return json.loads(output)
+
+
+def validator(schema: dict):
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+def check_catalog(catalog: dict):
+    assert catalog["version"] == 1 and catalog["success_exit"] == 0
+    assert {code: item["exit"] for code, item in catalog["errors"].items()} == codes
+    requests = {
+        "create": {"repo": "demo", "revision": "main", "name": "fix"},
+        "list": {},
+        "inspect": {"name": "fix"},
+        "remove": {"name": "fix", "retain": True},
+    }
+    workspace = {
+        "name": "fix",
+        "repo": "demo",
+        "commit": "a" * 40,
+        "state": "ready",
+        "path": "/var/lib/yeti/views/id/view",
+    }
+    results = {
+        "create": workspace,
+        "list": [workspace],
+        "inspect": workspace | {"state": "recovery", "path": None, "failed_step": "mount"},
+        "remove": {"name": "fix", "retained_path": "/var/lib/yeti/saved/1001/fix-id"},
+    }
+    assert set(catalog["commands"]) == set(requests)
+    responses = {}
+    for op, fields in requests.items():
+        command = catalog["commands"][op]
+        request = validator(command["request"])
+        valid = {"version": 1, "op": op, **fields}
+        request.validate(valid)
+        for field in valid:
+            incomplete = valid.copy()
+            del incomplete[field]
+            assert not request.is_valid(incomplete), (op, field)
+        invalid = [{"version": 2}, {"version": "1"}, {"op": "unknown"}, {"uid": 1002}]
+        if op != "list":
+            invalid.extend([{"name": "../fix"}, {"name": 1}])
+        if op == "create":
+            invalid.extend([{"revision": "--help"}, {"repo": "../demo"}])
+        if op == "remove":
+            invalid.append({"retain": "true"})
+        for change in invalid:
+            assert not request.is_valid(valid | change), (op, change)
+
+        response = validator(command["response"])
+        responses[op] = response
+        success = {"ok": True, "data": results[op]}
+        response.validate(success)
+        assert not response.is_valid(success | {"unknown": True}), op
+        assert not response.is_valid({"ok": True, "data": None}), op
+        failure = {"ok": False, "error": "unavailable", "message": "Check the service."}
+        response.validate(failure)
+        for change in ({"error": "unknown"}, {"message": 3}, {"data": results[op]}):
+            assert not response.is_valid(failure | change), (op, change)
+
+    assert not responses["create"].is_valid({"ok": True, "data": results["inspect"]})
+    for change in (
+        {"state": "unknown"},
+        {"state": "recovery", "path": None},
+        {"path": None},
+        {"path": "relative"},
+        {"path": "/a/../b"},
+        {"commit": "abc"},
+        {"owner": 1001},
+    ):
+        bad_record = workspace | change
+        assert not responses["inspect"].is_valid({"ok": True, "data": bad_record}), change
+        assert not responses["list"].is_valid({"ok": True, "data": [bad_record]}), change
+    assert not responses["remove"].is_valid(
+        {"ok": True, "data": {"name": "fix", "retained_path": "relative"}}
+    )
+    return responses
 
 
 def as_agent(user: str, command: str) -> str:
@@ -32,7 +120,8 @@ def cli(user: str, args: str, error: str | None = None, retry_busy: bool = False
     deadline = time.monotonic() + 10
     while True:
         status, output = machine.execute(as_agent(user, f"yeti {args}"))
-        reply = json.loads(output)
+        reply = json_line(output)
+        responses[args.split()[0]].validate(reply)
         if not (retry_busy and status == 5 and reply.get("error") == "busy"):
             break
         assert time.monotonic() < deadline, reply
@@ -48,7 +137,8 @@ def cli(user: str, args: str, error: str | None = None, retry_busy: bool = False
 def start_service() -> None:
     machine.succeed("systemctl restart yetid.service")
     machine.wait_for_unit("yetid.service", timeout=timeout)
-    machine.wait_until_succeeds(as_agent("alice", "yeti list"), timeout=timeout)
+    output = machine.wait_until_succeeds(as_agent("alice", "yeti list"), timeout=timeout)
+    responses["list"].validate(json_line(output))
     machine.succeed(
         f"findmnt -n -o PROPAGATION --mountpoint {root} | grep -x shared",
         'pid=$(systemctl show -p MainPID --value yetid.service); '
@@ -85,6 +175,16 @@ def hold(unit: str, command: str, namespace: bool = False) -> None:
 machine.wait_for_unit("multi-user.target")
 machine.wait_for_unit("yeti-data.service")
 print(machine.succeed("uname -r", "git --version", "mount --version"))
+
+with subtest("ax_01_schema"):
+    machine.succeed("test ! -e /run/yeti/daemon.sock", as_agent("alice", 'test "$(id -u)" = 1001'))
+    command = as_agent("alice", "yeti schema") + " | base64 -w0"
+    first = base64.b64decode(machine.succeed(command), validate=True)
+    assert first == base64.b64decode(machine.succeed(command), validate=True)
+    envelope = json_line(first.decode("utf-8"))
+    assert envelope["ok"] is True
+    responses = check_catalog(envelope["data"])
+    cli("alice", "list", "unavailable")
 
 with subtest("wt_02_overlay_privileged"):
     tests = f"{root}/overlay-tests"
@@ -155,9 +255,11 @@ with subtest("d_01_concurrent_create"):
         cat reply1 reply2
         """,
     )
-    lines = machine.succeed(race, timeout=timeout).splitlines()
+    lines = machine.succeed(race, timeout=timeout).splitlines(keepends=True)
     assert len(lines) == 4, lines
-    replies = {int(lines[i]): json.loads(lines[i + 2]) for i in range(2)}
+    replies = {int(lines[i]): json_line(lines[i + 2]) for i in range(2)}
+    for raced in replies.values():
+        responses["create"].validate(raced)
     assert set(replies) == {0, 5}, replies
     assert replies[5]["ok"] is False and replies[5]["error"] == "conflict", replies
     winner = cli("alice", "inspect race")

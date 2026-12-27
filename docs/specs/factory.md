@@ -3,7 +3,7 @@
 [Feature map](../feature-map.md) · In progress · [#15](https://github.com/HaasStefan/yeti/issues/15)
 
 The software factory builds and tests Yeti from the same inputs locally
-and in GitHub Actions. This is a proposed contract, not a test result.
+and in GitHub Actions. These are acceptance criteria, not test results.
 The first release targets NixOS on `x86_64-linux`. Do not use Docker.
 
 ## Inputs and checks
@@ -13,8 +13,22 @@ pin Nixpkgs, the source of the Rust tools and machine packages. Use one
 Cargo workspace. Commit `Cargo.lock` to fix the Rust dependency versions.
 Reject missing or stale locks. Change pins only in a reviewed update.
 
-**Proposed local check:** From a clean checkout, run
-`nix flake check --no-update-lock-file -L` with Nix flakes enabled.
+Use an `x86_64-linux` host with hardware virtualization. Install Git and
+Nix with the `nix-command` and `flakes` features enabled. Give the Nix
+builder read and write access to `/dev/kvm`. The builder must advertise
+the `kvm` and `nixos-test` system features. Use the default Nix binary
+cache. No separate Rust installation is necessary.
+
+From the root of a clean checkout, run:
+
+```sh
+git rev-parse HEAD
+nix --version
+nix flake metadata --no-update-lock-file
+nix flake check --no-update-lock-file -L
+```
+
+Expect the commit, the Nix version, the locked input and the build log.
 Expect exit status zero only if all of these checks pass:
 
 1. Check Rust formatting with `cargo fmt --all -- --check`.
@@ -24,10 +38,20 @@ Expect exit status zero only if all of these checks pass:
 4. Build each available package from the locked inputs. Do not add
    placeholder crates. The release requires the worktree library,
    command-line interface (CLI) and daemon.
-5. Boot the [ENV-01 virtual machine](environment.md) (VM) with the packaged
-   CLI and daemon. Use Linux Kernel-based Virtual Machine (KVM). Run the
-   machine checks as specified. Repeat with a user module that adds
-   one package. Verify that only the extended machine has the extra tool.
+5. Boot the [ENV-01 virtual machines](environment.md) (VMs) with Linux
+   Kernel-based Virtual Machine (KVM). Use the packaged CLI. Verify that
+   only the extended machine has the extra tool.
+
+The first checkpoint builds the protocol library and the CLI. It checks
+the Linux mount prerequisites and the CLI response without a service.
+It does not verify the daemon or the worktree library. Add the packaged
+daemon and the service tests before release.
+
+To build the CLI alone with its workspace checks, run
+`nix build --no-update-lock-file -L .#yeti`. Expect `result/bin/yeti`.
+To run the machine check with its package dependency, run
+`nix build --no-update-lock-file -L .#checks.x86_64-linux.env_01_vm`.
+Expect both machines to pass. Add `--rebuild` to repeat a cached build.
 
 ## GitHub Actions and failures
 
@@ -51,10 +75,15 @@ removal, restart, recovery, retention and cleanup.
 
 Follow the public guide from a clean checkout through service startup
 and a CLI request. Record the result and the machine extension steps.
-Report the [storage comparison](storage.md) and remaining research
-separately. Do not require [eBPF observation](observation.md) or
+After service integration, run the full [large repository benchmark](storage.md)
+automatically on `main`. Compare Git with Yeti. Require the report for
+the release commit before release. Do not require the full run on every
+pull request. The first checkpoint does not run the benchmark.
+
+Report remaining research separately. Do not require
+[eBPF observation](observation.md) or
 [prebuilt outputs](cache.md).
 
 Before release, review the feature map links to code and executable
 tests by hand. Do not add a feature map check to continuous integration.
-Follow the [review steps](../../CONTRIBUTING.md) before merge.
+Follow the [review steps](https://github.com/HaasStefan/yeti/blob/main/CONTRIBUTING.md) before merge.

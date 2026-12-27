@@ -1,12 +1,44 @@
 # ENV-01: NixOS machine
 
-[Feature map](../feature-map.md) · Planned
+[Feature map](../feature-map.md) · In progress · [#4](https://github.com/HaasStefan/yeti/issues/4)
 
 Use one NixOS Linux configuration for development and integration tests.
 NixOS describes the machine in files. Users can import the same configuration
 and add modules for their tools. Test the default configuration first.
 
-## Machine contract
+## First checkpoint
+
+Run the [factory checks](factory.md) on a Linux builder with KVM access.
+The `env_01_vm` test boots two disposable machines. Both import the
+`env_01_machine` module. Each machine formats a separate empty disk as
+ext4 at `/var/lib/yeti`. Mounts under this path must not propagate to
+other mount namespaces. Do not import this VM module on a live host.
+
+On the base machine, check the Git version and create a commit. Mount
+two OverlayFS views of one read-only base. Run one agent per view.
+Expect a direct write to the base to fail. Check that an edit copies
+the file to one upper directory. Delete a second file in that view.
+The other view and the base must keep both originals. Deny access to
+the other view and the backing paths. Unmount and remove the probe.
+
+Run `yeti list` as an agent without a daemon. Expect exit status 3 and
+the `unavailable` error. This checks the installed CLI and the machine
+prerequisites. It does not replace the service and ownership tests below.
+
+To extend the VM, add a NixOS module to the `imports` list of the
+`extended` node in `nix/env_01_vm.nix`. For example:
+
+```nix
+{ pkgs, ... }:
+{
+  environment.systemPackages = [ pkgs.hello ];
+}
+```
+
+Run the machine check again. Expect `hello` to print `Hello, world!`
+on the extended machine only. Keep the base module unchanged.
+
+## Release contract
 
 - Lock the Nix inputs and Rust toolchain. Record the kernel, Git and Rust
   versions in each test run. Write the CLI, daemon, worktree code and any

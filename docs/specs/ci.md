@@ -1,25 +1,35 @@
 # CI-01: Yeti CI
 
-[Feature map](../feature-map.md) · Planned · [#18](https://github.com/HaasStefan/yeti/issues/18)
+[Feature map](../feature-map.md) · In progress · [#18](https://github.com/HaasStefan/yeti/issues/18)
 
-Start implementation only after [TASK-01](task.md) ([#19](https://github.com/HaasStefan/yeti/issues/19)).
-This proposal extends [distributed execution](task.md#distributed-execution).
-The commands, schema, protocol and checks below do not exist yet.
+This follow-on to [TASK-01](task.md) ([#19](https://github.com/HaasStefan/yeti/issues/19))
+specifies [distributed execution](task.md#distributed-execution). The
+commands and guest checks below are requirements, not verified results.
+`yeti task` remains local and does not read CI settings.
 
 ## Roles and settings
 
 - `yeti ci orchestrate [TASK...]` starts one Rust command-line process
   in a Linux guest. It resolves and validates the full graph once, selects
   the targets and their prerequisites, schedules attempts and owns results.
-  With no targets, run all tasks. With no peers, use the local worker.
+  With no targets, run all tasks. With no listener, do not wait for peers.
+  With no peers, use the local worker. With the cache off and no listener,
+  do not open a network connection or require certificates.
 - `yeti ci worker` connects to the orchestrator from another guest.
   It executes only assigned tasks. It never runs the resolver, schedules
   dependencies or publishes results. The orchestrator hosts the same
   worker in process. It needs no second local service.
+- `yeti ci cache` starts a separate remote cache server. It does not
+  open the Task database or use a checkout.
+- `yeti ci help` and `yeti ci schema` describe commands and settings
+  without starting a run or connecting to a peer.
 
-Validate the committed `.yeti/ci.json` against `ci-v1.schema.json` before
-opening a connection. Publish the schema from this repository with the
-[Task interface](task-runtime.md).
+Dispatch `yeti ci` to [the `yeti-ci` binary](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/main.rs)
+beside the guest CLI. For a worker or orchestrator, validate the regular
+file `.yeti/ci.json` against the [CI schema](/schemas/ci-v1.schema.json)
+before opening a connection.
+Use the project and scheduling limits from the [Task interface](task-runtime.md).
+Only the orchestrator checks task membership after resolving the graph.
 
 ```json
 {
@@ -34,56 +44,110 @@ opening a connection. Publish the schema from this repository with the
 
 This reserves one CPU and 512 MiB for coordination. Only `web:test` can
 retry after worker loss. Only `web:compile` can use the remote cache.
-Require version 1 and positive integer reserves. Both task lists default
-to empty. Reject unknown fields, versions, duplicate or unknown task IDs
-and invalid cache modes. Report the field and expected value.
+Require version 1 and positive integer reserves (`reserveCpu`: 32 bits,
+`reserveMemoryMiB`: 64 bits, both unsigned). Both task lists default
+to empty. Reject unknown fields, versions, duplicate IDs within a list,
+unknown task IDs and invalid cache modes. Report the field and expected
+value. One task can appear in both lists.
 
-The CI runner supplies approved endpoints, trust roots and short-lived
-credentials outside the checkout. Never commit them or pass them to tasks.
+## Runner settings
+
+Provision the same registered repository and full Git commit in each
+guest before launch. Start the orchestrator and worker at the root of a
+ready daemon view as the guest agent (user and group 1001). Use
+`YETI_CI_REPO` for the registered name. Provide settings outside the checkout:
+
+| Runner variable | Value |
+| --- | --- |
+| `YETI_CI_HOME` | Private state directory. Default: `/var/lib/yeti/tasks/1001/.ci`. Append the repository and project names. |
+| `YETI_CI_LISTEN` | Server socket address. Optional for the orchestrator, required for the cache server. |
+| `YETI_CI_ORCHESTRATOR`, `YETI_CI_WORKER_ID` | Worker destination (`https://HOST:PORT`) and unique worker ID. Reserve `local` for the in-process worker. |
+| `YETI_CI_CACHE` | Remote cache `https://HOST:PORT` for the orchestrator when enabled. |
+| `YETI_CI_CACHE_DIR` | Cache server's own absolute storage directory outside the checkout. |
+| `YETI_CI_CA`, `YETI_CI_CERT`, `YETI_CI_KEY` | Paths to the trusted CA, short-lived certificate and private key in PEM format. |
+| `YETI_CI_ALLOWLIST` | Server-only path to the runner's JSON list of authorized peers. |
+
+Never commit credentials or pass connection settings to the resolver or tasks.
+Give the resolver only `PATH=/run/current-system/sw/bin` in the guest.
 Use mutual TLS (client and server certificates) for all remote calls.
 Authorize each call by repository, [Task project](task-runtime.md#settings-and-graph)
-and role. A project name alone grants no access. Keep local views, locks,
-cache and history private to this project in its repository environment.
+and role. Bind worker IDs to verified client identities in the runner's
+allowlist. Verify server names. A project name or digest alone grants no
+access. Keep local views, locks, cache and history private to this project
+in its repository environment.
 Do not expose the Task server, SQLite database or guest observer over gRPC.
+
+Each allowlist entry requires `repo`, `project`, `role` and `sha256`.
+Use the lowercase SHA-256 digest of the leaf certificate's DER bytes.
+For `worker`, require `workerId` and allow only the assigned worker
+calls. For `orchestrator`, omit `workerId` and allow only cache calls
+and cache blob transfers. Within one repository and project, require a
+unique certificate per entry and a unique ID per worker. Allow multiple
+orchestrator certificates. Reject an unlisted certificate or scope.
+
+Provision the root-owned `/etc/yeti/ci-guest-v1` with the image's lowercase
+SHA-256 digest, independent of host name. Compare `image`, `kernel`, `arch`,
+`tools`, `workspace` and `fspy` in `Register.guest_json` with the local
+guest identity. Use `/workspace` and the same pinned tools and probe.
 
 ## Dispatch and leases
 
-Start at the Task engine's `execute_batch` call. Separate one attempt from
-the batch: pass a task, reservation and input references to a worker
-and return measurements, observations and a staged result reference.
-`Execution` alone has no output bytes. `Build::accept` currently reads
-the local root. Validate against an orchestrator-owned private view
-instead. Retain Task's graph checks, evidence index and final publication
-step. Add a checked manifest import and export to the cache. Do not
-serialize a workspace-bound `Hit` or `Pending`.
-
-Use a versioned gRPC service, for example `yeti.ci.v1` with Rust `tonic`,
-`prost` and `rustls`. Assume trusted guests and one live orchestrator.
+Use [gRPC package `yeti.ci.v1`](https://github.com/HaasStefan/yeti/blob/main/packages/ci/proto/ci.proto)
+with `tonic`, `prost` and `rustls` in the
+[transport](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_transport.rs).
+Assume trusted guests and one live orchestrator.
 Reject version or identity mismatches before assignment.
+With a listener, wait at most five seconds for peers. End the wait within
+two seconds of the first registration. Cancel on `SIGINT` or `SIGTERM`.
 
 | Call | Contract |
 | --- | --- |
-| `Work` | Worker opens a bidirectional stream. `Register` advertises worker ID, guest and tool identities, architecture, `fspy`, free CPU, MiB and slots. The orchestrator sends `Assign`, `Renew`, `Cancel` or `Drain`. Workers send `Started`, `Heartbeat` with progress and capacity, or `Stopped`. |
-| `Complete` | Worker submits exit code, CPU time, peak memory, resource failure status and references to evidence and outputs. Return `accepted`, `duplicate`, `stale` or `rejected` with a reason. |
-| `ReadBlob`, `WriteBlob` | Stream bounded chunks separately from control messages. Check length and SHA-256 digest before use. Limit workers to assigned inputs and their own staging area. |
+| `Coordinator.Work` | Bidirectional `WorkerEvent` and `Control` streams. First send `Register` with scope, snapshot, worker ID, guest identity and free CPU, MiB and slots. Then send `Started`, `Heartbeat` with progress and capacity, or `Stopped`. Receive `Assign`, `Renew`, `Cancel` or `Drain`. |
+| `Coordinator.Complete` | Send one `Completion` with exit code, CPU milliseconds, peak KiB, resource failure status and a staged result reference or diagnostic. Return a `Decision`: `accepted`, `duplicate`, `stale` or `rejected`. |
+| `Blobs.ReadBlob` | Send a `BlobRequest`. Receive a stream of `BlobChunk` messages. |
+| `Blobs.WriteBlob` | Stream `BlobChunk` messages. Return the verified `BlobRef`. |
+| `Cache.Find` | Send `FindRequest` with scope and weak fingerprint. Stream matching `CacheRef` records in strong fingerprint order. |
+| `Cache.Commit` | Send one `CacheRef` with scope, weak and strong fingerprints and record reference. Return a `Decision`. Only the orchestrator can use the cache service. |
+
+Scope each blob request by repository and project. Require the attempt key
+for a worker. Limit reads to assigned inputs and writes to that attempt's
+staging area. Repeat the request on each chunk. Start at offset zero and
+require contiguous chunks of at most 64 KiB. Use one empty chunk for an
+empty blob. Verify the exact byte count and lowercase hexadecimal SHA-256
+digest before use. Discard incomplete transfers. Do not serialize Task's
+workspace-bound cache handles.
+
+Limit control messages to 4 MiB. Allow up to 30 seconds and 128 MiB per
+blob. Limit each attempt's inputs and staged results to 4096 distinct
+blobs and 256 MiB per set. Transfer optional `stdout` and `stderr` in
+`Completion`, up to 1 MiB each. Redact them before saving in private
+history. Exclude both streams from summaries and cache records.
 
 Bind each assignment and reply to a unique run ID, graph digest, task ID,
-attempt number, worker ID and lease ID. `Assign` carries the resolved task,
-input manifest, reservation and lease duration. A lease limits the time
-to accept a result. Use the orchestrator's monotonic clock.
+attempt number (starting at 1), worker ID and lease ID. The run key also
+pins the scope, commit and tree. `Assign` carries the resolved Task v1 JSON,
+input manifest, CPU and MiB reservation and lease duration in milliseconds.
+Use [workspace name syntax](cli.md#local-daemon-commands) for run, worker
+and lease IDs. Use a lowercase SHA-256 digest of the canonical graph JSON.
+The stage blob contains Task observations and the final change manifest.
+A lease limits the time to accept a result. Use the orchestrator's
+monotonic clock.
 
 1. Move `blocked` to `ready` only after all predecessors succeed. Reserve
    capacity before `leased`. `Started` moves the attempt to `running`.
-   Renew a current lease on heartbeat, for example every 10 seconds for
-   a 30-second lease. A disconnect alone does not end it.
+   Send the first heartbeat with `Started`. Wait for the first renewal
+   before execution so that `Complete` cannot arrive before `Started`.
+   Renew the 30-second lease on heartbeat every 10 seconds. Report free
+   capacity after active reservations, capped by current guest resources.
+   A disconnect alone does not end the lease.
 2. Validate the staged result. In one serialized decision, recheck the
    live lease and record the winning attempt and digest before releasing
    dependents. Release capacity once on each terminal outcome.
    A repeated identical completion returns `duplicate` with the decision.
    Reject conflicting replies. Never apply a stale result or count it twice.
 3. On cancellation or expiry, revoke first, request stop and discard
-   staging. Exclude unconfirmed capacity
-   until the worker proves the attempt stopped. Expiry does not prove exit.
+   staging. Exclude unconfirmed capacity until the worker proves the
+   attempt stopped. Expiry does not prove exit.
    Requeue only isolated, repeatable work within Task's `maxRetries`.
    Use a fresh attempt, lease and view. Otherwise fail with the unresolved
    IDs. Never retry cancellation, command errors or known partial writes.
@@ -92,7 +156,8 @@ to accept a result. Use the orchestrator's monotonic clock.
 
 ## Placement
 
-Apply [Task reservations](task.md#scheduling) per guest, capped by actual
+The [scheduler](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_schedule.rs)
+applies [Task reservations](task.md#scheduling) per guest, capped by actual
 CPU and memory limits. Subtract the coordinator reserve from local capacity
 first. Enforce `maxParallelism` across the run and each worker's slot limit.
 Do not pool capacity across guests for one task. Enforce each reservation
@@ -103,48 +168,67 @@ Replan on completion, pressure and worker loss. Use comparable local
 history to rank the longest remaining chains first. Prefer the earliest
 predicted finish including transfer, then fewer additional virtual machine
 (VM) minutes, lower retry risk, higher priority and stable task and worker
-IDs. Fill spare local slots, including when peers leave. Drain idle peers
-when no longer needed.
+IDs. Estimate remote input transfer at 100 KiB per millisecond. For
+execution, use the largest of one millisecond, the historical duration
+and the historical CPU time divided by reserved cores, rounded up.
+Count only extra time on a remote VM, not overlap with other tasks on
+that VM. Fill spare local slots, including when peers leave. Drain idle
+peers when no longer needed.
 Report required and available resources if no worker can fit a task.
 Only confirmed resource failures increase retry reservations, not lease loss.
 
 ## Inputs and results
 
-Pin a Git commit and tree. Reject dirty, unborn or unversioned sources.
+The [worker](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_worker.rs)
+pins a Git commit and tree. Reject dirty, unborn or unversioned sources.
+Require a real `.git` directory, file modes `0644` or `0755` and directory
+mode `0755`. Reject extra files even if Git ignores them, links and paths
+deeper than 255 components.
 Use the same committed bytes and modes for resolution and every private
 attempt, including local work. Verify the snapshot digest before execution.
-Use a fresh [ready guest view](task-observation.md#trust-boundary) at
-`/workspace`. Never mount another worker's live checkout.
+Use `yeti create REPO COMMIT NAME` with a fresh name. Verify the returned
+[ready guest view](task-observation.md#trust-boundary) and tree before
+mounting at `/workspace`. Never mount another worker's live checkout.
+Use [daemon removal](cli.md#local-daemon-commands) after the attempt stops.
+Retain unexpected changes. If shutdown is unconfirmed, keep the view
+and report its name for inspection.
 
 Apply accepted predecessor changes once in dependency order, including
-transitive predecessors. Each manifest lists relative paths, file digests,
-sizes, modes, directories and deletions. Reject links, unsafe paths and
-conflicts. Verify all bytes in a hidden view. Expose the complete view
+transitive predecessors. Each JSON manifest lists unique relative paths
+in `changes`. A `file` has a blob reference and mode. A `directory` has
+a mode and no blob. A `delete` has mode zero and no blob. Permit only
+permission bits through `0777`. Reject links, unsafe paths and conflicts.
+Verify all bytes in a hidden view. Expose the complete view
 in one switch or discard it. If a required input is missing, fetch it
 from the orchestrator or stop. Never start from a partial transfer.
 
-The orchestrator reconstructs the assigned view, checks the exit status
+The [orchestrator](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_orchestrator.rs)
+reconstructs the assigned view, checks the exit status
 and verifies the complete `fspy` observations against the inputs before
 writes and the staged changes after replay. Apply the same
 [writer and dependency checks](task.md#file-observation) to hits and
 executions across all workers. Recheck earlier reads as writers appear.
-Keep accepted outputs private to the run until all checks pass. On failure,
-cancel outstanding work and publish nothing.
+Keep accepted outputs private to the run until all checks pass. Publish
+them together under `results/RUN_ID` in the project's private state.
+Leave the initial view unchanged. On failure, cancel outstanding work
+and publish nothing.
 
 ## Remote cache
 
-Only the orchestrator accesses the shared cache. Scope entries by repository,
+Only the orchestrator accesses the
+[shared cache](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_cache.rs).
+Scope entries by repository,
 project and format version. `off` (default) keeps the cache local. Either
 Task warning policy bypasses **all** lookup and publication for the run.
 Keep writer evidence. Exclude secrets, logs, environment values, absolute
 workspace paths and resource history. Share only approved outputs.
 
 - **`pull`**: Try local lookup first. On a miss, `Find(weak)` returns
-  candidate manifests with sorted observations, final listings, policy,
-  output references and fingerprints. Recompute the
-  [strong fingerprint](task.md#local-cache)
-  from current observations after predecessor replay. Require the same
-  guest, task and inherited exception policy. Verify record checksum,
+  candidate references. Fetch the manifest with sorted observations,
+  final listings, policy, output references and fingerprints. Recompute
+  the [strong fingerprint](task.md#local-cache) from current observations
+  after predecessor replay. Require the same guest, task and inherited
+  exception policy before fetching output blobs. Verify the record checksum,
   blobs and replay preconditions before reuse. A changed probe, listing,
   input, tool or policy invalidates the match. Never mix conditional and
   strict results.
@@ -157,26 +241,135 @@ workspace paths and resource history. Share only approved outputs.
   Missing or corrupt candidates are misses. On outage use verified local
   data or rebuild. Report skipped uploads. Never relax authentication.
 
-## Acceptance checks
+## Command results
+
+Return one JSON object with `version: 1`, `ok` and `data` on success.
+Report cache server startup when ready. Report worker `role` and `workerId`
+after drain. The orchestrator returns its summary at run end, not startup.
+On failure, exit nonzero and include `error`, `message`, `action` and
+`retry`. Include the summary in `data` if the run started. Use exit 1
+for `failed`, 2 for `invalid`, 3 for `unavailable`, 4 for `denied` and
+5 for `busy`. Inspect an interrupted run before retrying it.
+
+The summary contains `version`, `runId`, `state`, `snapshot`, `graphDigest`,
+`events`, `attempts`, `elapsedMs`, `criticalChainMs`, `workers`, `warnings`,
+`conditional` and `error`. Include the absolute `output` path on success
+and null on failure. For each worker report `workerId`, `activeMs`,
+`elapsedMs`, `cpuMs` and `peakKiB`. Distinguish these times from VM
+lifetimes. Measure `criticalChainMs` as the longest sum of attempt times
+along a dependency chain. Count retries, cache lookup and verification.
 
 Emit versioned JSON [events](task-runtime.md#records) in sequence order.
-Include worker and lease IDs for attempts, reservations, utilization,
-cache decisions, retries and outcomes. Include a stable error code, cause
-and next action. Keep task streams separate. Verify independently:
+Include worker and lease IDs for assigned attempts. A verified cache
+hit needs no worker or lease. Include a stable error code, cause and
+next action. Emit `resolved` once. Use `registered`, `disconnected`,
+`assigned`, `started`, `cache`, `completed`, `expired`, `retry`, `cancel`
+and `finished`.
+Use `sample` and `resourceFailure` for measured use and confirmed limits.
+Report the cache decision (`hit`, `miss` or `bypass`) and source (`local`,
+`remote` or null).
 
+## Acceptance checks
+
+- [Command tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_cli.rs):
+  `ci_01_cli_offline_discovery`, `ci_01_cli_requires_regular_settings_before_network`
+  and `ci_01_cli_local_mode_needs_a_guest_not_tls` check discovery, early
+  rejection and local-only startup.
+- [Contract tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_contract.rs):
+  run `cargo test --locked -p yeti-ci --test ci_01_contract` with Rust 1.87
+  and the current toolchain. Expect `ci_01_contract_settings_reject_unapproved_inputs`,
+  `ci_01_contract_assignment_checks_scope_and_identity`,
+  `ci_01_contract_stage_requires_observed_safe_outputs`,
+  `ci_01_contract_completion_checks_streams_and_stage` and
+  `ci_01_contract_blob_stream_rejects_switches_gaps_and_corruption` to pass
+  without a system protobuf compiler.
+- [Task peer tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_01_peers.rs):
+  `ci_01_guest_identity_scopes_transitive_keys` and
+  `ci_01_peer_evidence_rechecks_late_writers` check guest fingerprints
+  and cross-worker evidence.
+- [Resolver tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_03_graph.rs):
+  `ci_01_resolver_receives_only_guest_prefixed_path` and
+  `ci_01_resolver_hides_output_and_validation_diagnostics` check that
+  the resolver cannot inherit runner variables or publish private logs.
+- [Cache transfer tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_05_cache_ci.rs):
+  `ci_01_cache_manifest_roundtrip`, `ci_01_cache_rejects_changed_inputs_and_policy`
+  and `ci_01_cache_rejects_corrupt_transfers_and_invalid_evidence` check
+  portable records separately from the network.
+  `ci_01_predecessor_delta_is_exact_and_reversible` and
+  `ci_01_publishes_only_verified_final_views` check replay and publication.
+- [Worker transfer tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_transfer.rs):
+  `ci_01_transfer_pins_raw_bytes_index_modes_and_ignored_inputs`,
+  `ci_01_transfer_rechecks_preimages_outputs_and_rolls_back`,
+  `ci_01_transfer_publishes_complete_results_once` and
+  `ci_01_transfer_rejects_links_escapes_and_overlapping_writers` check
+  the source, inputs and output view. The
+  [cleanup test](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_worker/source.rs)
+  `ci_01_cleanup_restores_only_unchanged_attempt_outputs` checks that
+  cleanup preserves later edits.
+- [Orchestrator tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_orchestrator.rs):
+  `ci_01_orchestrator_resolves_full_graph_before_selection`,
+  `ci_01_orchestrator_transfers_only_complete_predecessors` and
+  `ci_01_orchestrator_times_retry_chains` check graph identity, input
+  selection and critical chain timing.
+- [Placement tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_placement.rs):
+  `ci_01_placement_critical_path_and_spare_capacity`,
+  `ci_01_placement_transfer_time_and_pressure` and
+  `ci_01_placement_rejects_incompatible_or_pooled_capacity` check
+  scheduling decisions separately from VM timings.
+  `ci_01_placement_budget_matrix` checks repeated completions and 256
+  combinations of CPU, memory, slots and parallelism.
+- [Lease tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_worker_loss.rs):
+  `ci_01_worker_loss_reassignment`, `ci_01_worker_loss_revocation` and
+  `ci_01_worker_loss_retry_policy` check expiry, cancellation and retries.
+  Inject a late result after reassignment, a duplicate winner and a
+  conflicting reply. Require `stale`, `duplicate` and `rejected`.
+- [Transport tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_transport.rs):
+  `ci_01_identity_binds_guest_scope_and_certificate`,
+  `ci_01_identity_rejects_ambiguous_worker_grants` and
+  `ci_01_worker_loss_stops_unrenewed_and_disconnected_attempts` check
+  peer identity, grants and timeouts.
+  `ci_01_transfer_scopes_staging_and_rejects_partial_blobs` and
+  `ci_01_transfer_worker_reports_lost_input_before_execution_and_drains`
+  check interrupted transfers and missing inputs.
+- [Remote cache tests](https://github.com/HaasStefan/yeti/blob/main/packages/ci/tests/ci_01_cache_sync.rs):
+  `ci_01_cache_sync_verified_replay_and_offline_local_hit`,
+  `ci_01_cache_atomic_winner_and_sorted_candidates`,
+  `ci_01_cache_rejects_partial_and_mismatched_records` and
+  `ci_01_cache_requires_orchestrator_scope_and_shareable_policy` check
+  publication, access and recovery.
+
+### Guest checks
+
+Run `nix build --no-update-lock-file --no-link -L .#ci_01_vm` on a Linux
+KVM builder. The [VM driver](https://github.com/HaasStefan/yeti/blob/main/nix/ci_01_vm.py)
+runs one guest, then three guests with the same pinned receipt graph.
+See the [workflow and fixtures](../feature-map.md#yeti-ci). These checks
+are pending.
+
+- `ci_01_identity`: Check the pinned image, tools, repository and commit.
+  Check that a local-only run needs no listener or certificates.
 - `ci_01_placement`: Compare cold runs of one pinned graph with the
   orchestrator alone and with two peers. Require one resolution, local
   work, identical outputs and test results, correct ordering and no budget
   overruns. Compare elapsed time, longest timed dependency chain and total
-  VM minutes from VM lifetimes, including idle time. Count the orchestrator
-  once.
-- `ci_01_worker_loss`: Drop heartbeats, reassign and deliver the old result
-  late. Repeat the winner's reply. Require one acceptance, one publication
-  and a diagnostic for the lost attempt. Repeat with retries disabled.
+  VM minutes from boot through shutdown, including idle time. Count the
+  orchestrator once.
+- `ci_01_authorization`: Reject an unlisted worker, a different commit
+  and a mismatched guest image. Check that the local worker completes
+  the graph without these peers.
+- `ci_01_worker_loss`: Suspend a worker through expiry. Resume it after
+  reassignment. Require one successful result, one publication and a
+  diagnostic for the lost attempt. Disable reassignment and repeat.
   Expect failure and no dependent start.
-- `ci_01_transfer`: Interrupt predecessor transfer and send inconsistent
-  writer evidence separately. Expect no partial view or publication.
-- `ci_01_cache_sync`: Push, then pull into a clean project view. Verify
-  skipped execution. Change an observed input, corrupt a blob and disconnect
-  the cache separately. Compare each rebuild with a clean control. Reject
-  cross-project access and verify warning mode makes no cache calls.
+- `ci_01_cancellation`: Interrupt the orchestrator during remote work.
+  Require no retry or publication, empty task control groups and no
+  remaining attempt views.
+- `ci_01_transfer`: Require a remote task to consume a 160 KiB predecessor
+  output across several chunks. Test a double write to `disputed`
+  separately. Expect no dependent start or publication on failure.
+- `ci_01_cache_sync`: Push, then pull into fresh local state. Require
+  remote hits without assignments. Truncate the payload blob and expect
+  only its producer to rebuild and repair it. Change one input and check
+  the affected chain. Deny a different project. Verify warning mode
+  bypasses the cache. Stop the cache server and compare the offline
+  rebuild with the cold result.

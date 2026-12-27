@@ -1,4 +1,4 @@
-{ machine, service, taskTests }:
+{ machine, service, taskTests, source, revision }:
 {
   name = "task_07_vm";
   requiredFeatures.kvm = true;
@@ -22,13 +22,18 @@
     };
     users.groups.alice.gid = 1001;
     users.users.alice.group = "alice";
-    environment.systemPackages = [ taskTests pkgs.curl pkgs.python3 pkgs.rustc ];
+    environment.systemPackages = [ taskTests pkgs.curl pkgs.python3 pkgs.rustc pkgs.rustfmt ];
+    environment.etc."fact_02_revision".text = if revision == null then "unavailable" else revision;
     environment.etc."task_04.py".source = ./task_04_guest.py;
     environment.etc."task_07".source = pkgs.callPackage ../tests/task/fixtures.nix { };
     services.yeti = {
       enable = true;
       repositories.demo = {
         path = "/var/lib/repos/demo";
+        uids = [ 1001 ];
+      };
+      repositories.yeti = {
+        path = "/var/lib/repos/yeti";
         uids = [ 1001 ];
       };
     };
@@ -47,6 +52,15 @@
         echo "Task integration" > README
         git add README
         git -c user.name=Operator -c user.email=operator@example.org commit -m base
+
+        test ! -e ${source}/.git
+        install -d -m 0700 /var/lib/repos/yeti
+        cd /var/lib/repos/yeti
+        cp -r ${source}/. .
+        chmod 0700 .
+        git init -b main
+        git add -f -- .
+        git -c user.name=Operator -c user.email=operator@example.org commit -qm "FACT-02 guest snapshot"
       '';
     };
   };

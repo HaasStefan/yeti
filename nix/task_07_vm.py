@@ -25,9 +25,10 @@ def task(path: str, args: str, error: str | None = None) -> dict:
     return reply["data"]
 
 
-def worktree(name: str) -> str:
-    reply = json.loads(inside("/", f"yeti create demo main {name}"))
+def worktree(name: str, repo: str = "demo") -> str:
+    reply = json.loads(inside("/", f"yeti create {repo} main {name}"))
     assert reply["ok"] and reply["data"]["state"] == "ready", reply
+    assert reply["data"]["repo"] == repo, reply
     path = reply["data"]["path"]
     assert re.fullmatch(r"/var/lib/yeti/views/[0-9a-f-]+/view", path), path
     return path
@@ -39,6 +40,23 @@ def run(path: str, decision: str, flags: str = "") -> str:
     attempts = result["attempts"]
     assert len(attempts) == 2 and {a["taskId"] for a in attempts} == {"build", "test"}, result
     assert all(a["state"] == "succeeded" and a["cache"] == decision for a in attempts), result
+    return result["runId"]
+
+
+def repository_check(path: str, phase: str, formatting: str, dashboard: str) -> str:
+    result = task(path, "run")
+    assert result["state"] == "succeeded" and not result["warnings"], result
+    attempts = result["attempts"]
+    decisions = {a["taskId"]: a["cache"] for a in attempts}
+    expected = {"rust:fmt": formatting, "dashboard:test": dashboard}
+    assert len(attempts) == 2 and decisions == expected, attempts
+    for attempt in attempts:
+        assert attempt["state"] == "succeeded" and attempt["attempt"] == 1, attempt
+        if attempt["cache"] == "hit":
+            assert attempt["exitCode"] is None and attempt["cpuMs"] == attempt["peakKiB"] == 0
+        else:
+            assert attempt["exitCode"] == 0 and attempt["peakKiB"] > 0, attempt
+    print(f"FACT-02 {phase} run={result['runId']} checks={decisions}")
     return result["runId"]
 
 
@@ -333,6 +351,54 @@ with subtest("task_05_cache_clear"):
     assert task(first, f"inspect {cold}") == detail
     inside(first, "rm artifact")
     run(first, "miss")
+
+with subtest("fact_02_yeti_self_test"):
+    source = "/var/lib/repos/yeti"
+    revision = machine.succeed("cat /etc/fact_02_revision").strip()
+    snapshot = machine.succeed(f"git -C {source} rev-parse HEAD").strip()
+    assert revision == "unavailable" or re.fullmatch("[0-9a-f]{40}", revision), revision
+    assert re.fullmatch("[0-9a-f]{40}", snapshot), snapshot
+    print(f"FACT-02 flake revision={revision} guest snapshot={snapshot}")
+    original = worktree("self-cold", "yeti")
+    edited = worktree("self-warm", "yeti")
+    assert original != edited
+    status = "git status --porcelain --ignored --untracked-files=all"
+    for view in (original, edited):
+        assert inside(view, "git rev-parse HEAD").strip() == snapshot
+        assert not inside(view, status)
+    checks = task(original, "graph")["tasks"]
+    assert {t["id"]: t["kind"] for t in checks} == {"rust:fmt": "lint", "dashboard:test": "test"}
+    assert not task(original, "history")["runs"]
+    initial = repository_check(original, "cold", "miss", "miss")
+    logs = task(original, f"logs {initial}")["logs"]
+    tap = next(log["stdout"] for log in logs if log["taskId"] == "dashboard:test")
+    for case in ("task_02_workers", "task_02_log_groups", "task_02_theme"):
+        assert re.search(rf"^ok \d+ - {case}\b", tap, re.MULTILINE), case
+    replay_id = repository_check(edited, "second worktree", "hit", "hit")
+    replay_logs = task(edited, f"logs {replay_id}")["logs"]
+    assert len(replay_logs) == 2 and not any(log["stdout"] or log["stderr"] for log in replay_logs)
+    rust = "packages/task/src/lib.rs"
+    inside(edited, f"printf '\\npub fn fact_02_probe() {{}}\\n' >> {rust}")
+    repository_check(edited, "valid edit", "miss", "hit")
+    inside(edited, f"git restore -- {rust}; printf '\\npub fn fact_02_probe( ){{}}\\n' >> {rust}")
+    rejected = task(edited, "run", "failed")
+    assert "rust:fmt" in rejected["message"], rejected
+    failed_run = task(edited, "history --limit 1")["runs"][0]
+    assert failed_run["state"] == "failed" and failed_run["revision"] == snapshot, failed_run
+    failed_id = failed_run["id"]
+    attempts = task(edited, f"inspect {failed_id}")["attempts"]
+    (failure,) = [a for a in attempts if a["taskId"] == "rust:fmt"]
+    assert failure["state"] == "failed" and failure["cache"] == "miss" and failure["exitCode"] == 1
+    logs = task(edited, f"logs {failed_id}")["logs"]
+    diff = next(log for log in logs if log["taskId"] == "rust:fmt")
+    assert re.search(rf"Diff in .*{re.escape(rust)}:", diff["stdout"] + diff["stderr"])
+    print(f"FACT-02 expected rust:fmt failure: {rust} exit=1 run={failed_id}")
+    assert inside(edited, status).strip() == f"M {rust}"
+    assert not inside(original, status)
+    assert inside(original, "git rev-parse HEAD").strip() == snapshot
+    assert not machine.succeed(f"cd {source} && {status}")
+    assert machine.succeed(f"git -C {source} rev-parse HEAD").strip() == snapshot
+    machine.succeed(f"diff -qr --exclude=.git {source} /var/lib/yeti/bases/yeti/{snapshot}/tree")
 
 with subtest("task_07_polyglot"):
     machine.succeed("install -d -m 0700 -o alice -g alice /var/lib/yeti/task-check")

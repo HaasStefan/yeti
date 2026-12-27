@@ -41,6 +41,8 @@
             import ./nix/task_07_vm.nix {
               inherit machine service;
               inherit (yeti) taskTests;
+              source = self.outPath;
+              revision = self.rev or null;
             }
           );
         }

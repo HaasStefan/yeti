@@ -51,9 +51,11 @@ jobs:
             echo "::error::The Task guest needs read and write access to /dev/kvm."
             exit 1
           }
-          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           nix --version
           nix flake metadata --no-update-lock-file
+          nix flake metadata --no-update-lock-file --json |
+            jq -e --arg head "$GITHUB_SHA" '.revision == $head'
           df -h .
-      - name: Build the probe and run Task in the guest
+      - name: Run Yeti's rust:fmt and dashboard:test through Yeti Task and check guest fixtures
         run: nix build --no-update-lock-file --no-link -L .#task_07_vm

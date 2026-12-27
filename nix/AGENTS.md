@@ -27,6 +27,11 @@ Follow the [root instructions](../AGENTS.md). Read
   on a Linux KVM builder. Check `task_07_vm.py` for guest failures.
   To request both jobs before a pull request, put `[task-check]` in
   the head commit message of the branch push.
+- For [FACT-02](../docs/specs/factory.md#fact-02-repository-checks),
+  use the Git flake source in `task_07_vm.nix`. Keep the checkout
+  revision separate from the new guest commit. Check the
+  `fact_02_yeti_self_test` log in `.#task_07_vm` for the cold run,
+  replay, selective rerun and expected formatting failure.
 - Run the [PERF-01 comparisons](../docs/specs/storage.md#automatic-runs)
   separately. `perf_01.nix` uses `perf_01_vm.py` for each trial.
 - Run `nix flake check --no-update-lock-file -L` on a Linux KVM builder.

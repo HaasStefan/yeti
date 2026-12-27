@@ -111,11 +111,8 @@ for that address and port if local storage is available.
 prints a guest-only URL. For host access, use
 [`yeti dashboard`](specs/task-api.md#guest-forwarding), not `yeti exec`.
 
-The dashboard has three tabs: **Waterfall**, **Workers** and **Logs**.
-In **Waterfall**, select `show` and choose
-[**Dependencies**](specs/task-insights.md#graph-inspector). Expect one
-edge from `count` to `show`. Each node shows the name, state and duration
-as text. Choose **Back** to return to the same point in the run.
+In **Waterfall**, select `show` to inspect its duration and cache
+decision. Compare its first run with the replay in `check`.
 
 Open [**Logs**](specs/task-insights.md#logs) for plain text output
 grouped by task and attempt. In the first run, look for the line count
@@ -126,13 +123,14 @@ Choose **All tasks** to return to all matching tasks.
 
 ### Read the timeline
 
-Each bar represents one attempt. Select it to read its logs. A
-[curve](specs/task-insights.md#retries) links the outlined failure
-to its solid retry. Hover over or focus either bar to highlight
-both without changing your selection.
+Each bar represents one attempt. Its label stays centered on the
+full bar, even if the label scrolls out of view. Select the bar to
+read its logs. A [curve](specs/task-insights.md#retries) links the
+outlined failure to its solid retry. Hover over or focus either bar
+to highlight both without changing your selection.
 
 The task's [declared `kind`](specs/task-insights.md#filters-and-colors)
-sets its color in both waterfalls, the graph and the inspector. Custom
+sets its color in both waterfalls and the inspector. Custom
 kinds such as `report` keep their color across runs. A missing kind is
 neutral. Failures and retries keep the task color. Cache replay is
 solid very light gray. Filter by `kind:build` to see only `count`.
@@ -141,10 +139,23 @@ Switch to [**Workers**](specs/task-insights.md#workers) to see which
 tasks ran together. Four concurrent `lint` tasks occupy four lanes
 with the same color. A lane is not a CPU or thread.
 
-Drag across the [overview](specs/task-insights.md#waterfall-controls)
-to zoom. Drag an end to resize or the middle to pan. Choose **Reset**
-for the full run. Move the cursor or focus the time axis and use the
-arrow keys to inspect active attempts and readings at the same time.
+### Focus a time range
+
+Click a CPU or memory point to inspect it. Drag across either chart to
+[focus a range](specs/task-insights.md#focus-a-time-range). Release to
+zoom and show matching rows, even from other pages. Filters and worker
+numbers stay the same. On the time axis, press Enter, move with the
+arrow keys, then press Enter again.
+
+To [pan](specs/task-insights.md#pan-a-zoomed-waterfall), drag a bar
+or an empty part of a row. Drag left for later times or right for
+earlier times. The overview and charts move together. In focus mode,
+the rows update on release. Escape cancels. A click still selects a bar.
+
+Drag again on a chart to narrow the range or resize it in the overview.
+The charts stay visible even when no tasks match. **Reset** restores
+the full run and your row position. **Logs** keeps the task filters
+but does not use the selected time range.
 
 Scroll the rows to see more tasks. The [charts](specs/task-insights.md#resource-charts)
 and overview stay below the list. The charts show CPU use in cores

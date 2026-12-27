@@ -269,7 +269,7 @@ polyglot repositories that build both native code and JavaScript. Pin
 tools and dependencies. Run each build and its tests in the guest.
 
 - Add only the `ts` tag to `web:compile`. Filter by that tag in both
-  waterfalls and the graph. Expect a match only in the new run. With
+  waterfalls and **Logs**. Expect a match only in the new run. With
   the same inputs and resource history, expect unchanged cache keys,
   scheduling decisions and task type color.
 - Compare a clean run without cache reuse with a cold run, a repeat run

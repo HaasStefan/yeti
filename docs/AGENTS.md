@@ -35,6 +35,6 @@ narrow screens. Prefer compact developer controls with clear labels,
 consistent spacing and visible focus. Check that both small [line charts](specs/task-insights.md#resource-charts)
 align with the compact waterfall rows. Verify CPU in cores and current
 memory in MiB after an attempt ends. Check gaps and overlapping attempts.
-Compare the same run across views. Check [graph nodes](specs/task-insights.md#graph-inspector)
-for text only: name, state and duration. No type icons, status pictograms
-or emoji. Check that subtle color accents never replace labels.
+Compare the same run across views. Check [task labels](specs/task-insights.md#task-labels)
+in both waterfalls, the inspector and logs. Verify that captions stay
+centered on the full bar and accessible names survive clipping.

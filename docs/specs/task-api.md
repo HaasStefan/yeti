@@ -71,9 +71,9 @@ rows when an end time becomes known. Deltas include those changes.
 
 ## Graph
 
-The dashboard uses this endpoint for both waterfalls, matching tasks
-in **Logs** and the selected task's [Dependencies](task-insights.md#graph-inspector).
-Read command output through the [log endpoint](#history).
+The dashboard uses this endpoint to filter and page tasks in both
+waterfalls and **Logs**. Read command output through the [log endpoint](#history).
+The Rust API also supports graph traversal for programmatic clients.
 
 Send a full query to `POST /api/graph`. For example:
 
@@ -135,7 +135,7 @@ For [waterfall focus](task-insights.md#focus-a-time-range), add
 `"timeRange":{"startMs":2000,"endMs":4000}` inside `query`. This
 selects tasks with an attempt that overlaps the interval from 2 seconds
 up to but not including 4 seconds. Omit `timeRange` for the full run.
-Do not send it for **Logs** or **Dependencies**.
+Omit it for **Logs**.
 
 Require both fields as nonnegative integer milliseconds from run start.
 Reject `null`, extra fields and an end at or before the start. Correct

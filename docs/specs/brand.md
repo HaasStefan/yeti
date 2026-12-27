@@ -94,8 +94,8 @@ themes on a phone and a desktop.
 6. Check the [feature map](../feature-map.md), code samples, navigation
    and search results. Expect neutral surfaces and readable text.
 7. Open the [local dashboard](../task.md#open-the-dashboard) on wide and
-   narrow screens. Check task kinds in both waterfalls, the inspector
-   and **Dependencies**. Expect consistent colors and readable outcomes
+   narrow screens. Check task kinds in both waterfalls and the inspector.
+   Expect consistent colors and readable outcomes
    in grayscale. Check the [task labels](task-insights.md#task-labels)
    and fixed charts with a long list in both themes.
 8. Move the pointer over links and buttons. Use Tab to move between

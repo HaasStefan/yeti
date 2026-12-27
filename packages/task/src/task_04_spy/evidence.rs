@@ -14,6 +14,10 @@ use crate::task_05_cache::observe;
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(super) enum Reply {
+    Stopped {
+        version: u32,
+        stopped: bool,
+    },
     Error {
         version: u32,
         error: String,
@@ -53,9 +57,16 @@ pub(super) struct Snapshot(BTreeMap<String, BTreeMap<Access, Observation>>);
 
 impl Snapshot {
     pub fn capture(root: &Path) -> Result<Self> {
+        Self::capture_until(root, &|| false)?.context("unexpected task cancellation")
+    }
+
+    pub fn capture_until(root: &Path, cancelled: &dyn Fn() -> bool) -> Result<Option<Self>> {
         let mut snapshot = Self::default();
         let mut pending = vec![".".to_owned()];
         while let Some(path) = pending.pop() {
+            if cancelled() {
+                return Ok(None);
+            }
             let abs = root.join(&path);
             let meta = abs.symlink_metadata()?;
             ensure!(
@@ -89,10 +100,27 @@ impl Snapshot {
                     .insert(kind, input);
             }
         }
-        Ok(snapshot)
+        Ok(Some(snapshot))
     }
 
-    pub fn finish(&self, root: &Path, reply: Reply) -> Result<Execution> {
+    pub fn complete(
+        &self,
+        root: &Path,
+        reply: Reply,
+        stop_requested: bool,
+    ) -> Result<Option<Execution>> {
+        if let Reply::Stopped { version, stopped } = reply {
+            ensure!(
+                stop_requested && version == 2 && stopped,
+                "unconfirmed task cancellation"
+            );
+            return Ok(None);
+        }
+        let result = self.finish(root, reply)?;
+        Ok((!stop_requested).then_some(result))
+    }
+
+    fn finish(&self, root: &Path, reply: Reply) -> Result<Execution> {
         let Reply::Success {
             version,
             exit_code,
@@ -249,6 +277,28 @@ mod tests {
             "confirmed":confirmed, "operations":ops
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn task_04_only_acknowledged_cancellation_discards_execution() -> Result<()> {
+        let root = Path::new(".");
+        let before = Snapshot::default();
+        let stop = |version, stopped| Reply::Stopped { version, stopped };
+        assert!(before.complete(root, stop(2, true), true)?.is_none());
+        assert!(before.complete(root, stop(2, true), false).is_err());
+        assert!(before.complete(root, stop(1, true), true).is_err());
+        assert!(before.complete(root, stop(2, false), true).is_err());
+        assert!(before.complete(root, reply(json!([]), 1), true)?.is_none());
+        assert!(before.complete(root, reply(json!([]), 0), true).is_err());
+        assert!(before.complete(root, reply(json!([]), 1), false)?.is_some());
+        assert!(serde_json::from_slice::<Reply>(b"").is_err());
+        assert!(
+            serde_json::from_value::<Reply>(json!({
+                "version": 2, "stopped": true, "operations": [["output","write"]]
+            }))
+            .is_err()
+        );
+        Ok(())
     }
 
     #[test]

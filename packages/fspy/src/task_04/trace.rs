@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use super::audit::Audit;
+use super::control::Control;
 use super::guest::{Child, denied_errno};
 use super::limits::Group;
 use super::operations::{Operation, WATCH, check_tgkill, permit};
@@ -173,12 +174,21 @@ fn capture(file: File) -> thread::JoinHandle<io::Result<Vec<u8>>> {
     })
 }
 
-pub(super) fn run(child: Child, group: &Group, audit: Audit, request: &Request) -> Result<Value> {
+pub(super) fn run(
+    child: Child,
+    group: &Group,
+    audit: Audit,
+    request: &Request,
+    control: Control<'_>,
+) -> Result<Option<Value>> {
     let stdout = capture(child.stdout);
     let stderr = capture(child.stderr);
     prepare(child.pid, group)?;
-    let ((exit, record), sample_origin_ns, samples) =
-        group.measure(|| supervise(child.pid, audit))?;
+    let Some(((exit, record), sample_origin_ns, samples)) =
+        control.guard(group, || group.measure(|| supervise(child.pid, audit)))?
+    else {
+        return Ok(None);
+    };
     let cpu_ms = samples
         .last()
         .context("missing final CPU measurement")?
@@ -197,11 +207,11 @@ pub(super) fn run(child: Child, group: &Group, audit: Audit, request: &Request) 
         }
         Ok(text)
     };
-    Ok(json!({
+    Ok(Some(json!({
         "version": 1, "exit_code": if oom {137} else {exit},
         "stdout": text(stdout)?, "stderr": text(stderr)?,
         "cpu_ms": cpu_ms, "peak_kib": peak_kib, "resource_failure": oom,
         "sample_origin_ns":sample_origin_ns, "samples":samples,
         "confirmed": record.confirmed, "operations": record.operations,
-    }))
+    })))
 }

@@ -1,4 +1,5 @@
 mod audit;
+mod control;
 mod guest;
 mod limits;
 mod operations;
@@ -6,7 +7,7 @@ mod trace;
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, Permissions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -68,7 +69,6 @@ fn authorize(stream: &UnixStream) -> Result<()> {
 
 impl Request {
     fn validate(&self) -> Result<()> {
-        ensure!(self.version == 1, "unknown fspy request version");
         ensure!(
             self.view.len() == 36
                 && self
@@ -130,30 +130,32 @@ impl Request {
     }
 }
 
-fn run(mut stream: &UnixStream, base: &Path) -> Result<Value> {
+fn run(stream: &UnixStream, base: &Path) -> Result<Option<Value>> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-    let mut bytes = Vec::new();
-    Read::by_ref(&mut stream)
-        .take(MAX_REQUEST as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= MAX_REQUEST, "fspy request exceeds limit");
-    let request: Request = serde_json::from_slice(&bytes).context("invalid fspy request")?;
+    let (request, control) = control::receive(stream)?;
     request.validate()?;
     let root = request.ready().context("select an owned ready view")?;
+    if control.stopped()? {
+        return Ok(None);
+    }
     let group = limits::Group::new(base, &request).context("cannot enforce task cgroup")?;
     guest::isolate(&root).context("cannot isolate workspace")?;
     request.ready().context("workspace no longer ready")?;
     let audit = audit::Audit::attach(group.id()?).context("cannot attach required Aya probe")?;
+    if control.stopped()? {
+        return Ok(None);
+    }
     let child = guest::start(&request)?;
-    let result = trace::run(child, &group, audit, &request)?;
+    let result = trace::run(child, &group, audit, &request, control)?;
     request.ready().context("workspace no longer ready")?;
     Ok(result)
 }
 
 fn handle(mut stream: UnixStream, base: &Path) -> Result<()> {
     let reply = match run(&stream, base) {
-        Ok(value) => value,
+        Ok(Some(value)) => value,
+        Ok(None) => json!({"version":2,"stopped":true}),
         Err(error) => json!({"version":1, "error":error.to_string()}),
     };
     let data = serde_json::to_vec(&reply)?;

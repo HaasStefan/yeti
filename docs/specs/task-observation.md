@@ -36,6 +36,29 @@ Programs can fall back to observed synchronous file calls. A private
 Unix socket pair can carry data between a task and its descendants.
 It cannot connect to another process or service.
 
+## CI-01 attempt cancellation
+
+This extension supports [worker leases](ci.md#dispatch-and-leases).
+It needs separate guest verification. The worker owns the lease clock.
+It requests cancellation on revocation or expiry. A remote control
+stream disconnect alone does not cancel a live lease.
+
+Keep the ordinary version 1 request and reply unchanged. Read its JSON
+request up to the write half-close. For a cancellable request, send a
+zero byte, a four-byte big-endian length and one bounded version 2 JSON
+request on the same authenticated local socket. Keep the write half
+open. Its closure or loss of this local connection stops only this
+request. Accept no further commands, target IDs, paths or signals.
+
+Check for cancellation before launch. After launch, stop the complete
+attempt cgroup, reap traced descendants and verify that `cgroup.events`
+reports `populated 0`. Only then acknowledge the stop. A cancellation
+before launch needs no cgroup. Cancellation returns no execution,
+outputs or reusable evidence. If normal completion wins the race, the
+worker must still discard its result after revocation. A lost reply
+or unverified exit does not prove that capacity is free. Discard the
+attempt view and never publish its partial writes.
+
 ## Evidence
 
 Use Linux child tracing from the first command through the last descendant.
@@ -135,6 +158,15 @@ Run [task_04_concurrent_independent_writers_recheck_inputs](https://github.com/H
 Start two independent tasks that read separate inputs and write separate
 outputs at the same time. Change one input and remove both outputs.
 Expect a miss for the changed task and a hit for the other.
+
+Run `task_04_cancel_waits_for_guest_descendants` and
+`task_04_control_disconnect_stops_only_its_request` with the same
+[guest tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_04_spy.rs).
+Cancel after a child starts. Check that it cannot complete a delayed
+write and that the worker receives no execution. Drop the local
+connection on another attempt. Check that an independent command
+can still finish. The CI-01 cancellation checks are not covered by
+the earlier KVM result.
 
 ### Additional acceptance cases
 

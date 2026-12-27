@@ -63,3 +63,24 @@ impl Batch {
 pub fn execute(root: &Path, task: &Task, cpu: u32, memory_mib: u64) -> Result<Execution> {
     capture(root)?.execute(task, cpu, memory_mib)
 }
+
+pub fn execute_cancellable(
+    root: &Path,
+    task: &Task,
+    cpu: u32,
+    memory_mib: u64,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Option<Execution>> {
+    if cancelled() {
+        return Ok(None);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        guest::execute_cancellable(root, task, cpu, memory_mib, cancelled)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (root, task, cpu, memory_mib);
+        anyhow::bail!("TASK-04 requires the dedicated Linux guest; use yeti exec")
+    }
+}

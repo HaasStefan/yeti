@@ -497,6 +497,7 @@ with subtest("ci_01_cache_sync"):
         dict(tls, LISTEN="0.0.0.0:9444", ALLOWLIST=f"{runtime}/cache.json", CACHE_DIR=cache_dir),
     )
     beta.wait_for_open_port(9444, addr="127.0.0.1", timeout=timeout)
+    beta.wait_until_succeeds(agent(f"test -s {runtime}/cache.reply"), timeout=timeout)
     startup = json.loads(user(beta, f"cat {runtime}/cache.reply"))
     assert startup["ok"] and startup["data"]["role"] == "cache", startup
     snapshot = begin("push", "sync", peers, cache=True)

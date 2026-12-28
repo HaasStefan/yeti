@@ -254,7 +254,7 @@ with subtest("task_04_unrelated_view_retirement"):
     active, unused = worktree("observer-active"), worktree("observer-unused")
     assert active != unused
     for view in (active, unused):
-        assert not inside(view, "git status --porcelain")
+        assert not inside(view, "git --no-optional-locks status --porcelain")
     hold = r"""
     export default ({ graph, task }) => graph([
       task({id: "hold", cpu: 1, memoryMiB: 128, command: ["bash", "-ec", `
@@ -291,11 +291,14 @@ with subtest("task_04_unrelated_view_retirement"):
             "ok": True,
             "data": {"name": "observer-unused", "retained_path": None},
         }, removed
-        machine.succeed(f"test ! -e {unused}", observing)
+        machine.succeed(f"test ! -e {unused}")
         inside(active, "test ! -e finished")
-        assert json.loads(inside("/", "yeti inspect observer-active"))["data"]["state"] == "ready"
+        views = {row["name"]: row for row in json.loads(inside("/", "yeti list"))["data"]}
+        assert "observer-unused" not in views
+        assert views["observer-active"]["state"] == "ready"
+        assert views["observer-active"]["path"] == active
     finally:
-        inside("/", f"kill -USR1 {pid}")
+        machine.succeed(observing, agent(f"kill -USR1 {pid}"))
     machine.wait_until_succeeds("test -s /home/alice/observer-hold.json", timeout=ready_timeout)
     observed = json.loads(inside("/", "cat /home/alice/observer-hold.json"))
     assert observed["ok"] and observed["data"]["state"] == "succeeded", observed

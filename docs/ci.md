@@ -3,9 +3,10 @@
 The orchestrator resolves the [Task graph](task.md#define-two-tasks),
 runs tasks locally or assigns them to workers, and checks the results.
 
-**In progress.** The [CI guest checks](specs/ci.md#guest-checks) are
-pending. The examples below describe expected results. `yeti task`
-stays local and does not read CI settings.
+All seven [guest checks](specs/ci.md#guest-results) passed on this
+branch at `56c5645`. They used a receipt build in isolated NixOS
+guests, not a production deployment. The example below uses a smaller
+graph. `yeti task` stays local and does not read CI settings.
 
 ## Run in one guest
 

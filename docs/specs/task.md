@@ -1,11 +1,11 @@
 # TASK-01: Yeti Task
 
-[Feature map](../feature-map.md) · Implemented · [#19](https://github.com/HaasStefan/yeti/issues/19)
+[Feature map](../feature-map.md) · Implemented · [#19](https://github.com/HaasStefan/yeti/issues/19) · [Merged in #44](https://github.com/HaasStefan/yeti/pull/44)
 
 This specification defines the local engine. See the [Task guide](../task.md)
 for commands and the [v1 interface](task-runtime.md) for settings and
-records. The [scheduler and guest checks](../feature-map.md#yeti-task)
-passed on test merge `ebb47dc`. They cover the bounded scheduler model,
+records. The [Task checks](https://github.com/HaasStefan/yeti/actions/runs/52174691230)
+passed independently at `56c5645`. They cover the bounded scheduler model,
 pinned fixtures and [Yeti's repository checks](factory.md#fact-02-repository-checks),
 not every acceptance case below. [Yeti CI](ci.md) is separate.
 
@@ -245,8 +245,8 @@ of a serial run. Require the same minimum finish time as the search.
 Check tie order on repeated runs. This does not prove optimality for
 unknown durations or changing resource use.
 
-The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533006)
-passed on test merge `ebb47dc`. They visited 2,524,365 safety
+The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783543)
+passed at `56c5645`. They visited 2,524,365 safety
 states and compared 2,237,129 schedules with the independent optimum.
 These results cover the scheduler, not guest execution or the engine's
 batch timing.
@@ -297,12 +297,11 @@ tools and dependencies. Run each build and its tests in the guest.
 
 ## Distributed execution
 
-**[CI-01: Yeti CI](ci.md)** · In progress · [#18](https://github.com/HaasStefan/yeti/issues/18)
+**[CI-01: Yeti CI](ci.md)** · Implemented · [#18](https://github.com/HaasStefan/yeti/issues/18)
 
 Use [`yeti ci`](../ci.md) for distributed execution and remote cache
-access. `yeti task` stays local and ignores `.yeti/ci.json`. The
-[CI guest checks](ci.md#guest-checks) are pending. The Task checks
-above do not verify CI.
+access. `yeti task` stays local and ignores `.yeti/ci.json`. A separate
+[CI guest run](ci.md#guest-results) passed all seven checks at `56c5645`.
 
 Start one orchestrator CLI. It builds the graph once, owns scheduling
 and accepts results. It assigns ready tasks to worker CLIs over gRPC.

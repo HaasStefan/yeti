@@ -87,7 +87,15 @@ workflow. A branch run does not replace the pull request checks.
 
 ## CI-01: Distributed guest checks
 
-[Yeti CI](ci.md) · [#18](https://github.com/HaasStefan/yeti/issues/18) · Guest validation pending
+[Yeti CI](ci.md) · [#18](https://github.com/HaasStefan/yeti/issues/18) · Implemented
+
+The [CI KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691192/job/161337782378)
+passed all seven checks on this branch at
+[`56c5645`](https://github.com/HaasStefan/yeti/commit/56c56456d944cec46ee84b2f67635bca8612dd58).
+These covered guest identity, placement, authorization, worker loss,
+cancellation, transfers and remote cache synchronization. The
+[guest results](ci.md#guest-results) compare one guest with three
+on a synthetic receipt build. They do not verify a production deployment.
 
 Run `nix build --no-update-lock-file --no-link -L .#ci_01_vm` on the
 [KVM builder](#inputs-and-checks). This check is separate from the
@@ -218,10 +226,10 @@ errors. Fix the source or guest setup and repeat the VM check.
 
 ### Repository check results
 
-The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52170006837/job/161322665481)
+The [independent Task KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112)
 passed `fact_02_yeti_self_test` at
-[`c77e79c`](https://github.com/HaasStefan/yeti/commit/c77e79ca2f8a2732d63b9ae41aeb7ca1627fd57a).
-The guest committed the flake source as a separate snapshot, `17fa553`.
+[`56c5645`](https://github.com/HaasStefan/yeti/commit/56c56456d944cec46ee84b2f67635bca8612dd58).
+The guest committed the flake source as a separate snapshot, `de108ee`.
 
 All 10 tasks passed with an empty cache: nine Rust package checks and
 `dashboard:test`. The second worktree had 10 cache hits. A valid edit

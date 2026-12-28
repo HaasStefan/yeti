@@ -14,8 +14,8 @@ software factory. It has four parts:
 | --- | --- | --- |
 | [Worktrees](docs/specs/cli.md) | Gives each agent a private Git worktree. All worktrees share one read-only copy of the source. | Runs on NixOS |
 | [Containers](docs/containers.md) | Runs each repository in its own NixOS virtual machine. | Runs on Linux, macOS and Windows |
-| [Task](docs/task.md) | Runs tasks in the guest and reuses results across worktrees. | [Implemented locally](docs/feature-map.md#yeti-task) |
-| [CI](docs/ci.md) | Runs the Task graph on one or more guests with an optional remote cache. | [In progress](docs/specs/ci.md#guest-checks) |
+| [Task](docs/task.md) | Runs tasks in the guest and reuses results across worktrees. | [Merged in #44](https://github.com/HaasStefan/yeti/pull/44) |
+| [CI](docs/ci.md) | Runs the Task graph on one or more guests with an optional remote cache. | [Guest checks passed at `56c5645`](docs/specs/ci.md#guest-results) |
 
 [Get started on NixOS](docs/getting-started.md) to build the Rust client
 and service from source, make a commit and keep your work.

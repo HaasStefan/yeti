@@ -1,11 +1,10 @@
 # CI-01: Yeti CI
 
-[Feature map](../feature-map.md) · In progress · [#18](https://github.com/HaasStefan/yeti/issues/18)
+[Feature map](../feature-map.md) · Implemented · [#18](https://github.com/HaasStefan/yeti/issues/18)
 
-This follow-on to [TASK-01](task.md) ([#19](https://github.com/HaasStefan/yeti/issues/19))
-specifies [distributed execution](task.md#distributed-execution). The
-commands and guest checks below are requirements, not verified results.
-`yeti task` remains local and does not read CI settings.
+Yeti CI extends [TASK-01](task.md) with [distributed execution](task.md#distributed-execution)
+and a remote cache. `yeti task` remains local and does not read CI
+settings. See the [guest results](#guest-results) for the tested revision.
 
 ## Roles and settings
 
@@ -384,10 +383,9 @@ Report the cache decision (`hit`, `miss` or `bypass`) and source (`local`,
 ### Guest checks
 
 Run `nix build --no-update-lock-file --no-link -L .#ci_01_vm` on a Linux
-KVM builder. The [VM driver](https://github.com/HaasStefan/yeti/blob/main/nix/ci_01_vm.py)
+KVM builder. The [VM driver](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/ci_01_vm.py#L388)
 runs one guest, then three guests with the same pinned receipt graph.
-See the [workflow and fixtures](../feature-map.md#yeti-ci). These checks
-are pending.
+See the [workflow and fixtures](../feature-map.md#yeti-ci).
 
 - `ci_01_identity`: Check the pinned image, tools, repository and commit.
   Check that a local-only run needs no listener or certificates.
@@ -416,3 +414,32 @@ are pending.
   the affected chain. Deny a different project. Verify warning mode
   bypasses the cache. Stop the cache server and compare the offline
   rebuild with the cold result.
+
+### Guest results
+
+The [CI KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691192/job/161337782378)
+passed all seven [guest checks](#guest-checks) at
+[`56c5645`](https://github.com/HaasStefan/yeti/commit/56c56456d944cec46ee84b2f67635bca8612dd58).
+The [independent Task KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112)
+also passed. It removed an unused sibling view while an observed task
+continued in its own view and verified the task's output.
+
+Both cold runs used the same synthetic [receipt graph](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/ci_01_receipt.ts).
+They produced identical output bytes and file modes. The orchestrator
+ran tasks in both runs. Both remote workers also ran tasks in the
+distributed run.
+
+| Cold run | Elapsed (ms) | Critical chain (ms) | Total VM minutes |
+| --- | ---: | ---: | ---: |
+| Orchestrator alone | 10,574 | 3,074 | 0.43285 |
+| Orchestrator and two workers | 7,848 | 4,390 | 1.84093333 |
+
+The driver measured each VM from boot through shutdown. The single VM
+ran for 25,971 ms. In the distributed run, the orchestrator ran for
+35,893 ms, `alpha` for 36,854 ms and `beta` for 37,709 ms. The distributed
+run took less elapsed time but had a longer critical chain and used more
+VM minutes. This comparison applies only to this fixture and run.
+
+The later [test-only change `efccb94`](https://github.com/HaasStefan/yeti/commit/efccb945855ff836ec05e7235151ab38404237f7)
+added a wait for the cache startup reply and checks of the worktree
+registry. The jobs above did not test those changes.

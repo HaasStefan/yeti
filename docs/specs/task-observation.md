@@ -48,7 +48,7 @@ It cannot connect to another process or service.
 ## CI-01 attempt cancellation
 
 This extension supports [worker leases](ci.md#dispatch-and-leases).
-It needs separate guest verification. The worker owns the lease clock.
+See the [CI guest results](ci.md#guest-results). The worker owns the lease clock.
 It requests cancellation on revocation or expiry. A remote control
 stream disconnect alone does not cancel a live lease.
 
@@ -161,11 +161,12 @@ and 8 MiB of combined names. Exceeding a limit stops the run.
 
 ## Guest checks
 
-The [KVM job on test merge `ebb47dc`](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
-passed `task_04_aya_observations` with the real Aya probe. All three
-[guest tests](https://github.com/HaasStefan/yeti/blob/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb/packages/task/tests/task_04_spy.rs)
-passed: descendant access, concurrent writers and
-`task_04_samples_running_guest_cgroup`. The VM rejected a second user.
+The [Task KVM job at `56c5645`](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112)
+passed `task_04_aya_observations` with the real Aya probe. Its six
+[guest tests](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/packages/task/tests/task_04_spy.rs)
+covered descendant access, concurrent writers, cgroup samples,
+regular files and pipes, cancellation and control disconnects.
+The VM rejected a second user.
 `task_04_incomplete_observation` stopped the build with an invalid probe.
 These results apply to the x86-64 guest and the tested operations.
 
@@ -186,16 +187,13 @@ Run `task_04_cancel_waits_for_guest_descendants` and
 Cancel after a child starts. Check that it cannot complete a delayed
 write and that the worker receives no execution. Drop the local
 connection on another attempt. Check that an independent command
-can still finish. The CI-01 cancellation checks are not covered by
-the earlier KVM result.
+can still finish.
+
+In [task_04_unrelated_view_retirement](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/task_07_vm.py#L253),
+the daemon removed an unused worktree while an observed task ran in a
+different worktree. That task finished and its output matched the input.
 
 ### Additional acceptance cases
-
-In [task_04_unrelated_view_retirement](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py),
-create two ready views before starting a long task in the first view.
-Remove the unused second view while the task runs. Expect immediate
-retirement without recovery and a successful read from the first view.
-This regression needs separate guest verification.
 
 Check a second user and an unrelated process. Neither can contribute
 events. Remove the probe, deny attachment and exceed observation bounds

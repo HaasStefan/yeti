@@ -250,6 +250,17 @@ fn ci_01_guest_dispatch_ignores_path() {
 
 fn guest_dispatch(command: &str, args: &[&str]) {
     use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::Path;
+
+    fn write_script(path: &Path, script: &str) {
+        let status = Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s' "$1" > "$2""#, "sh", script])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
 
     let help = Socket::new().run(&["help"], 0);
     assert_eq!(
@@ -260,15 +271,15 @@ fn guest_dispatch(command: &str, args: &[&str]) {
         help["data"]["commands"][command]["example"],
         format!("yeti {command} help")
     );
-    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let binary = Path::new(env!("CARGO_BIN_EXE_yeti"));
+    let dir = tempfile::tempdir_in(binary.parent().unwrap()).unwrap();
     let client = dir.path().join("yeti");
     let sibling = dir.path().join(format!("yeti-{command}"));
     let checkout = dir.path().join("repo");
     let decoy = checkout.join(format!("yeti-{command}"));
-    fs::copy(env!("CARGO_BIN_EXE_yeti"), &client).unwrap();
+    fs::hard_link(binary, &client).unwrap();
     fs::create_dir(&checkout).unwrap();
-    fs::write(&decoy, "#!/bin/sh\nexit 33\n").unwrap();
-    fs::set_permissions(&decoy, fs::Permissions::from_mode(0o755)).unwrap();
+    write_script(&decoy, "#!/bin/sh\nexit 33\n");
     let invoke = || {
         Command::new(&client)
             .env("PATH", &checkout)
@@ -292,8 +303,7 @@ fn guest_dispatch(command: &str, args: &[&str]) {
     #[cfg(target_os = "linux")]
     {
         fs::remove_file(&sibling).unwrap();
-        fs::write(&sibling, "#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 5\n").unwrap();
-        fs::set_permissions(&sibling, fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&sibling, "#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 5\n");
         let result = invoke();
         assert_eq!(result.status.code(), Some(5));
         assert_eq!(result.stdout, format!("{}\n", args.join("\n")).as_bytes());

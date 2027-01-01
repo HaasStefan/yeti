@@ -60,7 +60,7 @@ add `--rebuild` to the command.
 
 | Command | Expected result |
 | --- | --- |
-| `nix build --no-update-lock-file -L .#yeti` | The workspace checks pass. `result/bin` contains `yeti`, `yetid`, `yeti-guest` and `yeti-task`. This does not start the service. |
+| `nix build --no-update-lock-file -L .#yeti` | The workspace checks pass. `result/bin` contains `yeti`, `yetid`, `yeti-guest`, `yeti-task` and `yeti-ci`. This does not start the service. |
 | `nix build --no-update-lock-file -L .#checks.x86_64-linux.env_01_vm` | Both machines pass the storage checks. Only the extended machine has `hello`. |
 | `nix build --no-update-lock-file -L .#checks.x86_64-linux.d_01_vm` | The four privileged Rust tests run as root. The CLI tests run as two regular users. The VM checks restart, removal and retained copies. |
 
@@ -84,6 +84,43 @@ run. To test another branch before opening a pull request, include
 `[task-check]` in the message of the last commit you push. Without the
 marker, that branch push skips both jobs. Tag pushes do not trigger the
 workflow. A branch run does not replace the pull request checks.
+
+## CI-01: Distributed guest checks
+
+[Yeti CI](ci.md) · [#18](https://github.com/HaasStefan/yeti/issues/18) · Implemented
+
+The [CI KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691192/job/161337782378)
+passed all seven checks on this branch at
+[`56c5645`](https://github.com/HaasStefan/yeti/commit/56c56456d944cec46ee84b2f67635bca8612dd58).
+These covered guest identity, placement, authorization, worker loss,
+cancellation, transfers and remote cache synchronization. The
+[guest results](ci.md#guest-results) compare one guest with three
+on a synthetic receipt build. They do not verify a production deployment.
+
+Run `nix build --no-update-lock-file --no-link -L .#ci_01_vm` on the
+[KVM builder](#inputs-and-checks). This check is separate from the
+local Task checks. Use the same kernel, tools, observer and committed
+source on each guest. Derive the shared image identity from the pinned
+kernel, system tool path and observer, not the host name. Keep the
+Task guest marker and probe checks.
+
+Compare a cold local run with one orchestrator and two peers on an
+isolated test network. Use short-lived certificates for mutual Transport
+Layer Security (TLS). Generate keys inside the disposable guests. Keep
+keys out of the checkout, Nix store, logs and task views. Run the
+commands as the guest agent. Keep task network access disabled.
+
+Require matching output, verified dependencies and real observations.
+Check lease loss, cancellation and remote cache reuse. Report elapsed
+time, the longest measured dependency chain and VM minutes including
+idle time. Do not require a speedup. See the
+[acceptance checks](ci.md#acceptance-checks) for expected results.
+
+The [CI-01 workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/ci-01.yml)
+runs on pull requests, pushes to `main` and manual starts. For an
+earlier branch check, include `[ci-check]` in the last pushed commit
+message. Tag pushes do not start this check. A local Task run does
+not verify distributed execution.
 
 ## GitHub Actions and failures
 
@@ -155,25 +192,31 @@ Do not require an earlier Yeti binary, remote cache or distributed workers.
 Use the [settings schema](/schemas/task-v1.schema.json) and
 [graph schema](/schemas/task-graph-v1.schema.json) for project `yeti`.
 Run at most two commands at once in the four-CPU guest. Use the pinned
-tools without network access. Select `rustfmt` in this repository's
+tools without network access. Select `cargo` and `rustfmt` in this repository's
 [container settings](/schemas/container-v1.schema.json). Build a
 [matching guest image](../containers.md#add-guest-tools) for contributors.
 Keep the default image for other projects unchanged.
 
+Resolve the graph with `cargo metadata --no-deps --offline --locked --format-version=1`.
+Use the main workspace, including [Yeti CI](ci.md). Do not build the
+packages or fetch their dependencies. If Cargo fails, stop and check
+the tool installation and manifests. Use relative target paths so that
+both worktrees produce the same commands. The checks are independent.
+
 | Task | Kind | Check |
 | --- | --- | --- |
-| `rust:fmt` | `lint` | Run `rustfmt --check --edition 2024` on the library and binary roots in the main Cargo workspace. This excludes integration test roots and the separate observer workspace. |
-| `dashboard:test` | `test` | Run `node --test --experimental-test-isolation=none 'packages/task/web/tests/*.test.mjs'` with Node.js 22. |
+| `rust:fmt:<package>` | `lint` | Run `rustfmt --check` once per package with library or binary targets. Use the package edition and those target roots. Exclude build scripts, integration tests and the separate observer workspace. |
+| `dashboard:test` | `test` | Run `node --experimental-default-type=module --test --experimental-test-isolation=none 'packages/task/web/tests/*.test.mjs'` with Node.js 22. |
 
 Run `nix build --no-update-lock-file --no-link -L .#task_07_vm` on the
 [KVM builder](#inputs-and-checks). In `fact_02_yeti_self_test`, require
 these results from `yeti task run` with [file observation](task-observation.md):
 
-1. Run both commands in a fresh Yeti worktree with an empty project cache.
-   Both must pass.
-2. In a second worktree at the same commit, require two local cache hits.
+1. Check the task IDs and packages against Cargo metadata. Run every
+   command in a fresh Yeti worktree with an empty project cache. All must pass.
+2. In a second worktree at the same commit, require a local cache hit for every task.
 3. Make a correctly formatted change to `packages/task/src/lib.rs` in the
-   second worktree. Only `rust:fmt` must run again. It must pass.
+   second worktree. Only `rust:fmt:yeti-task` must run again. It must pass.
 4. Introduce a formatting error in that file. Require a failed run and
    a formatting difference for that file. Keep the first worktree and
    base unchanged.
@@ -183,14 +226,14 @@ errors. Fix the source or guest setup and repeat the VM check.
 
 ### Repository check results
 
-The [KVM job](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
-passed `fact_02_yeti_self_test` on Yeti's own source. The pull request
-head was [`6c5c3aa`](https://github.com/HaasStefan/yeti/commit/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb).
-GitHub tested the merge `ebb47dc9f4cb238d4a68965fdca26029efb0e5c4`.
-The guest committed the flake source as a separate snapshot, `44c077b`.
+The [independent Task KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112)
+passed `fact_02_yeti_self_test` at
+[`56c5645`](https://github.com/HaasStefan/yeti/commit/56c56456d944cec46ee84b2f67635bca8612dd58).
+The guest committed the flake source as a separate snapshot, `de108ee`.
 
-Both tasks ran and passed with an empty cache. Both hit the cache in
-the second worktree. A valid edit to `packages/task/src/lib.rs` reran
-only `rust:fmt`. The dashboard tests still hit. A formatting error
-made `rust:fmt` exit with code 1 and report the file. The first
+All 10 tasks passed with an empty cache: nine Rust package checks and
+`dashboard:test`. The second worktree had 10 cache hits. A valid edit
+to `packages/task/src/lib.rs` reran only `rust:fmt:yeti-task`. It passed.
+The other nine tasks hit the cache. A formatting error in the same file
+made `rust:fmt:yeti-task` report the file and exit with code 1. The first
 worktree, source repository and shared base stayed unchanged.

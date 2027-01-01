@@ -70,8 +70,9 @@ yeti exec check -- yeti task run show
 
 With unchanged inputs, expect two hits and a separate `lines.txt` in `check`.
 Yeti's [own repository checks](specs/factory.md#repository-check-results)
-used the same two-worktree pattern. Editing a Rust source file reran
-`rust:fmt` but reused `dashboard:test`.
+used the same pattern. Nine package formatting checks and `dashboard:test`
+hit the cache in the second worktree. Editing `packages/task/src/lib.rs`
+reran only `rust:fmt:yeti-task`.
 
 ## Inspect a run
 

@@ -1,0 +1,158 @@
+syntax = "proto2";
+
+package yeti.ci.v1;
+
+service Coordinator {
+  rpc Work(stream WorkerEvent) returns (stream Control);
+  rpc Complete(Completion) returns (Decision);
+}
+
+service Blobs {
+  rpc ReadBlob(BlobRequest) returns (stream BlobChunk);
+  rpc WriteBlob(stream BlobChunk) returns (BlobRef);
+}
+
+service Cache {
+  rpc Find(FindRequest) returns (stream CacheRef);
+  rpc Commit(CacheRef) returns (Decision);
+}
+
+message Scope {
+  required string repo = 1;
+  required string project = 2;
+}
+
+message Snapshot {
+  required string commit = 1;
+  required string tree = 2;
+}
+
+message RunKey {
+  required Scope scope = 1;
+  required string run_id = 2;
+  required string graph_digest = 3;
+  required Snapshot snapshot = 4;
+}
+
+message AttemptKey {
+  required RunKey run = 1;
+  required string task_id = 2;
+  required uint32 attempt = 3;
+  required string worker_id = 4;
+  required string lease_id = 5;
+}
+
+message Reservation {
+  required uint32 cpu = 1;
+  required uint64 memory_mib = 2;
+}
+
+message Capacity {
+  required uint32 cpu = 1;
+  required uint64 memory_mib = 2;
+  required uint32 slots = 3;
+}
+
+message Register {
+  required Scope scope = 1;
+  required Snapshot snapshot = 2;
+  required string worker_id = 3;
+  required bytes guest_json = 4;
+  required Capacity capacity = 5;
+}
+
+message Heartbeat {
+  required AttemptKey key = 1;
+  required Capacity free = 2;
+  required uint64 elapsed_ms = 3;
+}
+
+message WorkerEvent {
+  oneof event {
+    Register register = 1;
+    AttemptKey started = 2;
+    Heartbeat heartbeat = 3;
+    AttemptKey stopped = 4;
+  }
+}
+
+message Assignment {
+  required AttemptKey key = 1;
+  required bytes task_json = 2;
+  required Reservation reservation = 3;
+  required bytes inputs_json = 4;
+  required uint64 lease_ms = 5;
+}
+
+message Renewal {
+  required AttemptKey key = 1;
+  required uint64 lease_ms = 2;
+}
+
+message Control {
+  oneof command {
+    Assignment assign = 1;
+    Renewal renew = 2;
+    AttemptKey cancel = 3;
+    string drain = 4;
+  }
+}
+
+message Diagnostic {
+  required string code = 1;
+  required string message = 2;
+  required string action = 3;
+}
+
+message Completion {
+  required AttemptKey key = 1;
+  required int32 exit_code = 2;
+  required uint64 cpu_ms = 3;
+  required uint64 peak_kib = 4;
+  required bool resource_failure = 5;
+  optional BlobRef stage = 6;
+  optional Diagnostic error = 7;
+  optional string stdout = 8;
+  optional string stderr = 9;
+}
+
+enum Verdict {
+  REJECTED = 0;
+  ACCEPTED = 1;
+  DUPLICATE = 2;
+  STALE = 3;
+}
+
+message Decision {
+  required Verdict verdict = 1;
+  optional Diagnostic error = 2;
+}
+
+message BlobRef {
+  required string sha256 = 1;
+  required uint64 size = 2;
+}
+
+message BlobRequest {
+  required Scope scope = 1;
+  optional AttemptKey key = 2;
+  required BlobRef blob = 3;
+}
+
+message BlobChunk {
+  required BlobRequest request = 1;
+  required uint64 offset = 2;
+  required bytes data = 3;
+}
+
+message FindRequest {
+  required Scope scope = 1;
+  required string weak = 2;
+}
+
+message CacheRef {
+  required Scope scope = 1;
+  required string weak = 2;
+  required string strong = 3;
+  required BlobRef record = 4;
+}

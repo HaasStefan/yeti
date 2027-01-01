@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use globset::GlobBuilder;
@@ -14,7 +14,7 @@ pub const CONFIG_SCHEMA: &str = include_str!("../../../docs/public/schemas/task-
 pub const GRAPH_SCHEMA: &str =
     include_str!("../../../docs/public/schemas/task-graph-v1.schema.json");
 
-const RESOLVER: &str = concat!(include_str!("../dsl/index.ts"), "\nawait run()");
+const RESOLVER: &str = include_str!("../dsl/index.ts");
 
 fn parse<T: DeserializeOwned>(input: &[u8], source: &str) -> Result<T> {
     let mut reader = serde_json::Deserializer::from_slice(input);
@@ -49,6 +49,14 @@ pub fn config(root: &Path) -> Result<Config> {
 }
 
 pub fn load(root: &Path) -> Result<(Config, Graph)> {
+    load_with(root, false)
+}
+
+pub fn load_isolated(root: &Path) -> Result<(Config, Graph)> {
+    load_with(root, true)
+}
+
+fn load_with(root: &Path, isolated: bool) -> Result<(Config, Graph)> {
     let root = root.canonicalize().context("open the workspace root")?;
     let config = config(&root)?;
     let entry = ".yeti/tasks.ts";
@@ -58,14 +66,13 @@ pub fn load(root: &Path) -> Result<(Config, Graph)> {
             .is_file(),
         "{entry} must be a regular file, not a symlink"
     );
-    let graph = resolve(&root)?;
-    let mut checked = BTreeSet::new();
-    for task in &graph.tasks {
-        if checked.insert(&task.cwd) {
-            directory(&root, &task.cwd)
-                .map_err(|error| anyhow!("task {} cwd: {error:#}", task.id))?;
+    let graph = resolve(&root, isolated).map_err(|error| {
+        if isolated {
+            anyhow!("Cannot resolve .yeti/tasks.ts. Check Node.js 22.23 or newer, the default export, task graph and working directories.")
+        } else {
+            error
         }
-    }
+    })?;
     Ok((config, graph))
 }
 
@@ -83,15 +90,40 @@ fn directory(root: &Path, relative: &str) -> Result<()> {
     Ok(())
 }
 
-fn resolve(root: &Path) -> Result<Graph> {
-    let output = Command::new("node")
+fn isolated_node() -> Result<Command> {
+    let bin = Path::new("/run/current-system/sw/bin");
+    let executable = if Path::new("/etc/yeti/task-guest-v1").try_exists()? {
+        bin.join("node")
+    } else {
+        let search = std::env::var_os("PATH").context("locate Node.js")?;
+        std::env::split_paths(&search)
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join("node"))
+            .find(|path| path.is_file())
+            .context("locate Node.js")?
+    };
+    let mut node = Command::new(executable);
+    node.env_clear().env("PATH", bin).stderr(Stdio::null());
+    Ok(node)
+}
+
+fn resolve(root: &Path, isolated: bool) -> Result<Graph> {
+    let (mut node, launch) = if isolated {
+        (
+            isolated_node()?,
+            "for (const key of Object.keys(process.env)) if (key !== 'PATH') delete process.env[key];\nawait run()",
+        )
+    } else {
+        (Command::new("node"), "await run()")
+    };
+    let output = node
         .current_dir(root)
         .args([
             "--experimental-strip-types",
             "--input-type=module-typescript",
             "--eval",
-            RESOLVER,
         ])
+        .arg(format!("{RESOLVER}\n{launch}"))
         .output()
         .context("run .yeti/tasks.ts with Node.js 22.23 or newer")?;
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -112,6 +144,13 @@ fn resolve(root: &Path) -> Result<Graph> {
     let mut graph = parse(payload.as_bytes(), ".yeti/tasks.ts")
         .map_err(|error| anyhow!("{error}\n{}", diagnostics()))?;
     validate(&mut graph)?;
+    let mut checked = BTreeSet::new();
+    for task in &graph.tasks {
+        if checked.insert(&task.cwd) {
+            directory(root, &task.cwd)
+                .map_err(|error| anyhow!("task {} cwd: {error:#}", task.id))?;
+        }
+    }
     Ok(graph)
 }
 

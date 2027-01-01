@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haasstefan.github.io/yeti/schemas/ci-v1.schema.json",
+  "title": "Yeti CI settings v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "reserveCpu", "reserveMemoryMiB"],
+  "properties": {
+    "version": { "const": 1 },
+    "reserveCpu": {
+      "description": "CPU units reserved on the orchestrator before assigning local tasks.",
+      "type": "integer", "minimum": 1, "maximum": 4294967295
+    },
+    "reserveMemoryMiB": {
+      "description": "Memory reserved on the orchestrator in MiB.",
+      "type": "integer", "minimum": 1, "maximum": 18446744073709551615
+    },
+    "repeatable": {
+      "description": "Task IDs eligible for a new attempt after worker loss.",
+      "$ref": "#/$defs/taskIds", "default": []
+    },
+    "shareable": {
+      "description": "Task IDs approved for remote cache lookup and publication.",
+      "$ref": "#/$defs/taskIds", "default": []
+    },
+    "cache": {
+      "description": "Remote cache access for approved tasks. Task warning policies bypass all cache access.",
+      "enum": ["off", "pull", "push", "sync"], "default": "off"
+    }
+  },
+  "$defs": {
+    "taskIds": {
+      "type": "array", "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_@][A-Za-z0-9_@.:/+-]*(?![\\s\\S])" }
+    }
+  }
+}

@@ -111,6 +111,7 @@ pub(super) fn permit(nr: i64, a: [u64; 6]) -> Result<()> {
         | SYS_munmap
         | SYS_mremap
         | SYS_madvise
+        | SYS_mincore
         | SYS_mlock
         | SYS_munlock
         | SYS_futex
@@ -597,6 +598,26 @@ mod tests {
         ] {
             assert!(permit(change, [0; 6]).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn task_04_mincore_does_not_authorize_cross_process_or_shared_file_access() -> Result<()> {
+        permit(SYS_mincore, [0x1000, 4096, 0x2000, 0, 0, 0])?;
+        for nr in [
+            SYS_process_vm_readv,
+            SYS_process_vm_writev,
+            SYS_process_madvise,
+        ] {
+            assert!(permit(nr, [0; 6]).is_err());
+        }
+        assert!(
+            permit(
+                SYS_mmap,
+                [0, 4096, PROT_READ as u64, MAP_SHARED as u64, 3, 0]
+            )
+            .is_err()
+        );
         Ok(())
     }
 

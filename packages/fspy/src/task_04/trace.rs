@@ -7,10 +7,33 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use super::audit::Audit;
+use super::control::Control;
 use super::guest::{Child, denied_errno};
 use super::limits::Group;
 use super::operations::{Operation, WATCH, check_tgkill, permit};
 use super::{Request, check};
+
+#[derive(Debug)]
+pub(super) struct Reason(pub String);
+
+impl Reason {
+    fn call(stage: &str, nr: i64, result: i64) -> Self {
+        if !(0..=1023).contains(&nr) {
+            return Self("fspy_observe".into());
+        }
+        let mut code = format!("fspy_{stage}_syscall_{nr}");
+        if (-4095..0).contains(&result) {
+            code.push_str(&format!("_errno_{}", -result));
+        }
+        Self(code)
+    }
+}
+
+impl std::fmt::Display for Reason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 #[repr(C)]
 #[derive(Default)]
@@ -61,12 +84,13 @@ impl Record {
                 if let Some(errno) = denied_errno(value) {
                     self.pending.insert(pid, Pending::Denied(errno));
                 } else if value == libc::SYS_tgkill {
-                    check_tgkill(pid, args)?;
+                    check_tgkill(pid, args).with_context(|| Reason::call("signal", value, 0))?;
                 } else if WATCH.contains(&value) {
-                    self.pending
-                        .insert(pid, Pending::File(Operation::begin(pid, value, args)?));
+                    let operation = Operation::begin(pid, value, args)
+                        .with_context(|| Reason::call("operand", value, 0))?;
+                    self.pending.insert(pid, Pending::File(operation));
                 } else {
-                    permit(value, args)?;
+                    permit(value, args).with_context(|| Reason::call("unsupported", value, 0))?;
                 }
             }
             2 if bytes >= 33 => match self.pending.remove(&pid) {
@@ -76,11 +100,15 @@ impl Record {
                     "missing kernel denial for unavailable task facility"
                 ),
                 Some(Pending::File(call)) => {
-                    audit.confirm(pid, call.nr, value)?;
+                    audit
+                        .confirm(pid, call.nr, value)
+                        .with_context(|| Reason::call("audit", call.nr, 0))?;
                     self.confirmed += 1;
                     self.ran |= pid == main && call.nr == libc::SYS_execve && value == 0;
                     let start = self.operations.len();
-                    call.finish(pid, value, &mut self.operations)?;
+                    let nr = call.nr;
+                    call.finish(pid, value, &mut self.operations)
+                        .with_context(|| Reason::call("outcome", nr, value))?;
                     for (path, _) in &self.operations[start..] {
                         self.path_bytes += path.len();
                     }
@@ -133,9 +161,18 @@ fn supervise(main: i32, mut audit: Audit) -> Result<(i32, Record)> {
             }
         }
         if libc::WIFEXITED(status) || libc::WIFSIGNALED(status) {
+            if let Some(Pending::File(call)) = record.pending.get(&pid) {
+                return Err(
+                    anyhow::anyhow!("interrupted file operation").context(Reason::call(
+                        "interrupted",
+                        call.nr,
+                        0,
+                    )),
+                );
+            }
             ensure!(
                 !record.pending.contains_key(&pid),
-                "interrupted file operation"
+                "interrupted kernel denial"
             );
             if pid == main {
                 exit = Some(if libc::WIFEXITED(status) {
@@ -157,7 +194,9 @@ fn supervise(main: i32, mut audit: Audit) -> Result<(i32, Record)> {
             resume(pid, signal)?;
         }
     }
-    audit.finish()?;
+    audit
+        .finish()
+        .with_context(|| Reason("fspy_audit".into()))?;
     ensure!(
         record.ran && record.confirmed > 0,
         "missing task executable or telemetry"
@@ -173,17 +212,26 @@ fn capture(file: File) -> thread::JoinHandle<io::Result<Vec<u8>>> {
     })
 }
 
-pub(super) fn run(child: Child, group: &Group, audit: Audit, request: &Request) -> Result<Value> {
+pub(super) fn run(
+    child: Child,
+    group: &Group,
+    audit: Audit,
+    request: &Request,
+    control: Control<'_>,
+) -> Result<Option<Value>> {
     let stdout = capture(child.stdout);
     let stderr = capture(child.stderr);
-    prepare(child.pid, group)?;
-    let ((exit, record), sample_origin_ns, samples) =
-        group.measure(|| supervise(child.pid, audit))?;
+    prepare(child.pid, group).with_context(|| Reason("fspy_prepare".into()))?;
+    let Some(((exit, record), sample_origin_ns, samples)) =
+        control.guard(group, || group.measure(|| supervise(child.pid, audit)))?
+    else {
+        return Ok(None);
+    };
     let cpu_ms = samples
         .last()
         .context("missing final CPU measurement")?
         .cpu_ms;
-    let (peak_kib, oom) = group.usage()?;
+    let (peak_kib, oom) = group.usage().with_context(|| Reason("fspy_usage".into()))?;
     let text = |handle: thread::JoinHandle<io::Result<Vec<u8>>>| -> Result<String> {
         let bytes = handle.join().ok().context("failed to read task output")??;
         ensure!(bytes.len() <= 1024 * 1024, "task output exceeds limit");
@@ -197,11 +245,12 @@ pub(super) fn run(child: Child, group: &Group, audit: Audit, request: &Request) 
         }
         Ok(text)
     };
-    Ok(json!({
+    Ok(Some(json!({
         "version": 1, "exit_code": if oom {137} else {exit},
-        "stdout": text(stdout)?, "stderr": text(stderr)?,
+        "stdout": text(stdout).with_context(|| Reason("fspy_stream".into()))?,
+        "stderr": text(stderr).with_context(|| Reason("fspy_stream".into()))?,
         "cpu_ms": cpu_ms, "peak_kib": peak_kib, "resource_failure": oom,
         "sample_origin_ns":sample_origin_ns, "samples":samples,
         "confirmed": record.confirmed, "operations": record.operations,
-    }))
+    })))
 }

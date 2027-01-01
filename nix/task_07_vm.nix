@@ -22,7 +22,7 @@
     };
     users.groups.alice.gid = 1001;
     users.users.alice.group = "alice";
-    environment.systemPackages = [ taskTests pkgs.curl pkgs.python3 pkgs.rustc pkgs.rustfmt ];
+    environment.systemPackages = [ taskTests pkgs.curl pkgs.python3 pkgs.cargo pkgs.rustc pkgs.rustfmt ];
     environment.etc."fact_02_revision".text = if revision == null then "unavailable" else revision;
     environment.etc."task_04.py".source = ./task_04_guest.py;
     environment.etc."task_07".source = pkgs.callPackage ../tests/task/fixtures.nix { };

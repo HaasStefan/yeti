@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::json;
 use yeti_task::model::Task;
-use yeti_task::task_04_spy::execute;
+use yeti_task::task_04_spy::{execute, execute_cancellable};
 
 fn command(script: &str) -> Task {
     serde_json::from_value(json!({
@@ -15,6 +15,13 @@ fn command(script: &str) -> Task {
 fn task_04_refuses_unregistered_workspace() {
     let result = execute(Path::new("/"), &command("exit 0"), 1, 256);
     assert!(result.unwrap_err().to_string().contains("TASK-04"));
+}
+
+#[test]
+fn task_04_cancel_before_launch_needs_no_observer() -> anyhow::Result<()> {
+    let outcome = execute_cancellable(Path::new("/"), &command("exit 0"), 1, 256, &|| true)?;
+    assert!(outcome.is_none());
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -65,6 +72,123 @@ fn task_04_observes_guest_descendants() -> anyhow::Result<()> {
                 .any(|op| op.path == path && op.kind == kind)
         );
     }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a disposable Yeti guest view, cgroup v2 and the real Aya probe"]
+fn task_04_cancellable_receipt_checks_regular_files_and_pipes() -> anyhow::Result<()> {
+    use std::fs;
+    use yeti_task::model::Access;
+
+    let root = disposable_view()?;
+    let dir = root.join("task_04_receipt");
+    fs::create_dir(&dir)?;
+    for file in ["payload", "carried"] {
+        fs::write(dir.join(file), vec![0_u8; 160 * 1024])?;
+    }
+    for letter in ["a", "b", "c", "d", "e"] {
+        fs::write(dir.join(format!("line-{letter}")), letter)?;
+    }
+    let mut task = command(
+        "set -eu; test ! -t 0; test ! -t 1; cmp payload carried; cat line-a line-b line-c line-d line-e > receipt",
+    );
+    task.cwd = "task_04_receipt".into();
+    let result = execute_cancellable(&root, &task, 1, 128, &|| false)?.unwrap();
+    assert_eq!(result.exit_code, 0);
+    assert_eq!(fs::read(dir.join("receipt"))?, b"abcde");
+    for file in [
+        "payload", "carried", "line-a", "line-b", "line-c", "line-d", "line-e",
+    ] {
+        assert!(
+            result
+                .observations
+                .iter()
+                .any(|op| op.path == format!("task_04_receipt/{file}") && op.kind == Access::Read)
+        );
+    }
+    assert!(
+        result
+            .observations
+            .iter()
+            .any(|op| op.path == "task_04_receipt/receipt" && op.kind == Access::Write)
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a disposable Yeti guest view, cgroup v2 and the real Aya probe"]
+fn task_04_cancel_waits_for_guest_descendants() -> anyhow::Result<()> {
+    use std::fs;
+    use std::time::Duration;
+    use yeti_task::model::Access;
+
+    let root = disposable_view()?;
+    let dir = root.join("task_04_cancel");
+    fs::create_dir(&dir)?;
+    let mut task = command(
+        "set -eu; sh -c 'printf ready > started; sleep 2; printf late > leaked'; printf done > complete",
+    );
+    task.cwd = "task_04_cancel".into();
+    let stopped = execute_cancellable(&root, &task, 1, 256, &|| {
+        fs::read(dir.join("started")).is_ok_and(|bytes| bytes == b"ready")
+    })?;
+    assert!(stopped.is_none());
+    assert_eq!(fs::read(dir.join("started"))?, b"ready");
+    std::thread::sleep(Duration::from_millis(2200));
+    assert!(!dir.join("leaked").try_exists()?);
+    assert!(!dir.join("complete").try_exists()?);
+    let mut clean = command("set -eu; cat started > verified; printf normal");
+    clean.cwd = task.cwd;
+    let result = execute_cancellable(&root, &clean, 1, 256, &|| false)?.unwrap();
+    assert_eq!(result.exit_code, 0);
+    assert_eq!(result.stdout, "normal");
+    assert!(result.samples.len() >= 2);
+    assert!(
+        result
+            .observations
+            .iter()
+            .any(|op| op.path == "task_04_cancel/verified" && op.kind == Access::Write)
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a disposable Yeti guest view, cgroup v2 and the real Aya probe"]
+fn task_04_control_disconnect_stops_only_its_request() -> anyhow::Result<()> {
+    use std::fs;
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    let root = disposable_view()?;
+    let dir = root.join("task_04_disconnect");
+    fs::create_dir(&dir)?;
+    let body = serde_json::to_vec(&json!({
+        "version":2, "view":root.parent().unwrap().file_name().unwrap().to_str().unwrap(),
+        "command":["sh","-ec","printf ready > started; sleep 2; printf late > leaked"],
+        "cwd":"task_04_disconnect","env":{},"cpu":1,"memory_mib":256
+    }))?;
+    let mut stream = UnixStream::connect("/run/yeti/fspy.sock")?;
+    stream.write_all(&[0])?;
+    stream.write_all(&(body.len() as u32).to_be_bytes())?;
+    stream.write_all(&body)?;
+    let limit = Instant::now() + Duration::from_secs(20);
+    while !fs::read(dir.join("started")).is_ok_and(|bytes| bytes == b"ready") {
+        anyhow::ensure!(
+            Instant::now() < limit,
+            "guest did not start the disconnect fixture"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(stream);
+    let sibling = execute(&root, &command("sleep 3; printf independent"), 1, 256)?;
+    assert_eq!(sibling.exit_code, 0);
+    assert_eq!(sibling.stdout, "independent");
+    assert!(!dir.join("leaked").try_exists()?);
     Ok(())
 }
 

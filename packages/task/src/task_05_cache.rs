@@ -1,14 +1,19 @@
+mod ci_01_manifest;
 mod files;
 mod ownership;
 mod replay;
 mod store;
 mod task_08_inventory;
 
+pub use ci_01_manifest::{
+    BlobRef, Blobs, Change, ChangeKind, Manifest, collect_changes, observe_ci, replay_changes,
+};
 pub use task_08_inventory::EvictionError;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, ensure};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
@@ -32,6 +37,7 @@ pub struct Hit {
     root: PathBuf,
     record: Record,
     blobs: BTreeMap<String, Vec<u8>>,
+    imported: Option<AtomicBool>,
     _lease: File,
 }
 
@@ -40,11 +46,19 @@ pub struct Pending {
     root: PathBuf,
     record: Record,
     blobs: BTreeMap<String, Vec<u8>>,
+    verified: bool,
 }
 
 impl Hit {
+    fn verified(&self) -> bool {
+        self.imported
+            .as_ref()
+            .is_none_or(|done| done.load(Ordering::Acquire))
+    }
+
     pub fn into_pending(self) -> Pending {
         Pending {
+            verified: self.verified(),
             strong: self.strong,
             root: self.root,
             record: self.record,
@@ -62,6 +76,8 @@ struct Record {
     inputs: Vec<Observation>,
     final_listings: Vec<Observation>,
     outputs: BTreeMap<String, Node>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    superseded: BTreeSet<String>,
     ignore_paths: BTreeSet<String>,
 }
 
@@ -106,6 +122,19 @@ pub fn observe(root: &Path, path: &str, kind: Access) -> Result<Observation> {
     Workspace::open(root)?.observe(path, kind, false)
 }
 
+pub(crate) fn validate_ci_path(path: &str) -> Result<()> {
+    files::validate_path(path)?;
+    ensure!(
+        path.len() < 4096
+            && !path
+                .split('/')
+                .any(|part| part.len() > 255 || part.eq_ignore_ascii_case(".git"))
+            && !matches!(path.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic()),
+        "unsupported CI workspace path"
+    );
+    Ok(())
+}
+
 impl Record {
     fn strong(&self) -> Result<String> {
         fingerprint((&self.weak, &self.inputs))
@@ -113,8 +142,9 @@ impl Record {
 
     fn affected(&self, input: &Observation) -> bool {
         self.outputs.contains_key(&input.path)
+            || self.superseded.contains(&input.path)
             || (input.kind == Access::Enumerate
-                && self.outputs.keys().any(|path| {
+                && self.outputs.keys().chain(&self.superseded).any(|path| {
                     path.rsplit_once('/').map_or(".", |(parent, _)| parent) == input.path
                 }))
     }
@@ -202,6 +232,7 @@ impl Cache {
             inputs: Vec::new(),
             final_listings: Vec::new(),
             outputs: BTreeMap::new(),
+            superseded: BTreeSet::new(),
             ignore_paths,
         };
         let mut changes = BTreeMap::new();
@@ -267,6 +298,7 @@ impl Cache {
         }
         record.validate(&root, true)?;
         Ok(Pending {
+            verified: true,
             strong: record.strong()?,
             root: view,
             record,

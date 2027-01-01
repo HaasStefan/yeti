@@ -25,6 +25,15 @@ Pass only explicit task variables in addition to these. Do not log their
 values. Enforce CPU and memory maxima in a fresh Linux control group
 (cgroup) before releasing the child.
 
+Pin the selected ready overlay in the service namespace for the life
+of the request. After creating a distinct private mount namespace,
+verify that mount changes cannot propagate to the service. Release
+only the inherited copies of other worktree overlays and their lower
+mounts. Verify that none remain and that `/workspace` identifies the
+pinned overlay. Stop before execution on any mismatch. Do not remove
+mounts or files in the service namespace. An unrelated task must not
+delay [worktree removal](overlay.md) until its command exits.
+
 For `tgkill`, check the stopped caller's Linux thread group and target
 membership. Permit signals only within that group. Do not permit
 `kill`, `tkill` or signals to other processes.
@@ -35,6 +44,37 @@ socket creation and `ENETUNREACH` for `connect`. Verify each denial.
 Programs can fall back to observed synchronous file calls. A private
 Unix socket pair can carry data between a task and its descendants.
 It cannot connect to another process or service.
+
+## CI-01 attempt cancellation
+
+This extension supports [worker leases](ci.md#dispatch-and-leases).
+See the [CI guest results](ci.md#guest-results). The worker owns the lease clock.
+It requests cancellation on revocation or expiry. A remote control
+stream disconnect alone does not cancel a live lease.
+
+Keep the ordinary version 1 request and reply unchanged. Read its JSON
+request up to the write half-close. For a cancellable request, send a
+zero byte, a four-byte big-endian length and one bounded version 2 JSON
+request on the same authenticated local socket. Keep the write half
+open. Its closure or loss of this local connection stops only this
+request. Accept no further commands, target IDs, paths or signals.
+
+Check for cancellation before launch. After launch, stop the complete
+attempt cgroup, reap traced descendants and verify that `cgroup.events`
+reports `populated 0`. Only then acknowledge the stop. A cancellation
+before launch needs no cgroup. Cancellation returns no execution,
+outputs or reusable evidence. If normal completion wins the race, the
+worker must still discard its result after revocation. A lost reply
+or unverified exit does not prove that capacity is free. Discard the
+attempt view and never publish its partial writes.
+
+For a failed cancellable request, return a bounded `fspy_` reason code
+and a separate stop confirmation. A syscall reason can include the
+syscall number and an error number. Never include paths, arguments,
+environment values or task output in these codes. Confirm a stop only
+before launch or after verifying that the attempt cgroup is empty.
+A confirmed failure still cannot publish outputs. Treat unknown codes,
+malformed replies and transport failures after submission as unconfirmed.
 
 ## Evidence
 
@@ -67,6 +107,10 @@ the kernel result. Accept `ENOTTY` for known terminal queries. Do not
 record a failed terminal query as file access. Do not mount a terminal
 or accept unknown device requests. Record successful byte-count queries
 on workspace files as metadata checks.
+
+Permit `mincore` to query page residency in the caller's own address
+space. This advisory query does not change files or replace observation
+of file opens. Shared file mappings remain unsupported.
 
 Return normalized [observations](task-runtime.md#records) relative to
 `/workspace`. Count successful read opens as inputs, even without a later
@@ -117,11 +161,12 @@ and 8 MiB of combined names. Exceeding a limit stops the run.
 
 ## Guest checks
 
-The [KVM job on test merge `ebb47dc`](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533392)
-passed `task_04_aya_observations` with the real Aya probe. All three
-[guest tests](https://github.com/HaasStefan/yeti/blob/6c5c3aa87c7fad8e9cf708a68cef27f6cec6afdb/packages/task/tests/task_04_spy.rs)
-passed: descendant access, concurrent writers and
-`task_04_samples_running_guest_cgroup`. The VM rejected a second user.
+The [Task KVM job at `56c5645`](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112)
+passed `task_04_aya_observations` with the real Aya probe. Its six
+[guest tests](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/packages/task/tests/task_04_spy.rs)
+covered descendant access, concurrent writers, cgroup samples,
+regular files and pipes, cancellation and control disconnects.
+The VM rejected a second user.
 `task_04_incomplete_observation` stopped the build with an invalid probe.
 These results apply to the x86-64 guest and the tested operations.
 
@@ -135,6 +180,18 @@ Run [task_04_concurrent_independent_writers_recheck_inputs](https://github.com/H
 Start two independent tasks that read separate inputs and write separate
 outputs at the same time. Change one input and remove both outputs.
 Expect a miss for the changed task and a hit for the other.
+
+Run `task_04_cancel_waits_for_guest_descendants` and
+`task_04_control_disconnect_stops_only_its_request` with the same
+[guest tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_04_spy.rs).
+Cancel after a child starts. Check that it cannot complete a delayed
+write and that the worker receives no execution. Drop the local
+connection on another attempt. Check that an independent command
+can still finish.
+
+In [task_04_unrelated_view_retirement](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/task_07_vm.py#L253),
+the daemon removed an unused worktree while an observed task ran in a
+different worktree. That task finished and its output matched the input.
 
 ### Additional acceptance cases
 

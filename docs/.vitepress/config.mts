@@ -51,6 +51,7 @@ export default defineConfig({
       { text: 'Roadmap', link: '/roadmap' },
       { text: 'Yeti Containers setup', link: '/containers' },
       { text: 'Yeti Task guide', link: '/task' },
+      { text: 'Yeti CI guide', link: '/ci' },
       {
         text: 'Specifications',
         collapsed: true,
@@ -70,7 +71,7 @@ export default defineConfig({
           { text: 'Cache and worktree pages', link: '/specs/task-project' },
           { text: 'Dashboard API', link: '/specs/task-api' },
           { text: 'Task build checks', link: '/specs/task-fixtures' },
-          { text: 'Yeti CI (planned)', link: '/specs/ci' }
+          { text: 'Yeti CI', link: '/specs/ci' }
         ]
       },
       {

@@ -31,7 +31,13 @@ Follow the [root instructions](../AGENTS.md). Read
   use the Git flake source in `task_07_vm.nix`. Keep the checkout
   revision separate from the new guest commit. Check the
   `fact_02_yeti_self_test` log in `.#task_07_vm` for the cold run,
-  replay, selective rerun and expected formatting failure.
+  replay, selective rerun and expected formatting failure. Compare
+  the package checks with `cargo metadata --no-deps --offline --locked --format-version=1`.
+- Run `nix build --no-update-lock-file --no-link -L .#ci_01_vm` for
+  [CI-01](../docs/specs/factory.md#ci-01-distributed-guest-checks).
+  Check the identity inputs in `ci_01_guest.nix` and the guest roles
+  in `ci_01_vm.nix` and `ci_01_vm.py`. Keep private keys in the
+  disposable guests. Use `[ci-check]` for an opt-in branch run.
 - Run the [PERF-01 comparisons](../docs/specs/storage.md#automatic-runs)
   separately. `perf_01.nix` uses `perf_01_vm.py` for each trial.
 - Run `nix flake check --no-update-lock-file -L` on a Linux KVM builder.

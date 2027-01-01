@@ -24,10 +24,12 @@ TypeScript code, not configuration.
 
 ## Run Yeti Task on this repository
 
-[FACT-02](docs/specs/factory.md#fact-02-repository-checks) runs two
-checks from the [repository graph](.yeti/tasks.ts). `rust:fmt` checks
-the library and binary roots in the main Cargo workspace. Update the
-list when you add a target. `dashboard:test` runs all
+[FACT-02](docs/specs/factory.md#fact-02-repository-checks) uses the
+[repository resolver](.yeti/tasks.ts) to read Cargo metadata offline.
+Add library and binary targets to Cargo, not to a second list.
+`rust:fmt:<package>` checks those roots for one workspace package.
+For example, `rust:fmt:yeti-ci` checks the CI library and binary.
+`dashboard:test` runs all
 `packages/task/web/tests/*.test.mjs` files with Node.js 22.
 
 To repeat the CI check, start with a clean checkout on a
@@ -37,9 +39,10 @@ To repeat the CI check, start with a clean checkout on a
 nix build --no-update-lock-file --no-link -L .#task_07_vm
 ```
 
-In `fact_02_yeti_self_test`, expect two commands to pass, then two
-cache hits in a second worktree. A valid Rust edit must rerun only
-`rust:fmt`. A formatting error must fail that check without changing
+In `fact_02_yeti_self_test`, expect every command to pass, then a
+cache hit for each task in a second worktree. A valid edit to
+`packages/task/src/lib.rs` must rerun only `rust:fmt:yeti-task`.
+A formatting error must fail that check without changing
 the base. Nix builds Yeti and sets up the VM before Task runs. Keep
 `nix flake check` as an independent check of the full workspace.
 
@@ -57,7 +60,7 @@ nix build --no-update-lock-file -L --impure --expr '
 ```
 
 [Package and extract the image](docs/containers.md#build-the-guest-image).
-Expect `rustfmt` in `image.json`. Set `YETI_IMAGE_DIR` to the extracted
+Expect `cargo` and `rustfmt` in `image.json`. Set `YETI_IMAGE_DIR` to the extracted
 directory. From the Yeti checkout on the host, use a fresh VM:
 
 ```sh
@@ -67,7 +70,7 @@ yeti exec check -- yeti task graph
 yeti exec check -- yeti task run
 ```
 
-Check `data.exit_code` for zero. In `data.stdout`, expect both task IDs
+Check `data.exit_code` for zero. In `data.stdout`, expect all task IDs
 and a successful run. On failure, [inspect the task logs](docs/task.md#inspect-a-run).
 
 ## Connect code and tests

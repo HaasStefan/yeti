@@ -14,7 +14,7 @@ in
 {
   imports = [
     "${modulesPath}/profiles/minimal.nix"
-    ./task_01_guest.nix
+    ./ci_01_guest.nix
   ];
   system.stateVersion = "26.11";
   nix.enable = false;

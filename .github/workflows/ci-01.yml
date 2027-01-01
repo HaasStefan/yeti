@@ -1,0 +1,44 @@
+name: Yeti CI
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-01-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci_01_vm:
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && !github.event.deleted &&
+       (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[ci-check]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          enable_kvm: true
+      - name: Require KVM and record the locked toolchain
+        run: |
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm || {
+            echo "::error::Yeti CI requires read and write access to /dev/kvm."
+            exit 1
+          }
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          nix --version
+          nix flake metadata --no-update-lock-file
+          df -h .
+      - name: Compare local and distributed receipts, worker loss and remote cache
+        run: nix build --no-update-lock-file --no-link -L .#ci_01_vm

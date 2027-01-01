@@ -142,6 +142,37 @@ impl Group {
         Ok(())
     }
 
+    pub fn kill_file(&self) -> PathBuf {
+        self.0.join("cgroup.kill")
+    }
+
+    pub fn confirm_stop(&self) -> bool {
+        self.1.get() && self.stop().is_ok()
+    }
+
+    pub fn stop(&self) -> Result<()> {
+        if self.1.get() {
+            fs::write(self.kill_file(), "1").context("cannot stop task cgroup")?;
+            loop {
+                if unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::__WALL) } >= 0 {
+                    continue;
+                }
+                let error = std::io::Error::last_os_error();
+                match error.raw_os_error() {
+                    Some(libc::EINTR) => continue,
+                    Some(libc::ECHILD) => break,
+                    _ => return Err(error.into()),
+                }
+            }
+            ensure!(
+                counter(&self.0, "cgroup.events", "populated ")? == 0,
+                "cannot confirm task cgroup exit"
+            );
+            self.1.set(false);
+        }
+        Ok(())
+    }
+
     pub fn measure<T>(
         &self,
         run: impl FnOnce() -> Result<T>,
@@ -183,9 +214,7 @@ impl Group {
 
 impl Drop for Group {
     fn drop(&mut self) {
-        if self.1.get() && fs::write(self.0.join("cgroup.kill"), "1").is_ok() {
-            while unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::__WALL) } > 0 {}
-        }
+        let _ = self.stop();
         let _ = fs::remove_dir(&self.0);
     }
 }

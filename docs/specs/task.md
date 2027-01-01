@@ -1,11 +1,11 @@
 # TASK-01: Yeti Task
 
-[Feature map](../feature-map.md) · Implemented · [#19](https://github.com/HaasStefan/yeti/issues/19)
+[Feature map](../feature-map.md) · Implemented · [#19](https://github.com/HaasStefan/yeti/issues/19) · [Merged in #44](https://github.com/HaasStefan/yeti/pull/44)
 
 This specification defines the local engine. See the [Task guide](../task.md)
 for commands and the [v1 interface](task-runtime.md) for settings and
-records. The [scheduler and guest checks](../feature-map.md#yeti-task)
-passed on test merge `ebb47dc`. They cover the bounded scheduler model,
+records. The [Task checks](https://github.com/HaasStefan/yeti/actions/runs/52174691230)
+passed independently at `56c5645`. They cover the bounded scheduler model,
 pinned fixtures and [Yeti's repository checks](factory.md#fact-02-repository-checks),
 not every acceptance case below. [Yeti CI](ci.md) is separate.
 
@@ -245,8 +245,8 @@ of a serial run. Require the same minimum finish time as the search.
 Check tie order on repeated runs. This does not prove optimality for
 unknown durations or changing resource use.
 
-The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52159091222/job/161287533006)
-passed on test merge `ebb47dc`. They visited 2,524,365 safety
+The [Rust release tests](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783543)
+passed at `56c5645`. They visited 2,524,365 safety
 states and compared 2,237,129 schedules with the independent optimum.
 These results cover the scheduler, not guest execution or the engine's
 batch timing.
@@ -297,10 +297,11 @@ tools and dependencies. Run each build and its tests in the guest.
 
 ## Distributed execution
 
-**[CI-01: Yeti CI](ci.md)** · Planned · [#18](https://github.com/HaasStefan/yeti/issues/18)
+**[CI-01: Yeti CI](ci.md)** · Implemented · [#18](https://github.com/HaasStefan/yeti/issues/18)
 
-Neither distributed execution nor remote cache synchronization is part
-of the initial local engine.
+Use [`yeti ci`](../ci.md) for distributed execution and remote cache
+access. `yeti task` stays local and ignores `.yeti/ci.json`. A separate
+[CI guest run](ci.md#guest-results) passed all seven checks at `56c5645`.
 
 Start one orchestrator CLI. It builds the graph once, owns scheduling
 and accepts results. It assigns ready tasks to worker CLIs over gRPC.
@@ -313,12 +314,12 @@ Match each task to a worker's installed tools, guest image, architecture,
 with the same source snapshot and verified predecessor outputs. Reject
 a mismatch before execution. Report the missing capability or input.
 
-Use authenticated gRPC for assignments, progress, cancellation and result
-references. Transfer file contents separately. Stage outputs per attempt.
+Use gRPC with mutual TLS for assignments, progress, cancellation and
+result references. Transfer file contents separately. Stage outputs per attempt.
 The orchestrator checks observations across workers and authorizes
 publication only after the [local checks](#file-observation) pass.
-Pull, push and synchronize eligible results with a remote cache over
-gRPC or a similar low-latency transport. Restrict access by repository.
+Only the orchestrator can [pull, push or synchronize](ci.md#remote-cache)
+approved results. Restrict access by repository, project and role.
 Apply the same [fingerprint and integrity checks](#local-cache) on reuse.
 Keep secrets and private logs out of shared entries. If the cache is
 offline, use verified local data or rebuild. Stop if required inputs
@@ -336,7 +337,7 @@ Emit versioned, machine-readable events for assignments, utilization,
 cache decisions, retries and outcomes, including local work. Include
 the IDs in each event. Give the reason and next action on errors.
 
-**Future acceptance:** Compare the orchestrator alone with a run using
+**Acceptance checks:** Compare the orchestrator alone with a run using
 multiple workers. Require identical outputs and respect all dependencies.
 Measure the critical path (the longest chain of dependent tasks by time)
 and total VM minutes. Disconnect a worker and deliver its reply after

@@ -1,7 +1,7 @@
 use std::ffi::CString;
 use std::fs::{self, File, Permissions};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -10,6 +10,8 @@ use std::ptr;
 use anyhow::{Result, ensure};
 
 use super::{AGENT, JAIL, Request, check};
+
+mod mounts;
 
 const TOOLS: &str = "/run/current-system/sw/bin";
 
@@ -25,9 +27,8 @@ fn mount(source: &str, target: &str, flags: libc::c_ulong) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn isolate(root: &Path) -> Result<()> {
-    check(unsafe { libc::unshare(libc::CLONE_NEWNS | libc::CLONE_NEWNET | libc::CLONE_NEWIPC) })?;
-    mount("none", "/", libc::MS_REC | libc::MS_PRIVATE)?;
+pub(super) fn isolate(root: &Path) -> Result<File> {
+    let pin = mounts::isolate(root)?;
     let safe = libc::MS_NODEV | libc::MS_NOSUID;
     mount("tmpfs", JAIL, safe)?;
     fs::set_permissions(JAIL, Permissions::from_mode(0o755))?;
@@ -61,7 +62,13 @@ pub(super) fn isolate(root: &Path) -> Result<()> {
     let workspace = format!("{JAIL}/workspace");
     mount(root.to_str().unwrap(), &workspace, libc::MS_BIND)?;
     mount("none", &workspace, libc::MS_BIND | libc::MS_REMOUNT | safe)?;
-    Ok(())
+    let selected = pin.metadata()?;
+    let bound = fs::metadata(&workspace)?;
+    ensure!(
+        (bound.dev(), bound.ino()) == (selected.dev(), selected.ino()),
+        "workspace does not match the pinned view"
+    );
+    Ok(pin)
 }
 
 pub(super) struct Child {

@@ -186,10 +186,16 @@ pub fn discover(arguments: &[OsString]) -> Option<Value> {
                 "example":"yeti task help",
                 "description":"Requires yeti-task in the Linux guest. From a host, use yeti exec WORKTREE -- yeti task help."
             });
+            commands["ci"] = json!({
+                "usage":"yeti ci COMMAND [ARGS...]",
+                "example":"yeti ci help",
+                "description":"Requires yeti-ci in the Linux guest. From a host, use yeti exec WORKTREE -- yeti ci help."
+            });
             return Some(json!({
                 "commands":commands, "schema":"yeti schema [COMMAND]",
                 "container_schema":"yeti schema containers",
                 "task_schema":"yeti task schema",
+                "ci_schema":"yeti ci schema",
                 "start":"For a local Unix service, run yeti list. From a Git checkout, run yeti up with --image DIR or YETI_IMAGE_DIR, then yeti vm -- create repo main fix.",
                 "defaults":con_03_schema::defaults()
             }));

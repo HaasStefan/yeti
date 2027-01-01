@@ -43,13 +43,12 @@ def run(path: str, decision: str, flags: str = "") -> str:
     return result["runId"]
 
 
-def repository_check(path: str, phase: str, formatting: str, dashboard: str) -> str:
+def repository_check(path: str, phase: str, expected: dict[str, str]) -> str:
     result = task(path, "run")
     assert result["state"] == "succeeded" and not result["warnings"], result
     attempts = result["attempts"]
     decisions = {a["taskId"]: a["cache"] for a in attempts}
-    expected = {"rust:fmt": formatting, "dashboard:test": dashboard}
-    assert len(attempts) == 2 and decisions == expected, attempts
+    assert len(attempts) == len(expected) and decisions == expected, attempts
     for attempt in attempts:
         assert attempt["state"] == "succeeded" and attempt["attempt"] == 1, attempt
         if attempt["cache"] == "hit":
@@ -251,6 +250,62 @@ with subtest("task_04_aya_observations"):
     inside(raw, inspect)
     inside(raw, "cmp inventory/item receipt && test ! -e obsolete")
 
+with subtest("task_04_unrelated_view_retirement"):
+    active, unused = worktree("observer-active"), worktree("observer-unused")
+    assert active != unused
+    for view in (active, unused):
+        assert not inside(view, "git --no-optional-locks status --porcelain")
+    hold = r"""
+    export default ({ graph, task }) => graph([
+      task({id: "hold", cpu: 1, memoryMiB: 128, command: ["bash", "-ec", `
+        released=no
+        trap 'released=yes' USR1
+        echo "$$" > started
+        while test "$released" = no && (( SECONDS < 45 )); do :; done
+        test "$released" = yes
+        cat README > finished
+      `]})
+    ])
+    """
+    inside(
+        active,
+        """mkdir .yeti; echo '{"version":1,"project":"observer-retirement"}' > .yeti/task.json; """
+        f"printf %s {shlex.quote(hold)} > .yeti/tasks.ts",
+    )
+    machine.succeed(
+        "systemd-run --unit=observer-hold --uid=alice --gid=alice --property=RuntimeMaxSec=60 "
+        f"--working-directory={active} --setenv=PATH=/run/current-system/sw/bin "
+        "/bin/sh -c 'exec yeti task run hold > /home/alice/observer-hold.json'"
+    )
+    ready_timeout = datetime.timedelta(seconds=20)
+    machine.wait_until_succeeds(agent("test -s started", active), timeout=ready_timeout)
+    pid = inside(active, "cat started").strip()
+    assert pid.isdecimal() and int(pid) > 1, pid
+    observing = f"grep -Eq '^0::/system.slice/yeti-fspyd[.]service/task-[0-9]+$' /proc/{pid}/cgroup"
+    machine.succeed(observing)
+    try:
+        removed = machine.succeed(
+            agent("yeti remove observer-unused"), timeout=datetime.timedelta(seconds=10)
+        )
+        assert json.loads(removed) == {
+            "ok": True,
+            "data": {"name": "observer-unused", "retained_path": None},
+        }, removed
+        machine.succeed(f"test ! -e {unused}")
+        inside(active, "test ! -e finished")
+        views = {row["name"]: row for row in json.loads(inside("/", "yeti list"))["data"]}
+        assert "observer-unused" not in views
+        assert views["observer-active"]["state"] == "ready"
+        assert views["observer-active"]["path"] == active
+    finally:
+        machine.succeed(observing, agent(f"kill -USR1 {pid}"))
+    machine.wait_until_succeeds("test -s /home/alice/observer-hold.json", timeout=ready_timeout)
+    observed = json.loads(inside("/", "cat /home/alice/observer-hold.json"))
+    assert observed["ok"] and observed["data"]["state"] == "succeeded", observed
+    (attempt,) = observed["data"]["attempts"]
+    assert attempt["cache"] == "miss" and attempt["exitCode"] == 0 and attempt["peakKiB"] > 0
+    inside(active, "cmp README finished")
+
 with subtest("task_03_typescript_graph"):
     for path in (first, second):
         inside(
@@ -430,33 +485,52 @@ with subtest("fact_02_yeti_self_test"):
     for view in (original, edited):
         assert inside(view, "git rev-parse HEAD").strip() == snapshot
         assert not inside(view, status)
+    metadata = json.loads(inside(original, "cargo metadata --offline --locked --no-deps --format-version=1"))
+    expected_checks = {
+        f"rust:fmt:{p['name']}": (p["name"], "lint")
+        for p in metadata["packages"]
+        if any({"lib", "bin"}.intersection(t["kind"]) for t in p["targets"])
+    }
+    affected = "rust:fmt:yeti-task"
+    assert {affected, "rust:fmt:yeti-ci"} <= expected_checks.keys(), expected_checks
+    expected_checks["dashboard:test"] = ("yeti-task", "test")
     checks = task(original, "graph")["tasks"]
-    assert {t["id"]: t["kind"] for t in checks} == {"rust:fmt": "lint", "dashboard:test": "test"}
+    assert {t["id"]: (t["package"], t["kind"]) for t in checks} == expected_checks, checks
+    assert all(not t["deps"] for t in checks), checks
     assert not task(original, "history")["runs"]
-    initial = repository_check(original, "cold", "miss", "miss")
-    logs = task(original, f"logs {initial}")["logs"]
+    initial = repository_check(original, "cold", dict.fromkeys(expected_checks, "miss"))
+    logs = task(original, f"logs {initial} --limit 100")["logs"]
     tap = next(log["stdout"] for log in logs if log["taskId"] == "dashboard:test")
-    for case in ("task_02_workers", "task_02_log_groups", "task_02_theme"):
+    for case in (
+        "task_02_activity",
+        "task_02_workers",
+        "task_02_log_groups",
+        "task_02_theme",
+        "task_08_cache_view",
+        "wt_03_inventory",
+    ):
         assert re.search(rf"^ok \d+ - {case}\b", tap, re.MULTILINE), case
-    replay_id = repository_check(edited, "second worktree", "hit", "hit")
-    replay_logs = task(edited, f"logs {replay_id}")["logs"]
-    assert len(replay_logs) == 2 and not any(log["stdout"] or log["stderr"] for log in replay_logs)
+    hits = dict.fromkeys(expected_checks, "hit")
+    replay_id = repository_check(edited, "second worktree", hits)
+    replay_logs = task(edited, f"logs {replay_id} --limit 100")["logs"]
+    assert len(replay_logs) == len(hits) and {log["taskId"] for log in replay_logs} == hits.keys()
+    assert not any(log["stdout"] or log["stderr"] for log in replay_logs)
     rust = "packages/task/src/lib.rs"
     inside(edited, f"printf '\\npub fn fact_02_probe() {{}}\\n' >> {rust}")
-    repository_check(edited, "valid edit", "miss", "hit")
+    repository_check(edited, "valid edit", hits | {affected: "miss"})
     inside(edited, f"git restore -- {rust}; printf '\\npub fn fact_02_probe( ){{}}\\n' >> {rust}")
     rejected = task(edited, "run", "failed")
-    assert "rust:fmt" in rejected["message"], rejected
+    assert affected in rejected["message"], rejected
     failed_run = task(edited, "history --limit 1")["runs"][0]
     assert failed_run["state"] == "failed" and failed_run["revision"] == snapshot, failed_run
     failed_id = failed_run["id"]
     attempts = task(edited, f"inspect {failed_id}")["attempts"]
-    (failure,) = [a for a in attempts if a["taskId"] == "rust:fmt"]
+    (failure,) = [a for a in attempts if a["taskId"] == affected]
     assert failure["state"] == "failed" and failure["cache"] == "miss" and failure["exitCode"] == 1
-    logs = task(edited, f"logs {failed_id}")["logs"]
-    diff = next(log for log in logs if log["taskId"] == "rust:fmt")
+    logs = task(edited, f"logs {failed_id} --limit 100")["logs"]
+    diff = next(log for log in logs if log["taskId"] == affected)
     assert re.search(rf"Diff in .*{re.escape(rust)}:", diff["stdout"] + diff["stderr"])
-    print(f"FACT-02 expected rust:fmt failure: {rust} exit=1 run={failed_id}")
+    print(f"FACT-02 expected {affected} failure: {rust} exit=1 run={failed_id}")
     assert inside(edited, status).strip() == f"M {rust}"
     assert not inside(original, status)
     assert inside(original, "git rev-parse HEAD").strip() == snapshot

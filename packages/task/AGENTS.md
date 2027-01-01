@@ -14,6 +14,10 @@ Follow the [root instructions](../../AGENTS.md). Start with the
 - [History](src/task_05_history.rs) and [server](src/task_02_server.rs):
   compare saved runs with [TASK-02](../../docs/specs/task-insights.md)
   and the [dashboard API](../../docs/specs/task-api.md).
+- [Yeti CI](../ci/AGENTS.md): check [peer identity and evidence](tests/task_01_peers.rs)
+  and [cache transfers](tests/task_05_cache_ci.rs) against the
+  [CI contract](../../docs/specs/ci.md). Keep the [runner guide](../../docs/ci.md)
+  separate from local Task commands.
 
 Run `cargo test --locked -p yeti-task --test task_01_cli` with Node.js
 22.23 or newer for [command tests](tests/task_01_cli.rs). Select the

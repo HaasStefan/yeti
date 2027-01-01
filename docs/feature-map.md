@@ -11,7 +11,7 @@ checks passed. Neither status confirms a release.
 | ID | Specification | State | Issue |
 | --- | --- | --- | --- |
 | FACT-01 | [Software factory](specs/factory.md) | Implemented | [#15](https://github.com/HaasStefan/yeti/issues/15) |
-| FACT-02 | [Repository checks](specs/factory.md#fact-02-repository-checks) | Verified | [#45](https://github.com/HaasStefan/yeti/issues/45) |
+| FACT-02 | [Repository checks](specs/factory.md#fact-02-repository-checks) | Implemented | [#45](https://github.com/HaasStefan/yeti/issues/45) |
 | DOCS-01 | [Website brand](specs/brand.md) | Implemented | [#16](https://github.com/HaasStefan/yeti/issues/16) |
 | DOCS-02 | [Roadmap](specs/brand.md#docs-02-roadmap) | Verified | [#21](https://github.com/HaasStefan/yeti/issues/21) |
 | ENV-01 | [NixOS machine](specs/environment.md) | Implemented | [#4](https://github.com/HaasStefan/yeti/issues/4) |
@@ -40,7 +40,7 @@ checks passed. Neither status confirms a release.
 | TASK-06 | [Scheduling](specs/task.md#scheduling) · [Bounds](specs/task.md#schedule-verification) | Implemented | [#40](https://github.com/HaasStefan/yeti/issues/40) |
 | TASK-07 | [Repository build checks](specs/task-fixtures.md) | Implemented | [#41](https://github.com/HaasStefan/yeti/issues/41) |
 | TASK-08 | [Cache statistics and eviction](specs/task-project.md#task-08-local-cache) · [Decisions and active runs](specs/task-project.md#decisions-and-active-runs) · [API](specs/task-api.md#cache) | Implemented | [#46](https://github.com/HaasStefan/yeti/issues/46) |
-| CI-01 | [Yeti CI: remote cache and distributed execution](specs/ci.md) | Planned | [#18](https://github.com/HaasStefan/yeti/issues/18) |
+| CI-01 | [Yeti CI: remote cache and distributed execution](specs/ci.md) · [Code and checks](#yeti-ci) | Implemented | [#18](https://github.com/HaasStefan/yeti/issues/18) |
 
 ## Code and checks
 
@@ -65,7 +65,7 @@ passed at `ec3d055`. See the [verified hosts and accelerators](specs/containers.
 | ID | Code | Checks |
 | --- | --- | --- |
 | FACT-01 | [flake.nix](https://github.com/HaasStefan/yeti/blob/main/flake.nix) · [fact_01_workspace.nix](https://github.com/HaasStefan/yeti/blob/main/nix/fact_01_workspace.nix) | [fact_01_check](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/factory.yml) |
-| FACT-02 | [Graph](https://github.com/HaasStefan/yeti/blob/main/.yeti/tasks.ts) · [Settings](https://github.com/HaasStefan/yeti/blob/main/.yeti/task.json) · [Container](https://github.com/HaasStefan/yeti/blob/main/.yeti/container.json) · [Guest](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.nix) | [fact_02_yeti_self_test](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.py) in [task_07_vm](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/task.yml) · [KVM results](specs/factory.md#repository-check-results) |
+| FACT-02 | [Graph](https://github.com/HaasStefan/yeti/blob/main/.yeti/tasks.ts) · [Settings](https://github.com/HaasStefan/yeti/blob/main/.yeti/task.json) · [Container](https://github.com/HaasStefan/yeti/blob/main/.yeti/container.json) · [Guest](https://github.com/HaasStefan/yeti/blob/main/nix/task_07_vm.nix) | [fact_02_yeti_self_test](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/task_07_vm.py#L471) passed the [per-package KVM checks at `56c5645`](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112) · [Repository check results](specs/factory.md#repository-check-results) |
 | DOCS-01 | [docs_01_brand.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_brand.css) · [docs_01_index.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_index.css) · [docs_01_kit.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_kit.css) · [docs_01_stage.ts](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_stage.ts) · [docs_01_frozen.vue](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_01_frozen.vue) · [docs_01_syntax.mts](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/docs_01_syntax.mts) | [Manual checks](specs/brand.md#manual-checks) |
 | DOCS-02 | [Roadmap](roadmap.md) · [docs_02_roadmap.css](https://github.com/HaasStefan/yeti/blob/main/docs/.vitepress/theme/docs_02_roadmap.css) | [Roadmap checks](specs/brand.md#roadmap-checks) passed in both themes |
 | ENV-01 | [env_01_machine.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_machine.nix) · [env_01_vm.nix](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.nix) | [env_01_vm.py](https://github.com/HaasStefan/yeti/blob/main/nix/env_01_vm.py) · `env_01_extension`, `env_01_unavailable`, `env_01_overlay` |
@@ -151,3 +151,31 @@ used the live guest daemon.
 | WT-03 | [Worktree API](specs/task-api.md#worktrees) | [wt_03_worktrees_guest_boundary_and_project_origin](https://github.com/HaasStefan/yeti/blob/main/packages/task/tests/task_02_server.rs) · [Daemon fixtures](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/wt_03_worktrees.rs): `wt_03_daemon_identity_and_retention`, `wt_03_create_is_scoped_to_active_repository`, `wt_03_dashboard_guest_capacity` | Simulated daemon |
 | WT-03 | [Disk chart](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.js) · [Styles](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.css) | [wt_03_capacity_excludes_reserved_blocks](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees.rs) · [wt_03_disk_usage](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/wt_03_worktrees.test.mjs): shared bases, grouped slices and incomplete measurements | Local tests |
 | WT-03 | [Daemon](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees.rs) · [Storage](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/src/wt_03_worktrees/storage.rs) · [API](https://github.com/HaasStefan/yeti/blob/main/packages/task/src/task_02_server/wt_03_worktrees.rs) · [Worktrees page](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/worktrees.js) | [Daemon tests](https://github.com/HaasStefan/yeti/blob/main/packages/daemon/tests/wt_03_worktrees.rs): `wt_03_creation_survives_recovery_and_legacy_stays_unknown`, `wt_03_scope_refuses_replacement_recovery_and_other_owners`, `wt_03_physical_storage_skips_views_and_counts_links_once` · [UI tests](https://github.com/HaasStefan/yeti/blob/main/packages/task/web/tests/wt_03_worktrees.test.mjs): `wt_03_inventory`, `wt_03_create`, `wt_03_removal` | [wt_03_dashboard_worktrees](https://github.com/HaasStefan/yeti/blob/bbc9c7f3faf21b242a271d8940b4d8d319bc4ed0/nix/task_07_vm.py#L565) · [Results](specs/task-project.md#guest-results) |
+
+## Yeti CI
+
+[CI-01](specs/ci.md) · [#18](https://github.com/HaasStefan/yeti/issues/18)
+
+The [CI KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691192/job/161337782378)
+passed all seven subtests at
+[`56c5645`](https://github.com/HaasStefan/yeti/commit/56c56456d944cec46ee84b2f67635bca8612dd58).
+See the [synthetic receipt comparison](specs/ci.md#guest-results) for
+elapsed time, critical chain and total VM minutes.
+
+- [Wire API](https://github.com/HaasStefan/yeti/blob/main/packages/ci/proto/ci.proto)
+  and [Rust contract](https://github.com/HaasStefan/yeti/blob/main/packages/ci/src/ci_01_contract.rs):
+  see the [named integration tests](specs/ci.md#acceptance-checks).
+- The [CI workflow](https://github.com/HaasStefan/yeti/blob/main/.github/workflows/ci-01.yml)
+  runs `ci_01_vm` with a [pinned guest](https://github.com/HaasStefan/yeti/blob/main/nix/ci_01_guest.nix),
+  [three nodes](https://github.com/HaasStefan/yeti/blob/main/nix/ci_01_vm.nix)
+  and a [receipt graph](https://github.com/HaasStefan/yeti/blob/main/nix/ci_01_receipt.ts).
+  The [VM driver](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/ci_01_vm.py#L388)
+  covers `ci_01_identity`, `ci_01_placement`, `ci_01_authorization`,
+  `ci_01_worker_loss`, `ci_01_cancellation`, `ci_01_transfer` and
+  `ci_01_cache_sync`. See the [guest checks](specs/ci.md#guest-checks).
+- The [independent Task KVM job](https://github.com/HaasStefan/yeti/actions/runs/52174691230/job/161337783112)
+  passed all 14 subtests at the same revision. These included
+  [task_04_unrelated_view_retirement](https://github.com/HaasStefan/yeti/blob/56c56456d944cec46ee84b2f67635bca8612dd58/nix/task_07_vm.py#L253)
+  and [FACT-02](specs/factory.md#fact-02-repository-checks). All nine
+  package formatting checks and the dashboard tests hit the cache in a
+  second worktree. Editing `yeti-task` reran only its formatting check.

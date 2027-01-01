@@ -57,5 +57,5 @@ jobs:
           nix flake metadata --no-update-lock-file --json |
             jq -e --arg head "$GITHUB_SHA" '.revision == $head'
           df -h .
-      - name: Run Yeti's rust:fmt and dashboard:test through Yeti Task and check guest fixtures
+      - name: Run Yeti Task on each Rust package, the dashboard tests and guest fixtures
         run: nix build --no-update-lock-file --no-link -L .#task_07_vm
